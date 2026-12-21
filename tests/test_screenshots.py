@@ -22,3 +22,11 @@ def test_the_demo_answer_keeps_its_two_sentences(one_world):
     answer = agent.answer(screenshots.DEMO_QUESTION, one_world.con, screenshots.demo_model())
     assert answer.kind == "answer" and len(answer.rows) == 5
     assert answer.explanation == screenshots.DEMO_EXPLANATION, "the number check refused it"
+
+
+def test_every_picture_in_the_readme_is_taken_by_the_script():
+    import re
+
+    shown = re.findall(r"docs/screenshots/(\w+)\.png", (ROOT / "README.md").read_text("utf-8"))
+    assert set(shown) <= set(screenshots.PICTURES)
+    assert {"analyst_answer", "sheets_dialog", "supply_risk_drawer"} <= set(shown)

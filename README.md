@@ -1,6 +1,8 @@
-# Yupana
+<img src="assets/brand/yupana-lockup-animated.svg" alt="Yupana" height="72">
 
-**Ask your SAP data a question, and check the answer before you trust it.**
+**The supply chain analyst that shows its work.**
+
+Ask your SAP data a question, and check the answer before you trust it.
 
 Yupana is a supply chain analyst for SAP style data: procurement, logistics, production and quality. It checks the data first, finds the production orders that are about to miss a part, traces why, and helps the buyer act. Every number comes from SQL or Python, never from the language model.
 
@@ -42,9 +44,13 @@ What it finds in the demo data (as of Dec 20, 2026):
 
 ![Drawer of production order 1000453: order, radar module, Orisento, and three reasons](docs/screenshots/supply_risk_drawer.png)
 
-**Analyst.** How it read the question, the numbers, two sentences, then the rows, the SQL and the definitions used. This picture was taken without an API key: the plan and the two sentences are stored ones from [eval/reference.py](eval/reference.py) and [scripts/screenshots.py](scripts/screenshots.py). The numbers and rows come from the engine, as with a live model.
+**Analyst.** How it read the question, the numbers, two sentences, then the rows, the SQL and the definitions used. The gold Verified badge appears only when the answer's totals equal the Supply risk page's totals for the same metric. This is a saved answer: the model wrote the plan and the two sentences once ([data/demo_answers.json](data/demo_answers.json)), and the app ran the SQL again through the same checks, so it works without an API key. Typed questions call the model, within a per-session and a daily cap ([docs/DEPLOY.md](docs/DEPLOY.md#analyst-caps)).
 
 ![Analyst answering "Which production orders next month are at risk, and why?"](docs/screenshots/analyst_answer.png)
+
+**Hand off to Sheets.** One click builds the workbook, then reads its Check tab back: every total in the Sheet is a live formula, and the gold Verified cell shows only when all of them equal the engine's.
+
+![Workbook ready: eleven tabs, live formulas, and the Check tab read back as 178 of 178 totals matching](docs/screenshots/sheets_dialog.png)
 
 **Spend and savings.** Agreements that need a decision first, then where the money goes. Hard savings and cost avoidance stay apart.
 

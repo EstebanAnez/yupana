@@ -1,8 +1,10 @@
 """Takes the pictures in docs/screenshots: uv run python scripts/screenshots.py [name ...]
 
-Starts the app on a free port with data as of Dec 20, 2026, the date of the README, and with the
-stored plans of eval/reference.py instead of an AI provider. It needs no key and no .env file, and
-leaves data/raw alone. Needs the browser once: uv run playwright install chromium --only-shell
+Starts the app on a free port with data as of Dec 20, 2026, the date of the README. The suggested
+questions replay their saved answers (data/demo_answers.json); any other question gets the stored
+plans of eval/reference.py instead of an AI provider. Google Sheets is the in-memory stand in of
+tests/fake_sheets.py. It needs no key and no .env file, and leaves data/raw alone.
+Needs the browser once: uv run playwright install chromium --only-shell
 """
 
 import os
@@ -45,6 +47,11 @@ def ask_demo_question(page: Page) -> None:
     page.get_by_text("Definitions used").wait_for()
 
 
+def hand_off(page: Page) -> None:
+    page.get_by_role("button", name="Hand off to Sheets").click()
+    page.get_by_text("Check tab:").wait_for(timeout=120_000)
+
+
 # Picture -> (address, what to do before taking it).
 PICTURES: dict[str, tuple[str, Callable[[Page], None] | None]] = {
     "data_health": ("/", None),
@@ -52,6 +59,7 @@ PICTURES: dict[str, tuple[str, Callable[[Page], None] | None]] = {
     "supply_risk_drawer": ("/supply-risk", open_first_order),
     "analyst": ("/analyst", None),
     "analyst_answer": ("/analyst", ask_demo_question),
+    "sheets_dialog": ("/analyst", hand_off),
     "spend": ("/spend", None),
     "suppliers": ("/suppliers", None),
 }
@@ -86,9 +94,15 @@ def serve(folder: str, port: str) -> None:
 
     from ai import llm
     from data import gen
+    from sheets import client
+    from tests.fake_sheets import FakeClient
 
     model = demo_model()
     llm.from_env = lambda: model
+    sheets = FakeClient()
+    book = sheets.create("Yupana")
+    client.connect = lambda: sheets
+    client.settings = lambda: client.Settings(book.id, "")
     gen.RAW_DIR = Path(folder)
     gen.write(AS_OF, gen.RAW_DIR)
     options = {
