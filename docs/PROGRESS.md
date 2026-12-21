@@ -33,7 +33,7 @@ To get the README numbers locally, set `YUPANA_AS_OF=2026-12-20` in .env, or run
 - The median line in the Kraljic chart struck through supplier labels.
 - The line under each title was a pale caption; it is now body text in gray.
 
-Seen and left: Data health shows about 5 rows of its first table above the fold at 900 px; the Analyst's Evidence column is clipped inside its cell (full text on hover); the page title scrolls away (the sidebar keeps the page name).
+Seen and left: Data health shows about 5 rows of its first table above the fold at 900 px; the Analyst's Evidence column is clipped inside its cell; the page title scrolls away (the sidebar keeps the page name).
 
 **I. Google Sheets workbook** (f941b43), per SPEC section 4a. Live XLOOKUP, SUMIFS and COUNTIFS formulas on the Scorecard, real pivot tables, the Open_PO_Exceptions FILTER tracker, the Data_Health fix list with status dropdowns, and a Check tab that compares each formula with the engine (`sheets.verify` fails on any FALSE). A refresh keeps people's Owner, Status and Notes. Tests run the real formulas through a small evaluator in a fake client, so the Check tab is shown to match. "Send to Sheets" sits next to Download CSV on every table, and says plainly what is missing when Sheets is not set up. Setup steps: [SHEETS_SETUP.md](SHEETS_SETUP.md).
 
