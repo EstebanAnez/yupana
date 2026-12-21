@@ -2,7 +2,7 @@
 
 ## Summary of the overnight run (Dec 20 to 21, 2026)
 
-**Phases B to G are done.** Each was compared with SPEC.md and UI.md by a separate reviewer, and what mattered was fixed. 540 tests pass (`bash scripts/check.sh`).
+**Phases B to G are done.** Each was compared with SPEC.md and UI.md by a separate reviewer, and what mattered was fixed. 542 tests pass (`bash scripts/check.sh`).
 
 **Run it**
 
@@ -35,6 +35,11 @@ Total: 81 calls, $0.17 at list prices ($0.75 new input, $0.075 cached input, $4.
 | q11 found no orders | It searched for a supplier named "late supplier", and no table linked orders to open POs | New table order_open_supply. A defined term may not be searched as a name |
 | q17 showed the Asian 67.5 days as "Domestic" too (19.4 is right) | Both headlines read the first row. The grader passed it, because the table was right | Two headlines may not read the same value. The grader checks headlines too |
 
+**Held out evaluation** (Dec 21, 10 questions in eval/holdout.yaml, written after the fixes, committed in 932061a before the run, asked once, with metrics.yaml only): **9 of 10 (90%)**, 17 calls, $0.035. Analyst and metrics.yaml are unchanged since the fixes (cfadaab), and nothing was fixed based on this run.
+
+- Wrong: h09, "How many purchase order lines from the last 12 months have no promised delivery date?" (23). The analyst counted receipts without a promised date instead of reading the missing_schedule_line check. That would have given 20, because lines not received yet are missing there. Its checks refused all three plans, so it said it could not answer and showed no number. The reasons it got back asked for a delivery metric and never named flagged_records, so it could not find the way.
+- Seen, not wrong: five of the ten needed a second or third try, mostly because the first plan read a clean table instead of the ready made one.
+
 Without definitions, 19 of the 24 misses are questions back about an undefined term. Five are wrong results: q02 (duplicate supplier not merged), q09 (spread in dollars, not percent), q11 (called all 59 suppliers with any past delivery date late), q28 (duplicates searched by identical name) and q30 (invented its own checks, 100% passed).
 
 **Key numbers per page** (more in the table below)
@@ -46,7 +51,7 @@ Without definitions, 19 of the 24 misses are questions back about an undefined t
 | Spend and savings | Spend $762.3M. Hard savings $4.57M and cost avoidance $8.29M, never summed |
 | Analyst | Demo question: 5 orders, $11.9M, right on the first try with a real model |
 | Suppliers | Talk to first: Orisento, 74.6 of 100 points |
-| Evaluation, live | 26 of 30 with metrics.yaml, 6 of 30 on SAP tables only |
+| Evaluation, live | 26 of 30 with metrics.yaml, 6 of 30 on SAP tables only, 9 of 10 held out |
 
 **Decisions to look at first** (docs/DECISIONS.md)
 
@@ -57,7 +62,7 @@ Without definitions, 19 of the 24 misses are questions back about an undefined t
 - 47 and 50: how the live evaluation is counted.
 - 28 and 40 to 43: when an analyst answer is refused, and two gaps that stay open.
 
-Real API calls: 5 overnight, 81 for the live evaluation.
+Real API calls: 5 overnight, 81 for the live evaluation, 17 for the held out questions.
 
 ## Status
 
@@ -122,3 +127,4 @@ Nothing is blocked. One thing needs you: LLM_MODEL_FAST and LLM_MODEL_SMART in .
 | reviewer | Compared every claim in README.md with the code | 17 findings. Definitions, setup commands, diagram and limits corrected |
 | reviewer | Looked at the rewritten analyst checks for wrong plans that pass and good plans that fail | 8 findings. All fixed with tests |
 - Dec 21: live evaluation run, four wrong answers fixed with tests and asked again, results in the README, eval/results.md and eval/results.json.
+- Dec 21: 10 held out questions written, committed and then asked live once: 9 of 10. Nothing changed afterwards.

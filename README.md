@@ -114,18 +114,20 @@ A few of the definitions. The full list is in [data/metrics.yaml](data/metrics.y
 
 [eval/questions.yaml](eval/questions.yaml) holds 30 questions. The engine calculates the expected answers. Two questions have none: one names an undefined metric and one asks to change data, so the right reply is a question back and a refusal. Each question is asked twice: with the metric definitions, the clean views and the ready made tables built from them, and with the raw SAP tables only.
 
-Live run on Dec 21, 2026 with gpt-5.4-mini for every question:
+Live runs on Dec 21, 2026 with gpt-5.4-mini for every question:
 
-| Analyst | Correct | Average tries | Median time | Cost |
-|---|---|---|---|---|
-| With metrics.yaml | **26 of 30 (87%)** | 1.3 | 1.8 s | $0.09 |
-| SAP tables only | **6 of 30 (20%)** | 1.2 | 1.4 s | $0.06 |
+| Analyst | Questions | Correct | Average tries | Median time | Cost |
+|---|---|---|---|---|---|
+| With metrics.yaml | The 30 questions, first run, before any fix | **26 of 30 (87%)** | 1.3 | 1.8 s | $0.09 |
+| With metrics.yaml | 10 held out questions, written after the fixes | **9 of 10 (90%)** | 1.7 | 3.5 s | $0.04 |
+| SAP tables only | The 30 questions, first run | **6 of 30 (20%)** | 1.2 | 1.4 s | $0.06 |
 
 - **Without definitions**, the model mostly asks back: 19 of its 24 misses are questions such as "what counts as maverick spend?". The other 5 are wrong results that look fine, such as a supplier ranking with a duplicate record left unmerged.
 - **With definitions**, four answers were wrong: one needless question back, one drop calculated between two suppliers instead of over time, one search for a supplier named "late supplier", and one headline with the Asian lead time under the label "Domestic".
 - **After fixing the causes**, those four were asked again and all were right, for $0.02 more. That is no second score: the fixes came from these questions, and the other 26 were not asked again.
+- **The held out questions** ([eval/holdout.yaml](eval/holdout.yaml)) were committed before the model saw them and asked once. Nothing was changed after that. One failed: asked how many order lines have no promised delivery date, the analyst looked in the receipts instead of the data health results, its checks refused the plan three times, and it said that it could not answer. It showed no wrong number. Ten questions are a small sample, and they were written with knowledge of the analyst.
 
-Every answer with its SQL is in [eval/results.json](eval/results.json), the list per question in [eval/results.md](eval/results.md).
+Every answer with its SQL is in [eval/results.json](eval/results.json) and [eval/holdout_results.json](eval/holdout_results.json), the list per question in [eval/results.md](eval/results.md) and [eval/holdout_results.md](eval/holdout_results.md).
 
 ## Run it
 
