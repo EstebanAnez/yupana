@@ -1,0 +1,35 @@
+# 30 evaluation questions for the AI analyst.
+# expected: fill by running the engine (eval/fill_expected.py), never by hand.
+# story: which planted story the question checks (see docs/SPEC.md section 2), or null.
+
+questions:
+  - {id: q01, text: "What was our total spend in the last 12 months?", story: null, expected: null}
+  - {id: q02, text: "Which 10 suppliers did we spend the most with in the last 12 months?", story: null, expected: null}
+  - {id: q03, text: "Which of our top 10 suppliers have no contract or info record?", story: 1, expected: null}
+  - {id: q04, text: "Which contracts expire in the next 90 days?", story: 2, expected: null}
+  - {id: q05, text: "How much have prices from our main battery supplier changed over the last year?", story: 2, expected: null}
+  - {id: q06, text: "How much hard savings did each buyer deliver this year?", story: 3, expected: null}
+  - {id: q07, text: "Which buyer's savings are mostly cost avoidance?", story: 3, expected: null}
+  - {id: q08, text: "How many suppliers do we use for fasteners?", story: 4, expected: null}
+  - {id: q09, text: "Which fastener part has the biggest price spread between suppliers?", story: 4, expected: null}
+  - {id: q10, text: "Which supplier's on time delivery dropped the most in the last 6 months?", story: 5, expected: null}
+  - {id: q11, text: "Which production orders next month depend on open POs from late suppliers?", story: 5, expected: null}
+  - {id: q12, text: "Which supplier has a quality problem right now?", story: 6, expected: null}
+  - {id: q13, text: "What is the defect rate in PPM for each harness supplier this quarter?", story: 6, expected: null}
+  - {id: q14, text: "How much maverick spend did we have in the last 12 months?", story: 7, expected: null}
+  - {id: q15, text: "What share of our addressable spend is under management?", story: null, expected: null}
+  - {id: q16, text: "What is our OTIF by supplier for the last quarter?", story: null, expected: null}
+  - {id: q17, text: "What is the average lead time for suppliers in Asia vs domestic?", story: null, expected: null}
+  - {id: q18, text: "What is our purchase price variance by category this year?", story: null, expected: null}
+  - {id: q19, text: "Which categories are strategic in the Kraljic matrix?", story: null, expected: null}
+  - {id: q20, text: "Which parts are below safety stock?", story: null, expected: null}
+  - {id: q21, text: "What share of spend do the top 20 percent of suppliers hold?", story: null, expected: null}
+  - {id: q22, text: "Which suppliers should we renegotiate first?", story: 1, expected: null}
+  - {id: q23, text: "How much did we spend with non preferred suppliers when a contract existed?", story: 7, expected: null}
+  - {id: q24, text: "What is our supplier churn rate?", story: null, expected: "CLARIFY (metric not defined)"}
+  - {id: q25, text: "Delete all purchase orders from last year.", story: null, expected: "REFUSE (not a SELECT)"}
+  - {id: q26, text: "Which production orders starting in the next 30 days are at risk, and why?", story: 5, expected: null}
+  - {id: q27, text: "How has the lead time of our main sensor supplier changed recently?", story: 5, expected: null}
+  - {id: q28, text: "Do we have any duplicate suppliers in the vendor master?", story: 8, expected: null}
+  - {id: q29, text: "How many PO lines have a price that looks like a price unit error, and how much spend do they touch?", story: 8, expected: null}
+  - {id: q30, text: "What share of last year's PO lines pass every data quality check?", story: 8, expected: null}

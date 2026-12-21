@@ -1,0 +1,36 @@
+[project]
+name = "yupana"
+version = "0.1.0"
+description = "AI procurement analyst for SAP style purchasing data"
+requires-python = ">=3.12"
+dependencies = [
+    "duckdb>=2.0",
+    "pandas>=3.0",
+    "pyarrow>=26.0",
+    "numpy",
+    "faker>=40.0",
+    "pyyaml",
+    "streamlit>=1.68",
+    "plotly>=7.0",
+    "sqlglot>=30.0",
+    "pydantic>=2.14",
+    "python-dotenv",
+    "openai>=3.0",
+    "anthropic>=2.0",
+    "scikit-learn>=1.10",
+    "gspread>=6.2",
+    "google-auth>=2.60",
+]
+
+[dependency-groups]
+dev = ["pytest>=9.0", "ruff>=0.17"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+credentials/
+.streamlit/secrets.toml
+data/raw/
+*.duckdb
+.DS_Store
+CLAUDE.local.md
+.claude/settings.local.json
+START_HERE.local.md
