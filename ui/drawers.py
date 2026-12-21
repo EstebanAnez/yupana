@@ -332,8 +332,21 @@ def _model() -> tuple[llm.LLM | None, str]:
         return None, str(error)
 
 
+def _briefs() -> dict[str, brief.Result]:
+    """Briefs of this session. New data starts a new, empty set."""
+    kept = st.session_state.get("briefs")
+    if kept is None or kept["version"] != data.version():
+        kept = st.session_state["briefs"] = {"version": data.version(), "results": {}}
+    return kept["results"]
+
+
+def _ask_for_brief(lifnr: str) -> None:
+    st.session_state["write_brief"] = lifnr
+
+
 def _brief_button(lifnr: str) -> None:
-    written = lifnr in st.session_state.get("briefs", {})
+    earlier = _briefs().get(lifnr)
+    written = earlier is not None and earlier.brief is not None
     problem = "" if written else _model()[1]
     if st.button(
         "Open brief" if written else "Write brief",
@@ -342,49 +355,68 @@ def _brief_button(lifnr: str) -> None:
         disabled=bool(problem),
         help=problem or "One page for the next talk. Every number links to its source.",
     ):
+        if not written:
+            _ask_for_brief(lifnr)
         _go("brief", lifnr)
 
 
 def _brief(lifnr: str) -> None:
     """The brief with its footnotes. Without a brief that passes the check, only the facts."""
-    briefs = st.session_state.setdefault("briefs", {})
-    found = data.load(queries.brief_facts, lifnr)
     st.markdown(f"### {data.load(queries.options)['vendor'][lifnr]}")
-    if lifnr not in briefs:
-        model, problem = _model()
-        if model is None:
-            st.info(problem, icon=":material/key_off:")
-            return
-        place = st.empty()
-        with place.status("Writing the brief…") as status:
-            briefs[lifnr] = brief.write(found, model, lambda step: status.update(label=f"{step}…"))
-        place.empty()
-    result = briefs[lifnr]
-    if result.brief is None:
+    if st.session_state.pop("write_brief", None) == lifnr:
+        _write_brief(lifnr)
+    result = _briefs().get(lifnr) or brief.Result(data.load(queries.brief_facts, lifnr))
+    if result.message:  # also above an earlier brief, when writing a new one failed
         st.info(text.md(result.message), icon=":material/info:")
-    else:
+    if result.brief:
         for name in brief.Brief.model_fields:
             points = "\n".join(f"- {_cite(point)}" for point in getattr(result.brief, name))
             st.markdown(f"**{name.replace('_', ' ').capitalize()}**\n{points}")
         st.caption(
-            "Written by AI from the facts below. Every number was checked against the facts it "
-            "cites. The judgment is for you to check."
+            "Written by AI. Python checked that every number stands in a fact the point cites. "
+            "The wording and the advice are for you to check."
         )
     with st.container(horizontal=True):
         if st.button("Back to supplier", icon=":material/arrow_back:"):
             _go("supplier", lifnr)
-        st.button("Write it again", icon=":material/refresh:", on_click=briefs.pop, args=(lifnr,))
+        st.button(
+            "Write it again" if result.brief else "Try again",
+            icon=":material/refresh:", on_click=_ask_for_brief, args=(lifnr,),
+        )  # fmt: skip
     _footnotes(result.cited or result.facts, "Sources" if result.brief else "Facts")
 
 
+def _write_brief(lifnr: str) -> None:
+    """Write a brief. If that fails, an earlier good one stays, with a line that says so."""
+    found, briefs = data.load(queries.brief_facts, lifnr), _briefs()
+    model, problem = _model()
+    if model is None:
+        briefs[lifnr] = brief.Result(found, message=problem)
+        return
+    place = st.empty()
+    with place.status("Writing the brief…") as status:
+        result = brief.write(found, model, lambda step: status.update(label=f"{step}…"))
+    place.empty()
+    earlier = briefs.get(lifnr)
+    if result.brief is None and earlier is not None and earlier.brief is not None:
+        earlier.message = f"{result.message} Below is the brief from before."
+    else:
+        briefs[lifnr] = result
+
+
 def _cite(point: str) -> str:
-    return brief.CITATION.sub(r":blue-badge[F\1]", text.md(point))
+    """Each [F3] becomes a link to its source below."""
+    return brief.CITATION.sub(
+        lambda match: " ".join(f"[{i}](#source-{i.lower()})" for i in brief.cited_ids(match[0])),
+        text.md(point),
+    )
 
 
 def _footnotes(found: list[brief.Fact], title: str) -> None:
     """Each cited fact with the rows it was calculated from."""
     st.markdown(f"#### {title}")
     for fact in found:
+        st.html(f'<div id="source-{fact.id.lower()}"></div>')
         with st.expander(text.md(f"**{fact.id}** {fact.text}")):
             if len(fact.rows):
                 st.dataframe(

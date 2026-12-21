@@ -282,15 +282,23 @@ def price_trend_12m(con, by: str = "material") -> pd.DataFrame:
     )
 
 
+def average_price(con, months: int | None = 12) -> pd.DataFrame:
+    """What each vendor charged for each material on average: the prices price_spread compares."""
+    return query(
+        con,
+        f"""
+        SELECT MATNR, MATKL, LIFNR, avg(price) AS price
+        FROM po_lines WHERE {_window("BEDAT", months)} AND price IS NOT NULL GROUP BY ALL
+    """,
+    )
+
+
 def price_spread(con, months: int | None = 12) -> pd.DataFrame:
     """One row per material bought from at least two vendors."""
     return query(
         con,
         f"""
-        WITH averages AS (
-            SELECT MATNR, MATKL, LIFNR, avg(price) AS price
-            FROM po_lines WHERE {_window("BEDAT", months)} AND price IS NOT NULL GROUP BY ALL
-        )
+        WITH averages AS ({average_price(con, months).attrs["sql"]})
         SELECT a.MATNR, m.MAKTX AS material_name, a.MATKL, count(*) AS vendors,
             min(price) AS min_price, arg_min(a.LIFNR, price) AS cheapest_vendor,
             max(price) AS max_price, arg_max(a.LIFNR, price) AS dearest_vendor,

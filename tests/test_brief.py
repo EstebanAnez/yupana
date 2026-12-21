@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from ai import brief
+from ai import brief, grounding
 from ai.brief import Brief
 from ai.llm import FakeLLM, LLMError
 from engine import metrics, risk
@@ -56,7 +56,7 @@ def test_facts_are_numbered_and_carry_the_engine_values(con, found, sensor):
     spend = metrics.spend(con, only=only)["spend"].iloc[0]
     assert text.money(spend) in fact(found, "spend").text
     on_time = metrics.on_time_trend(con, only).iloc[0]
-    words = fact(found, "delivery", "on time").text
+    words = fact(found, "delivery", "On time deliveries").text
     assert f"{on_time['on_time_recent']:.0%}" in words
     assert f"{on_time['on_time_before']:.0%}" in words
     lead = metrics.lead_time_trend(con, only).iloc[0]
@@ -70,6 +70,29 @@ def test_the_value_at_risk_counts_each_order_once(con, found, sensor):
     shown = fact(found, "orders at risk")
     assert text.money(mine["value_at_risk"].sum()) in shown.text
     assert shown.rows["Value at risk"].sum() == pytest.approx(mine["value_at_risk"].sum())
+
+
+def test_the_next_delivery_is_not_the_whole_open_quantity(con, found, sensor):
+    part = risk.production_order_risk(con).query("LIFNR == @sensor")["MATNR"].iloc[0]
+    coming = risk.unreceived_lines(con, [part]).query("state == 'open' and LIFNR == @sensor")
+    first = coming[coming["EINDT"] == coming["EINDT"].min()]["MENGE"].sum()
+    assert first < coming["MENGE"].sum()
+    shown = fact(found, "orders at risk", "on order in total")
+    assert f"{coming['MENGE'].sum():,.0f} pieces" in shown.text
+    assert f"The next delivery is {first:,.0f} pieces" in shown.text
+    assert shown.rows["Quantity"].sum() == coming["MENGE"].sum()
+
+
+def test_a_merged_supplier_has_each_agreed_price_once(con):
+    agreed = fact(brief.facts(con, supplier(con, "halvorsen")), "contract", "on file")
+    assert agreed.rows["Part"].is_unique and f"{len(agreed.rows)} parts" in agreed.text
+
+
+def test_own_prices_are_compared_with_the_cheapest(con):
+    prices = fact(brief.facts(con, supplier(con, "threadwell")), "price", "elsewhere")
+    top = prices.rows.iloc[0]
+    assert text.price(top["This supplier"]) in prices.text
+    assert top["This supplier"] > top["Lowest price"]
 
 
 def test_an_at_risk_supplier_has_delivery_and_quality_facts(con):
@@ -100,17 +123,24 @@ def test_a_brief_from_the_facts_passes(found, good):
 @pytest.mark.parametrize(
     "point, reason",
     [
-        ("Ask for a 5% price cut. [{spend}]", "5% is not in the facts"),
-        ("Offer $50M of spend next year. [{spend}]", "$50M is not in the facts"),
-        ("Deliver within 30 days. [{spend}]", "30 is not in the facts"),
-        ("Cut the delay by half. [{delivery}]", "half is not in the facts"),
-        ("Sign with three suppliers. [{delivery}]", "three is not in the facts"),
-        ("Ask for a contract.", "cites no fact"),
+        ("Ask for a 5% price cut. [{spend}]", "5% is not in the cited facts"),
+        ("Offer $50M of spend next year. [{spend}]", "$50M is not in the cited facts"),
+        ("Deliver within 30 days. [{spend}]", "30 days is not in the cited facts"),
+        ("Cut the delay by half. [{delivery}]", "half is not in the cited facts"),
+        ("Sign with thirteen suppliers. [{delivery}]", "13 is not in the cited facts"),
+        ("Accept 90 day payment terms. [{delivery}]", "90 day is not in the cited facts"),
+        ("Cut the lead time to 70 days. [{delivery}]", "70 days is not in the cited facts"),
+        ("Ask for a third of the price back. [{spend}]", "third of is not in the cited facts"),
+        ("Ask for thirty percent off. [{delivery}]", "30 percent is not in the cited facts"),
+        ("On time rose from 70% to 95%. [{delivery}]", "the change goes from 95% to 70%"),
+        ("Everything matters. [F1][F2][F3][F4][F5]", "more than 4 facts cited"),
+        ("Ask for a contract.", "no citation like [F3]"),
         ("Ask for a contract. [F99]", "F99 does not exist"),
     ],
 )
 def test_a_point_without_support_is_rejected(found, good, point, reason):
     ids = {topic: fact(found, topic).id for topic in ("spend", "delivery")}
+    assert fact(found, "delivery").moved == ("95%", "70%")
     problems = brief.check(with_point(good, point.format(**ids)), found)
     assert len(problems) == 1 and reason in problems[0] and "suggested asks" in problems[0]
 
@@ -139,6 +169,28 @@ def test_an_at_risk_supplier_needs_delivery_and_quality_in_the_brief(found, good
     assert any("delivery" in p for p in problems) and any("quality" in p for p in problems)
 
 
+def test_the_citation_styles_of_real_models_are_read():
+    assert brief.cited_ids("A [F3][F7]") == brief.cited_ids("A [F3, F7]") == ["F3", "F7"]
+    assert brief.cited_ids("Module F3 is late") == []
+
+
+def test_savings_keep_their_name_and_prices_their_direction():
+    def one(metric, words):
+        return brief.Fact("F1", "savings", words, metric, None, {}, 0)
+
+    avoided = one("cost_avoidance", "Buyers reached $90K of cost avoidance.")
+    assert brief._point_problems("We avoided $90K. [F1]", [avoided]) == []
+    assert brief._point_problems("We made $90K of hard savings. [F1]", [avoided])
+    prices = brief.Fact("F1", "price", "Prices rose by 6.0%.", "price_trend_12m", None, {}, 0)
+    assert brief._point_problems("Prices increased by 6.0%. [F1]", [prices]) == []
+    assert brief._point_problems("Prices fell by 6.0%. [F1]", [prices])
+
+
+def test_money_never_supports_a_percentage():
+    assert grounding.without_source("Ask for 4% less.", ["It costs $0.04."]) == ["4%"]
+    assert grounding.without_source("Price: $0.04", ["It costs $0.0385."]) == []
+
+
 # -------------------------------------------------------------------- the loop
 
 
@@ -158,7 +210,7 @@ def test_a_wrong_number_is_sent_back_and_the_new_brief_shows(found, good):
     llm = scripted(with_point(good, f"Ask for a 7% cut. [{found[0].id}]"), good)
     result = brief.write(found, llm)
     assert result.brief == good and result.attempts == 2
-    assert "7% is not in the facts" in llm.calls[1][1][-1]["content"]
+    assert "7% is not in the cited facts" in llm.calls[1][1][-1]["content"]
     assert all(smart for *_, smart in llm.calls), "the brief uses the stronger model"
     used = {f.id for f in result.cited}
     assert used <= {f.id for f in found} and used

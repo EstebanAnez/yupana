@@ -146,10 +146,39 @@ def test_write_brief_opens_a_brief_with_its_sources(app, one_world):
     assert not app.exception
     shown = words(app)
     assert "Walk away position" in shown and "Talking points" in shown
-    result = app.session_state["briefs"][vendor]
+    result = app.session_state["briefs"]["results"][vendor]
     assert result.brief and len(app.expander) == len(result.cited)
     button(app, "Back to supplier").click().run()
     assert button(app, "Open brief") and not app.exception
+
+
+def test_a_failed_rewrite_keeps_the_good_brief(app, one_world, monkeypatch):
+    def busy(system, messages, schema):
+        raise llm.LLMError("The AI provider is busy.")
+
+    open_supplier(app, one_world.con)
+    button(app, "Write brief").click().run()
+    monkeypatch.setattr(llm, "from_env", lambda: FakeLLM(busy))
+    button(app, "Write it again").click().run()
+    assert not app.exception and "Talking points" in words(app)
+    assert "busy" in app.info[0].value and "from before" in app.info[0].value
+
+
+def test_a_failed_first_brief_shows_the_facts_and_can_be_tried_again(
+    app, one_world, monkeypatch, model
+):
+    def busy(system, messages, schema):
+        raise llm.LLMError("The AI provider is busy.")
+
+    monkeypatch.setattr(llm, "from_env", lambda: FakeLLM(busy))
+    vendor = open_supplier(app, one_world.con)
+    button(app, "Write brief").click().run()
+    assert "busy" in app.info[0].value and len(app.expander) > 10
+    button(app, "Back to supplier").click().run()
+    assert button(app, "Write brief"), "there is no brief to open yet"
+    monkeypatch.setattr(llm, "from_env", lambda: model)
+    button(app, "Write brief").click().run()
+    assert app.session_state["briefs"]["results"][vendor].brief and not app.exception
 
 
 def test_without_a_key_the_brief_button_says_why(app, one_world, monkeypatch):

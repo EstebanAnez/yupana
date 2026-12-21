@@ -16,7 +16,7 @@ def ensure_data() -> None:
             gen.write(gen.default_as_of(), gen.RAW_DIR)
 
 
-def _version() -> int:
+def version() -> int:
     """Changes when the data is generated again, which clears every cached result."""
     return (gen.RAW_DIR / "_meta.parquet").stat().st_mtime_ns
 
@@ -28,7 +28,7 @@ def _connection(version: int):
 
 def connection():
     """A cursor of the shared connection. Each run needs its own, since runs are threads."""
-    return _connection(_version()).cursor()
+    return _connection(version()).cursor()
 
 
 @st.cache_data(show_spinner="Counting…")
@@ -38,4 +38,4 @@ def _run(name: str, version: int, args: tuple):
 
 def load(page_query: Callable, *args):
     """Run a function of ui.queries, or return its cached result."""
-    return _run(page_query.__name__, _version(), args)
+    return _run(page_query.__name__, version(), args)
