@@ -23,7 +23,11 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=9.0", "ruff>=0.17"]
+dev = [
+    "pytest>=9.0",
+    "pytest-xdist>=3.9.0",
+    "ruff>=0.17",
+]
 
 [tool.ruff]
 line-length = 100
@@ -32,5 +36,9 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 
+[tool.ruff.lint.per-file-ignores]
+"data/master.py" = ["E501"]  # one row per line reads better as a table
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-n 4 --dist loadgroup"  # tests that share generated data stay on one worker
