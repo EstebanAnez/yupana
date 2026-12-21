@@ -19,3 +19,7 @@ Choices made where the spec left room. Newest phase last.
 | 13 | The "Open" column comes first | Last column | It stays visible on narrower windows |
 | 14 | SPEC's spend by category, buyer and month share one chart with a switch | Three charts | UI.md allows 6 to 8 visuals per page |
 | 15 | Each data check now has a plain `why_it_matters` in metrics.yaml | Show the technical description | UI.md keeps SAP codes out of page text |
+| 16 | On Supply risk a filter chooses the orders; each chosen order keeps all its parts, suppliers and reasons | Show only the parts that match the filter | Half a reason list would blame the wrong supplier |
+| 17 | contract_gap_or_expiring means no contract and no valid info record, or an expiring contract | Any supplier without a contract | Matches story 1 and the "Agreements that need a decision" table. 43 of 58 suppliers have no contract, most of them with info records |
+| 18 | The metric engine writes ready made tables (vendor_facts, order_risk, savings_lines and others) into the DuckDB file, and the analyst queries those | Let the LLM rebuild each metric in SQL from the definition | The answers then always match the pages, and the SQL stays short enough to read. The definitions still go into the prompt and under every answer |
+| 19 | engine/scores.py was built before the analyst | Keep the phase order | Three evaluation questions need negotiation_priority, kraljic_quadrant and safety_stock |

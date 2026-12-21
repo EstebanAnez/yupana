@@ -7,20 +7,22 @@ Overnight run, started Sun Dec 20 2026.
 | Phase | State | Tests | Commit |
 |---|---|---|---|
 | Housekeeping: main equals origin/main, no attribution lines, old branch gone, hook narrowed | done | 121 pass | 24d1c3c |
-| B. Pages | built, review running | 148 pass | 1e2778b |
+| B. Pages | done, reviewed | 185 pass | aae33f4 |
 | C. AI analyst | not started | | |
 | D. Eval | not started | | |
-| E. Scores and Suppliers | not started | | |
+| E. Scores and Suppliers | engine part done early (the analyst needs it), page to do | 29 score tests | |
 | F. Negotiation brief | not started | | |
 | G. README draft | not started | | |
 
-Next step: fix what the Phase B review finds; build ai/guard.py, ai/llm.py, ai/agent.py.
+Next step: ai/guard.py, ai/llm.py, ai/agent.py, then the Analyst page.
 
 ## Log
 
 - Milestone 1 finished earlier: generator, views, quality checks, metrics, order risk, 121 tests.
 
 - Phase B: engine filters and SQL capture (24c68ed), computed clean tables, shared ui/ layer, three pages, drawers, 23 page tests. App started headless and checked with screenshots at 1440 px, then stopped.
+- Phase B review: 13 findings, all fixed with tests (status edits could move to another record after a filter change, "nan" for uninspected suppliers, filtered orders named the wrong supplier, and smaller ones).
+- Phase E engine part pulled forward: engine/scores.py, stock_cover_days, safety_stock, and engine/metric_tables.py (ready made metric tables the analyst queries).
 
 ## Key numbers
 
@@ -42,3 +44,4 @@ Nothing.
 |---|---|---|
 | data-auditor | Confirmed the 8 planted stories with its own SQL and looked for unrealistic data | All 8 confirmed. Led to fixes: PO dates piling up on Fridays, identical lead time spread for every vendor, odd part names |
 | reviewer | Compared milestone 1 with SPEC.md and metrics.yaml | No wrong numbers. Led to a fixed drift window, expected spend beside spend at stake, and 7 more tests |
+| reviewer | Compared phase B with SPEC.md, UI.md and metrics.yaml | 3 serious, 5 medium and 5 small findings, plus weak tests. All fixed |
