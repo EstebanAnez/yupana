@@ -53,26 +53,29 @@ def _interpretation(answer: agent.Answer) -> None:
         st.caption(f"Changed: {' · '.join(answer.changed)}")
 
 
-def _column(unit: str, label: str, width: int | None):
+def _column(name: str, unit: str, label: str, width: int | None):
+    more = {"width": width, "help": text.SAP_FIELDS.get(name)}
     if unit == "usd":
-        return parts.money_column(label, width=width)
+        return parts.money_column(label, **more)
     if unit == "price":
-        return st.column_config.NumberColumn(label, format="$%,.4f", width=width)
+        return st.column_config.NumberColumn(label, format="$%,.4f", **more)
     if unit == "percent":
-        return parts.percent_column(label, width=width)
+        return parts.percent_column(label, **more)
     if unit in ("count", "ppm"):
-        return st.column_config.NumberColumn(label, format="%,d", width=width)
+        return st.column_config.NumberColumn(label, format="%,d", **more)
     if unit in ("days", "points", "number"):
-        return st.column_config.NumberColumn(label, format="%,.1f", width=width)
+        return st.column_config.NumberColumn(label, format="%,.1f", **more)
     if unit == "date":
-        return parts.date_column(label, width=width)
-    return st.column_config.TextColumn(label, width=width)
+        return parts.date_column(label, **more)
+    return st.column_config.TextColumn(label, **more)
 
 
 def _widths(rows: pd.DataFrame, labels: dict[str, str]) -> dict[str, int]:
     """Column widths that keep every column on screen: long texts give up room first."""
     longest = {
-        n: max(len(labels[n]), *(rows[n].str.len() if rows[n].dtype.kind in "OU" else [10]))
+        n: max(len(labels[n]), 10)
+        if pd.api.types.is_numeric_dtype(rows[n]) or pd.api.types.is_datetime64_any_dtype(rows[n])
+        else max(len(labels[n]), *rows[n].astype(str).str.len())
         for n in rows
     }
     wanted = {n: 8 * size + 24 for n, size in longest.items() if n != "reasons"}
@@ -94,6 +97,7 @@ def _targets(rows: pd.DataFrame) -> list[tuple] | None:
 
 def _rows(answer: agent.Answer, key: str) -> None:
     known = {column.name: column for column in answer.plan.columns}
+    units = {name: column.unit for name, column in known.items()}
     shown, config = answer.rows.copy(), {}
     labels = {
         name: known[name].label if name in known else name.replace("_", " ").capitalize()
@@ -121,7 +125,7 @@ def _rows(answer: agent.Answer, key: str) -> None:
             unit = "date"
         elif unit == "percent":
             shown[name] = shown[name] * 100
-        config[name] = _column(unit, labels[name], widths.get(name))
+        config[name] = _column(name, unit, labels[name], widths.get(name))
     parts.table(
         shown,
         config,
@@ -129,12 +133,26 @@ def _rows(answer: agent.Answer, key: str) -> None:
         targets=_targets(answer.rows),
         empty="Nothing in the data matches this question.",
     )
+    if len(shown) > 1:
+        totals = [text.count(len(shown), "row")]
+        for headline in answer.plan.headlines[:2]:
+            if headline.how == "sum":
+                total = agent.headline_value(headline, answer.rows)
+                totals.append(
+                    f"Total {labels[headline.column]} {agent.show(total, units[headline.column])}"
+                )
+        st.caption(" · ".join(totals))
 
 
 def _show(answer: agent.Answer, index: int) -> None:
-    if answer.kind != "answer":
+    if answer.kind == "answer":
+        _answer_card(answer, index)
+    else:
         st.info(text.md(answer.message), icon=":material/chat_info:")
-        return
+    st.feedback("thumbs", key=f"thumbs_{index}", on_change=_rate, args=(f"thumbs_{index}", index))
+
+
+def _answer_card(answer: agent.Answer, index: int) -> None:
     _interpretation(answer)
     if answer.headlines:
         with st.container(horizontal=True, gap="large"):
@@ -154,7 +172,6 @@ def _show(answer: agent.Answer, index: int) -> None:
         if not answer.plan.metrics:
             st.markdown("This answer lists records. It uses no metric.")
         parts.definition_list(dict.fromkeys(answer.plan.metrics, ""))
-    st.feedback("thumbs", key=f"thumbs_{index}", on_change=_rate, args=(f"thumbs_{index}", index))
 
 
 # -------------------------------------------------------------------- the page

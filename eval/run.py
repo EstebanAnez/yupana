@@ -7,6 +7,7 @@ A live run writes eval/results.md for the README.
 """
 
 import argparse
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -161,6 +162,7 @@ def main() -> None:
         "SAP tables only": run(con, model, questions, False),
     }
     text = report(results, name, as_of)
+    sys.stdout.reconfigure(encoding="utf-8")  # Windows cannot print ✓ into a file otherwise
     print(text)
     for title, rows in results.items():
         wrong = rows[~rows["correct"]]

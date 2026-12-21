@@ -89,3 +89,16 @@ def on_time_status(share: float, limit: float = 0.80, target: float = 0.90) -> s
     if pd.isna(share):
         return "–"
     return AT_RISK if share < limit else WATCH if share < target else OK
+
+
+# Where a column of an analyst answer lives in SAP, for the column tooltips.
+SAP_FIELDS = {
+    "EBELN": "EKKO.EBELN", "EBELP": "EKPO.EBELP", "BEDAT": "EKKO.BEDAT", "EKGRP": "T024.EKGRP",
+    "buyer": "T024.EKNAM", "LIFNR": "LFA1.LIFNR", "vendor_name": "LFA1.NAME1",
+    "NAME1": "LFA1.NAME1", "LAND1": "LFA1.LAND1", "MATNR": "MARA.MATNR",
+    "material_name": "MARA.MAKTX", "MAKTX": "MARA.MAKTX", "MATKL": "MARA.MATKL",
+    "category": "T023T.WGBEZ", "category_name": "T023T.WGBEZ", "MENGE": "EKPO.MENGE",
+    "NETPR": "EKPO.NETPR", "EINDT": "EKET.EINDT",
+    "BUDAT": "EKBE.BUDAT", "contract_end": "EKKO.KDATE", "KDATE": "EKKO.KDATE",
+    "AUFNR": "AFKO.AUFNR", "GSTRP": "AFKO.GSTRP", "BDTER": "RESB.BDTER",
+}  # fmt: skip

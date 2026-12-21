@@ -14,62 +14,18 @@ from typing import Literal
 import duckdb
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel, Field
-from sqlglot import exp
 
-from ai import grounding, guard
+from ai import checks, grounding, guard
 from ai.llm import LLM, LLMError
-from engine.config import METRICS_FILE, definitions
+from ai.plan import Explanation, Headline, NoRows, Plan, Problem, UnknownMetric, units
+from engine.config import METRICS_FILE, param
 from engine.metric_tables import TABLES
 from ui import text
 
 RETRIES = 2
 SECONDS = 10  # a query that takes longer is stopped
-MAX_ROWS = 2_000
-MAX_COLUMNS = 10
 ROWS_TO_EXPLAIN = 20
 STEPS = ("Reading definitions", "Writing SQL", "Checking", "Running", "Explaining")
-
-Unit = Literal[
-    "usd", "price", "percent", "days", "ppm", "points", "count", "number", "date", "text"
-]
-PLAIN_UNITS = {"count", "date", "text"}
-
-
-class Column(BaseModel):
-    name: str = Field(description="Column name exactly as the SQL returns it")
-    label: str = Field(description="Plain English header, such as 'Spend, 12 months'")
-    unit: Unit = Field(description="percent means the SQL returns a share, 0.25 for 25 percent")
-
-
-class Headline(BaseModel):
-    label: str = Field(description="What the number is, two to five words, without any number")
-    column: str = Field(description="The result column it comes from")
-    how: Literal["first", "sum", "count"] = Field(
-        description="first: value in the first row. sum: total of the column. "
-        "count: how many different values the column has"
-    )
-
-
-class Plan(BaseModel):
-    action: Literal["answer", "clarify", "refuse"]
-    metrics: list[str] = Field(
-        description="Keys from metrics.yaml. Empty for a plain count or list"
-    )
-    filters: list[str] = Field(
-        description="Plain words, one per filter, such as 'category Sensors'"
-    )
-    group_by: str = Field(description="Plain words, such as 'supplier'. Empty for one number")
-    period: str = Field(description="Plain words, such as 'last 12 months'")
-    sql: str = Field(description="One DuckDB SELECT. Empty unless action is answer")
-    columns: list[Column] = Field(description="One entry per column of the SQL result, in order")
-    headlines: list[Headline] = Field(description="One or two numbers that answer the question")
-    message: str = Field(description="The clarifying question or the refusal. Empty for an answer")
-    follow_ups: list[str] = Field(description="Two or three short next questions")
-
-
-class Explanation(BaseModel):
-    text: str = Field(description="Two sentences")
 
 
 @dataclass
@@ -85,18 +41,6 @@ class Answer:
     changed: list[str] = field(default_factory=list)
     attempts: int = 1
     problems: list[str] = field(default_factory=list)  # why earlier attempts were sent back
-
-
-class Problem(Exception):
-    """The plan failed a check. The message tells the LLM what to change."""
-
-
-class UnknownMetric(Problem):
-    pass
-
-
-class NoRows(Problem):
-    pass
 
 
 # -------------------------------------------------------------------- what the LLM reads
@@ -123,6 +67,8 @@ SQL rules:
   the same value in every row because of a filter, and a code when its name is there. But keep
   LIFNR when a row is a supplier, and AUFNR when a row is a production order.
 - Never add hard_savings and cost_avoidance together. Show them side by side.
+- Never type a number into a result column. To count lines use count(*), because a headline with
+  how = count counts different values, and one purchase order has many lines.
 - Give each column a simple name, and list each one under columns with a plain label and unit.
 
 A question may follow an earlier one. Then keep its metric, filters and period, and change only what
@@ -238,17 +184,19 @@ def answer(
                     _check_words(plan, question)
                 result.kind, result.message = plan.action, _message(plan, question)
                 return result
-            checked = _check(plan, with_definitions)
+            checked = checks.before_running(plan, with_definitions)
             result.sql = checked.sql
             on_step("Running")
-            result.rows = _run(con, checked.sql)
-            _check_result(plan, checked, result.rows)
+            result.rows = checks.tidy(_run(con, checked.sql))
+            checks.after_running(plan, checked, result.rows)
             result.headlines = [_headline(h, plan, result.rows) for h in plan.headlines[:2]]
         except guard.NotReadOnly as error:
             result.kind, result.sql = "refuse", ""
             result.message = f"{error} Ask me a question about the data instead."
             return result
         except (guard.GuardError, Problem) as error:
+            if isinstance(error, NoRows) and isinstance(problem, NoRows):
+                break  # asked twice, nothing twice: that is the answer
             problem = error
             result.problems.append(str(error))
             messages += [
@@ -258,6 +206,11 @@ def answer(
             continue
         result.kind = "answer"
         result.changed = _changed(previous, plan)
+        plan.follow_ups = [
+            chip
+            for chip in plan.follow_ups  # "top 5" asks for something, "fell 14%" claims something
+            if all(n.isdigit() or n.lower() in grounding.WORDS for n in _claims(chip, question))
+        ]
         if explain:
             on_step("Explaining")
             result.explanation = _explain(result, llm)
@@ -282,7 +235,12 @@ def _history(previous: Answer | None) -> list[dict]:
     """The last question, how it was read, and the first rows, so a follow up can build on it."""
     if previous is None or previous.plan is None:
         return []
-    reply = previous.plan.model_dump_json()
+    if previous.kind == "clarify":  # what the user saw, not the plan behind it
+        reply = previous.message
+        if previous.plan.follow_ups:
+            reply += "\nI offered: " + " | ".join(previous.plan.follow_ups)
+    else:
+        reply = previous.plan.model_dump_json()
     messages = [
         {"role": "user", "content": previous.question},
         {"role": "assistant", "content": reply},
@@ -293,13 +251,7 @@ def _history(previous: Answer | None) -> list[dict]:
     return messages
 
 
-# -------------------------------------------------------------------- checks before running
-
-
-def _synonyms() -> dict[str, str]:
-    entries = definitions()["metrics"]
-    words = {w.lower(): name for name, e in entries.items() for w in e.get("synonyms", [])}
-    return {**words, **{name.replace("_", " "): name for name in entries}}
+# -------------------------------------------------------------------- questions back and refusals
 
 
 def _check_words(plan: Plan, question: str) -> None:
@@ -307,7 +259,7 @@ def _check_words(plan: Plan, question: str) -> None:
     if plan.action != "clarify":
         return
     asked = f" {' '.join(question.lower().replace('?', ' ').replace(',', ' ').split())} "
-    for word, name in _synonyms().items():
+    for word, name in checks.synonyms().items():
         if f" {word} " in asked:
             raise Problem(
                 f'"{word}" means the metric {name}. Answer the question with it, unless another '
@@ -316,111 +268,21 @@ def _check_words(plan: Plan, question: str) -> None:
 
 
 def _message(plan: Plan, question: str) -> str:
-    """The LLM's clarifying question or refusal. It may repeat numbers, never bring new ones."""
-    known = grounding.digits(question) | grounding.digits(METRICS_FILE.read_text(encoding="utf-8"))
-    if plan.message and not grounding.unsupported(plan.message, known):
+    """The LLM's clarifying question or refusal, unless it brings a number of its own."""
+    if plan.message and not _claims(plan.message, question):
         return plan.message
     if plan.action == "refuse":
         return "I can only read this data, not change it. Ask me a question about it instead."
     return "I do not have a definition for that. Which metric do you mean?"
 
 
-def _check(plan: Plan, with_definitions: bool) -> guard.Checked:
-    checked = guard.check(plan.sql)
-    if not checked.tables:
-        raise Problem("The SQL reads no table.")
-    if not with_definitions:
-        if hidden := checked.tables & (guard.METRIC | guard.RAW | {"po_lines", "delivery_lines"}):
-            raise Problem(f"There is no table {min(hidden)}.")
-        return checked
-    _check_metrics(plan, checked)
-    _check_period(plan, checked)
-    _check_sums(plan, checked)
-    return checked
-
-
-def _check_metrics(plan: Plan, checked: guard.Checked) -> None:
-    """Every metric is defined, and read from a table that holds it as defined."""
-    document = definitions()
-    defined = {**document["metrics"], **document["data_quality_checks"]}
-    synonyms = _synonyms()
-    plan.metrics = list(dict.fromkeys(synonyms.get(m.lower(), m) for m in plan.metrics))
-    for name in plan.metrics:
-        if name not in defined:
-            raise UnknownMetric(f'"{name}" is not defined in metrics.yaml.')
-        homes = [table for table, entry in TABLES.items() if name in entry.metrics]
-        if not checked.tables.intersection(homes):
-            raise Problem(f"Read {name} from {' or '.join(homes)}, where it is ready made.")
-    if not plan.metrics:
-        measured = [c.name for c in plan.columns if c.unit not in PLAIN_UNITS]
-        if measured:
-            raise Problem(f"List the metrics.yaml key behind {', '.join(measured)} in metrics.")
-    else:
-        for table in sorted(checked.tables & guard.METRIC - {"vendor_facts"}):
-            if not set(TABLES[table].metrics) & set(plan.metrics):
-                options = ", ".join(TABLES[table].metrics)
-                raise Problem(f"The SQL reads {table}, so list its metric too: {options}.")
-    raw = checked.tables & guard.RAW
-    if raw and not set(plan.metrics) & set(document["data_quality_checks"]):
-        raise Problem(f"{min(raw)} holds known errors. Use clean_{min(raw)} or a ready made table.")
-
-
-def _check_period(plan: Plan, checked: guard.Checked) -> None:
-    """Tables with two years of data need a period, or the answer covers more than it says."""
-    if "all" in plan.period.lower().split():
-        return
-    used = {column.name.lower() for column in _conditions(checked.tree)}
-    for table in sorted(checked.tables & guard.METRIC):
-        date = TABLES[table].date
-        wanted = {date.lower(), "recent"} if table == "defect_months" else {date.lower()}
-        if date and not used & wanted:
-            raise Problem(f"{table} holds two years. Filter {date}, or set period to 'all data'.")
-
-
-def _conditions(tree: exp.Query):
-    for clause in tree.find_all(exp.Where, exp.Filter, exp.Having, exp.Case, exp.Join, exp.Qualify):
-        yield from clause.find_all(exp.Column)
-
-
-SAVINGS = {"hard_savings": "hard", "baseline_price": "hard",
-           "cost_avoidance": "avoided", "announced_price": "avoided"}  # fmt: skip
-
-
-def _savings_in(tree: exp.Query) -> dict[str, set[str]]:
-    """Which column names carry hard savings, cost avoidance or both, followed through aliases."""
-    carries = {name: {kind} for name, kind in SAVINGS.items()}
-
-    def kinds(node: exp.Expression) -> set[str]:
-        return set().union(*(carries.get(c.name.lower(), ()) for c in node.find_all(exp.Column)))
-
-    for _ in range(5):  # deep enough for WITH parts that build on each other
-        for alias in tree.find_all(exp.Alias):
-            carries.setdefault(alias.alias.lower(), set()).update(kinds(alias.this))
-        for union in tree.find_all(exp.SetOperation):
-            for first, second in zip(union.left.selects, union.right.selects, strict=False):
-                carries.setdefault(first.alias_or_name.lower(), set()).update(kinds(second))
-    return carries
-
-
-def _check_sums(plan: Plan, checked: guard.Checked) -> None:
-    """Hard savings and cost avoidance are never added, and order values are not counted twice."""
-    carries = _savings_in(checked.tree)
-    summed = [h.column.lower() for h in plan.headlines if h.how == "sum"]
-    totals = [
-        {c.name.lower() for c in node.find_all(exp.Column)}
-        for node in checked.tree.find_all(exp.Add, exp.Sum)
-    ] + [{name} for name in summed]
-    for names in totals:
-        if len(set().union(*(carries.get(name, set()) for name in names))) > 1:
-            raise Problem(
-                "hard_savings and cost_avoidance must never be added. Put them in two columns, "
-                "each from its own subquery."
-            )
-        if names & {"value_at_risk", "order_value"} and "order_risk_parts" in checked.tables:
-            raise Problem(
-                "An order repeats once per short component in order_risk_parts, so its value would "
-                "count twice. Use order_risk alone for values; it lists suppliers and evidence."
-            )
+def _claims(words: str, question: str) -> list[str]:
+    """Numbers in a text written before any result exists. Only numbers of the question and the
+    definitions may appear, and money and percentages not at all, except the top 20 percent."""
+    known = grounding.digits(question) | grounding.digits(METRICS_FILE.read_text(encoding="utf-8"))
+    return grounding.unsupported(
+        words, values=[param("supplier_concentration", "top_vendor_share")], plain=known
+    )
 
 
 # -------------------------------------------------------------------- running, then checking
@@ -437,38 +299,6 @@ def _run(con, sql: str) -> pd.DataFrame:
         raise Problem(f"DuckDB said: {str(error)[:600]}") from error
     finally:
         timer.cancel()
-
-
-def _check_result(plan: Plan, checked: guard.Checked, rows: pd.DataFrame) -> None:
-    if rows.empty or rows.isna().all(axis=None):
-        raise NoRows(
-            "The query returned nothing. Check the filter values against the names listed."
-        )
-    if len(rows) > MAX_ROWS:
-        raise Problem(f"The query returned more than {MAX_ROWS} rows. Group them or use LIMIT.")
-    if len(rows.columns) > MAX_COLUMNS:
-        raise Problem(f"{len(rows.columns)} columns are too many to read. Return at most 8.")
-    if not plan.headlines:
-        raise Problem("Add at least one headline.")
-    units = _units(plan)
-    for name in rows:
-        numeric = pd.api.types.is_numeric_dtype(rows[name])
-        if units.get(name) == "percent" and numeric and rows[name].abs().max() > 20:
-            raise Problem(f"Return {name} as a share (0.25), not as a percentage (25).")
-    for headline in plan.headlines[:2]:
-        if headline.column not in rows:
-            raise Problem(f"The headline column {headline.column} is not in the result.")
-        if headline.how == "sum":
-            if not pd.api.types.is_numeric_dtype(rows[headline.column]):
-                raise Problem(f"{headline.column} is not a number, so it cannot be added up.")
-            if units.get(headline.column) in ("percent", "ppm", "days", "price", "points"):
-                raise Problem(f"{headline.column} cannot be added up. Calculate the total in SQL.")
-        if grounding.unsupported(headline.label, grounding.digits(checked.sql)):
-            raise Problem("Write headline labels without numbers.")
-
-
-def _units(plan: Plan) -> dict[str, str]:
-    return {column.name: column.unit for column in plan.columns}
 
 
 # -------------------------------------------------------------------- words around the result
@@ -503,31 +333,32 @@ def headline_value(headline: Headline, rows: pd.DataFrame):
 
 
 def _headline(headline: Headline, plan: Plan, rows: pd.DataFrame) -> tuple[str, str]:
-    unit = "count" if headline.how == "count" else _units(plan).get(headline.column, "number")
+    unit = "count" if headline.how == "count" else units(plan)[headline.column]
     return headline.label, show(headline_value(headline, rows), unit)
 
 
 def _explain(result: Answer, llm: LLM) -> str:
     """Two sentences from the LLM, or one from Python if it keeps adding numbers."""
     rows = result.rows.head(ROWS_TO_EXPLAIN)
-    units = _units(result.plan)
+    unit = units(result.plan)
     labels = {c.name: c.label for c in result.plan.columns}
-    shown = pd.DataFrame(
-        {labels.get(n, n): [show(v, units.get(n, "number")) for v in rows[n]] for n in rows}
-    )
+    shown = pd.DataFrame({labels.get(n, n): [show(v, unit[n]) for v in rows[n]] for n in rows})
     headlines = "\n".join(f"{label}: {value}" for label, value in result.headlines)
     facts = (
         f"Question: {result.question}\nPeriod: {result.plan.period}\n{headlines}\n"
         f"Rows in the result: {len(result.rows)}\n{shown.to_csv(index=False)}"
     )
-    allowed = grounding.allowed_from(rows) | grounding.digits(facts) | {float(len(result.rows))}
+    values, plain = grounding.allowed_from(rows)
+    totals = [headline_value(h, result.rows) for h in result.plan.headlines[:2]]
+    values |= {float(v) for v in totals if isinstance(v, (int, float, np.number)) and v == v}
+    plain |= grounding.digits(f"{result.question} {result.plan.period} {len(result.rows)}")
     messages = [{"role": "user", "content": facts}]
     for _ in range(2):
         try:
             words = llm.ask(EXPLAIN, messages, Explanation).text.strip()
         except LLMError:
             break
-        wrong = grounding.unsupported(words, allowed)
+        wrong = grounding.unsupported(words, values, plain)
         if words and not wrong:
             return words
         messages += [
@@ -544,12 +375,10 @@ def _changed(previous: Answer | None, plan: Plan) -> list[str]:
     if previous is None or previous.kind != "answer" or previous.plan is None:
         return []
     before, now = reading(previous.plan), reading(plan)
-    changes = [
-        f"{part} {before[part] or 'none'} → {now[part] or 'none'}"
-        for part in now
-        if before[part].lower() != now[part].lower()
-    ]
-    return changes if len(changes) < len(now) else []  # everything new means a new question
+    changed = [part for part in now if before[part].lower() != now[part].lower()]
+    if "metric" in changed and len(changed) > 1:
+        return []  # another metric read another way is a new question, not a follow up
+    return [f"{part} {before[part] or 'none'} → {now[part] or 'none'}" for part in changed]
 
 
 def reading(plan: Plan) -> dict[str, str]:

@@ -8,8 +8,8 @@ import yaml
 from streamlit.testing.v1 import AppTest
 
 from ai import agent, feedback, llm
-from ai.agent import Explanation
 from ai.llm import FakeLLM
+from ai.plan import Explanation
 from data import gen
 from engine import risk
 from eval import reference
@@ -92,6 +92,9 @@ def test_a_follow_up_keeps_the_context_and_new_question_clears_it(app, model):
     assert asked[0]["content"] == "What was our total spend in the last 12 months?"
     next(b for b in app.button if b.label == "New question").click().run()
     assert not app.session_state["chat"] and app.get("button_group")[0].options[0] == AT_RISK
+    ask(app, "What was our total spend in the last 12 months?")
+    asked = [m for _, m, schema, _ in model.calls if schema is agent.Plan][-1]
+    assert len(asked) == 1, "a new question must not carry the old ones along"
 
 
 def test_thumbs_are_kept_in_a_file(app):
@@ -100,6 +103,21 @@ def test_thumbs_are_kept_in_a_file(app):
     entry = json.loads(feedback.LOG.read_text(encoding="utf-8"))
     assert entry["good"] is False and "spend_lines" in entry["sql"]
     assert entry["question"].startswith("What was our total spend")
+
+
+def test_a_question_back_can_be_rated_too(app):
+    ask(app, "What is our supplier churn rate?")
+    app.get("feedback")[0].set_value(1).run()
+    entry = json.loads(feedback.LOG.read_text(encoding="utf-8"))
+    assert entry["good"] is True and entry["kind"] == "clarify"
+
+
+def test_rows_open_drawers_and_show_their_total(app, one_world):
+    ask(app, AT_RISK)
+    rows = app.session_state["chat"][0].rows
+    orders = risk.risk_summary(one_world.con).query("at_risk")
+    assert f"Total Value at risk {text.money(orders['value_at_risk'].sum())}" in words(app)
+    assert set(app.dataframe[0].value["open"]) == {"Open"} and len(rows) == len(orders)
 
 
 def test_a_row_opens_the_same_drawer_as_the_other_pages(app):

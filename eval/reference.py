@@ -4,15 +4,15 @@ The offline evaluation and the tests use it to check the whole path (guard, chec
 grading) without an API call. It says nothing about how well a real model does: that needs --live.
 """
 
-from ai.agent import Column, Explanation, Headline, Plan
 from ai.llm import FakeLLM
+from ai.plan import Column, Explanation, Headline, Plan
 
 YEAR = "{0} > as_of() - INTERVAL 12 MONTH AND {0} <= as_of()"
-ORDERED, RECEIVED = YEAR.format("BEDAT"), YEAR.format("BUDAT")
+ORDERED, RECEIVED = YEAR.format("BEDAT"), YEAR.format("received_on")
 THIS_YEAR = "BEDAT >= date_trunc('year', as_of()) AND BEDAT <= as_of()"
 THIS_QUARTER = "BUDAT >= date_trunc('quarter', as_of()) AND BUDAT <= as_of()"
-LAST_QUARTER = """BUDAT >= date_trunc('quarter', as_of()) - INTERVAL 3 MONTH
-    AND BUDAT < date_trunc('quarter', as_of())"""
+LAST_QUARTER = """received_on >= date_trunc('quarter', as_of()) - INTERVAL 3 MONTH
+    AND received_on < date_trunc('quarter', as_of())"""
 
 
 def plan(
@@ -259,10 +259,10 @@ PLANS: dict[str, Plan] = {
     ),
     "q21": plan(
         "supplier_concentration",
-        """SELECT count(*) AS suppliers, sum(spend_12m) AS spend,
-            sum(spend_12m) / (SELECT sum(spend_12m) FROM vendor_facts) AS share
-        FROM vendor_facts
-        WHERE spend_rank <= ceil(0.2 * (SELECT count(spend_12m) FROM vendor_facts))""",
+        """SELECT count(*) FILTER (top_20_percent) AS suppliers,
+            sum(spend_12m) FILTER (top_20_percent) AS spend,
+            sum(spend_12m) FILTER (top_20_percent) / sum(spend_12m) AS share
+        FROM vendor_facts""",
         "suppliers:Suppliers:count | spend:Their spend:usd | share:Share of spend:percent",
         "Share of spend:share:first | Suppliers:suppliers:first",
         filters=("top 20 percent of suppliers",),
