@@ -6,6 +6,15 @@ defaults:
   today: "use as_of(), a DuckDB macro that returns the date the data was generated for. Never CURRENT_DATE: the data may be a day old."
   lookback_12m: "BEDAT > as_of() - INTERVAL 12 MONTH AND BEDAT <= as_of()"
   window: "12 months unless a metric says otherwise"
+  periods:  # how the AI analyst reads time words
+    no period given: the last 12 months, rolling
+    last year, over the last year: the last 12 months, rolling
+    this year: from January 1 of the as_of() year until as_of()
+    this quarter: the calendar quarter of as_of(), until as_of()
+    last quarter: the full calendar quarter before that
+    last N months: rolling, date > as_of() - INTERVAL N MONTH AND date <= as_of()
+    next month: the next 30 days, as in production_order_risk
+    right now, recently: the last 90 days, or the last 3 months for defect_p_chart
   price: "NETPR / PEINH, called price below"
   non_addressable_categories: [MRO, ITSW]
   clean_views: "Every metric reads the clean_* views (engine/db.py). They map duplicate vendors to one golden LIFNR and leave flagged values out by blanking the bad field, not by dropping the row: clean_EKPO.NETPR is NULL when price_unit_error is true, clean_EKBE.BUDAT is NULL when gr_before_po is true. SUM and AVG skip NULL, so each check affects only the metrics in its excluded_from list. Data health reads the raw views."
@@ -14,6 +23,7 @@ defaults:
 metrics:
   spend:
     description: Money committed on purchase orders.
+    synonyms: [purchase volume, purchasing volume, how much we buy]
     formula: sum of NETPR * MENGE / PEINH on PO items (EKKO.BSTYP = 'F')
     sql_hint: SUM(p.NETPR * p.MENGE / p.PEINH) FROM EKPO p JOIN EKKO k USING (EBELN) WHERE k.BSTYP = 'F'
     tables: [EKKO, EKPO]
@@ -27,24 +37,28 @@ metrics:
 
   spend_under_management:
     description: Share of addressable spend placed on a contract or a valid info record.
+    synonyms: [managed spend, contract coverage]
     formula: addressable spend on items with KONNR not null or INFNR valid at BEDAT, divided by addressable_spend
     tables: [EKKO, EKPO, EINA_EINE]
     unit: percent
 
   maverick_spend:
     description: Spend on a material that had an active contract at BEDAT, bought without referencing that contract (KONNR null or a different vendor).
+    synonyms: [off contract spend, rogue spend, contract leakage]
     tables: [EKKO, EKPO]
     unit: USD
     notes: Active contract means EKKO.BSTYP = 'K' and BEDAT between KDATB and KDATE for the same MATNR. Vendors are compared after duplicates are merged. paid_above_contract is (price - contract price) * MENGE on the same lines, against the cheapest active contract.
 
   supplier_concentration:
     description: Share of 12 month spend held by the top 20 percent of vendors; also the Pareto curve.
+    synonyms: [pareto, share held by the top suppliers]
     params: {top_vendor_share: 0.20}
     tables: [EKKO, EKPO]
     unit: percent
 
   hard_savings:
     description: Realized savings against the last price paid before a new lower price took effect, for the same vendor and material.
+    synonyms: [realized savings, price savings]
     formula: sum over PO items of (baseline_price - price) * MENGE where baseline_price is the last price for that LIFNR and MATNR before the price change and price < baseline_price
     tables: [EKKO, EKPO]
     unit: USD
@@ -53,6 +67,7 @@ metrics:
 
   cost_avoidance:
     description: Announced supplier price increases that the buyer negotiated down.
+    synonyms: [avoided cost, avoided increases]
     formula: sum of (announced_price - negotiated_price) * quantity bought after notice_date for that LIFNR and MATNR, until the next notice for the same pair
     tables: [PRICE_EVENTS, EKKO, EKPO]
     unit: USD
@@ -60,6 +75,7 @@ metrics:
 
   ppv:
     description: Purchase price variance against standard cost. Positive is unfavorable.
+    synonyms: [purchase price variance, variance to standard cost]
     formula: sum of (price - std_price) * MENGE, std_price from STD_COST for the PO year
     notes: ppv_share is ppv divided by the same quantity at standard cost.
     tables: [EKKO, EKPO, STD_COST]
@@ -67,6 +83,7 @@ metrics:
 
   price_trend_12m:
     description: Percent change in average price for a vendor and material, last 3 months vs the 3 months a year earlier.
+    synonyms: [price change, price increase, inflation]
     tables: [EKKO, EKPO]
     unit: percent
     params: {recent_months: 3}
@@ -74,11 +91,13 @@ metrics:
 
   price_spread:
     description: For one material, (max vendor avg price - min vendor avg price) / min vendor avg price over 12 months.
+    synonyms: [price gap, price difference between suppliers]
     tables: [EKKO, EKPO]
     unit: percent
 
   on_time:
     description: A PO line is on time if its goods receipt date BUDAT is on or before the promised date EINDT.
+    synonyms: [on time delivery, OTD, late rate, late deliveries, punctuality]
     tables: [EKET, EKBE]
     unit: boolean per line
 
@@ -92,12 +111,14 @@ metrics:
 
   in_full:
     description: A PO line is in full if received quantity is at least 98 percent of ordered quantity.
+    synonyms: [fill rate, short deliveries]
     params: {min_received_share: 0.98}
     tables: [EKBE, EKPO]
     unit: boolean per line
 
   otif:
     description: Share of received PO lines that are both on time and in full.
+    synonyms: [on time in full, delivery performance, service level]
     tables: [EKET, EKBE, EKPO]
     unit: percent
     grain: vendor, month
@@ -105,6 +126,7 @@ metrics:
 
   lead_time:
     description: Days from PO date BEDAT to goods receipt BUDAT, per line; report mean and standard deviation.
+    synonyms: [delivery time, replenishment time]
     tables: [EKKO, EKBE]
     unit: days
 
@@ -119,24 +141,28 @@ metrics:
 
   lead_time_variability:
     description: Coefficient of variation of a vendor's lead time over 12 months (standard deviation / mean). Higher means less predictable.
+    synonyms: [lead time reliability, predictability]
     tables: [EKKO, EKBE]
     unit: ratio
     grain: vendor
 
   defect_ppm:
     description: Rejected quantity divided by inspected quantity, times 1,000,000.
+    synonyms: [defect rate, rejection rate, PPM]
     formula: SUM(rejected_qty) / SUM(LOSMENGE) * 1e6
     tables: [QALS]
     unit: parts per million
 
   defect_p_chart:
     description: Monthly defect share per vendor with control limits pbar +/- 3 * sqrt(pbar * (1 - pbar) / n), n = inspected quantity that month.
+    synonyms: [quality problem, quality drift, out of control]
     tables: [QALS, EKBE]
     params: {sigma: 3, drift_months: 3}
     notes: A month above the upper limit is flagged as drift. The last 3 months are the current calendar month and the two before it. pbar is the vendor's own defect share over all history. QALS has no date, so the month is the receipt date BUDAT from EKBE for the same EBELN and EBELP.
 
   contract_status:
     description: none, active, or expiring (KDATE within 90 days) per vendor and material.
+    synonyms: [expiring contracts, contract gap, no contract]
     tables: [EKKO, EKPO]
     params: {expiring_days: 90}
     notes: For a whole vendor, use the status of its contracts still running today; expiring if the last one to end does so within 90 days. An info record is not a contract.
@@ -149,6 +175,7 @@ metrics:
 
   stock_cover_days:
     description: LABST divided by average daily requirement (RESB.BDMNG over the next 30 days / 30).
+    synonyms: [days of supply, days of inventory, stock cover]
     params: {horizon_days: 30}
     tables: [MARD, RESB]
     unit: days
@@ -162,6 +189,7 @@ metrics:
 
   production_order_risk:
     description: Production orders starting in the next 30 days that may lack a component, with the reasons why.
+    synonyms: [orders at risk, builds at risk, shortages]
     formula: >
       For each AFKO order with GSTRP in the next 30 days and each RESB component, need = BDMNG.
       Covered by stock (MARD.LABST, allocated to orders in GSTRP order) plus open PO quantity expected by BDTER.
@@ -181,6 +209,7 @@ metrics:
 
   negotiation_priority:
     description: 0 to 100 score per vendor, weighted sum of percentile ranks. Weights are editable in the UI.
+    synonyms: [who to negotiate with, who to renegotiate with, renegotiate]
     weights:
       annual_spend: 0.30
       contract_gap_or_expiring: 0.25
@@ -194,6 +223,7 @@ metrics:
 
   kraljic_quadrant:
     description: Per category. Profit impact = category share of addressable spend. Supply risk = blend of active vendor count (fewer = riskier), single source share, mean lead time, lead time variability. Split each axis at its median.
+    synonyms: [kraljic, strategic categories, bottleneck categories]
     values: [strategic, leverage, bottleneck, non_critical]
     notes: Addressable categories only. A vendor is active if it had a PO in the last 12 months. Single source share is the share of category spend on materials bought from one vendor. The blend is the plain average of the four percentile ranks. Lead time variability is the vendors' lead_time_variability weighted by spend. Above the median counts as high.
     grain: category
