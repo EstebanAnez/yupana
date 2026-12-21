@@ -1,0 +1,18 @@
+[theme]
+base = "light"
+primaryColor = "#0F5C8C"
+font = "sans-serif"
+baseFontSize = 15
+baseRadius = "medium"
+showSidebarBorder = true
+# Semantic colors match docs/UI.md section 4, so st.badge, colored markdown and status chips agree
+# with the tables
+redColor = "#BB0000"
+orangeColor = "#E9730C"
+greenColor = "#107E3E"
+grayColor = "#6A6D70"
+# Accent first, then grays, so charts stay calm; status colors are applied explicitly per chart
+chartCategoricalColors = ["#0F5C8C", "#7A8B99", "#A9B4BE", "#5B7A93", "#C5CDD4"]
+
+[browser]
+gatherUsageStats = false

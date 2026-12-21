@@ -82,6 +82,14 @@ metrics:
     tables: [EKET, EKBE]
     unit: boolean per line
 
+  on_time_trend:
+    description: How a vendor's on time share changed, last 90 days vs the period from 15 to 6 months ago, before any recent slide.
+    formula: on_time share of lines received in the last 90 days, and on_time share of lines received 180 to 455 days ago
+    tables: [EKET, EKBE]
+    unit: percent, before and recent
+    grain: vendor
+    params: {recent_days: 90, before_from_days: 455, before_to_days: 180}
+
   in_full:
     description: A PO line is in full if received quantity is at least 98 percent of ordered quantity.
     params: {min_received_share: 0.98}
@@ -107,7 +115,7 @@ metrics:
     unit: percent
     grain: vendor
     params: {recent_days: 90, baseline_days: 365}
-    notes: Above +20 percent counts as lead_time_rising in production_order_risk.
+    notes: Above +20 percent counts as lead_time_rising in production_order_risk. The normal range shown on charts is the mean of the earlier 12 months plus or minus one standard deviation.
 
   lead_time_variability:
     description: Coefficient of variation of a vendor's lead time over 12 months (standard deviation / mean). Higher means less predictable.
@@ -132,6 +140,12 @@ metrics:
     tables: [EKKO, EKPO]
     params: {expiring_days: 90}
     notes: For a whole vendor, use the status of its contracts still running today; expiring if the last one to end does so within 90 days. An info record is not a contract.
+
+  spend_at_stake:
+    description: Spend on every PO line flagged by any data quality check, each line counted once. For a duplicate vendor this is the last 12 months of all its records.
+    formula: sum of NETPR * MENGE / PEINH as keyed on the flagged lines; expected_spend is the same sum with price unit errors at the median price
+    tables: [LFA1, EKKO, EKPO, EKET, EKBE]
+    unit: USD
 
   stock_cover_days:
     description: LABST divided by average daily requirement (RESB.BDMNG over the next 30 days / 30).

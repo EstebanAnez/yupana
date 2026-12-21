@@ -105,3 +105,20 @@ def test_connection_is_read_only_and_cannot_read_other_files(one_world):
         one_world.con.execute("CREATE TABLE t (i INT)")
     with pytest.raises(duckdb.Error):
         one_world.con.execute("SELECT * FROM read_text('pyproject.toml')").fetchall()
+
+
+def test_total_spend_at_stake_counts_each_line_once(one_world):
+    con, planted = one_world.con, one_world.planted
+    lines = con.sql("""
+        SELECT p.EBELN, p.EBELP, k.LIFNR, k.BEDAT > as_of() - INTERVAL 12 MONTH AS recent,
+            p.NETPR * p.MENGE AS spend
+        FROM EKPO p JOIN EKKO k USING (EBELN) WHERE k.BSTYP = 'F'
+    """).df()
+    bad = {tuple(x) for name in LINE_CHECKS for x in planted[name]}
+    keep = [
+        (x.EBELN, x.EBELP) in bad or (x.LIFNR in planted["duplicate_vendor"] and x.recent)
+        for x in lines.itertuples()
+    ]
+    total = quality.spend_at_stake(con)
+    assert total["spend_at_stake"] == pytest.approx(lines[keep]["spend"].sum())
+    assert total["expected_spend"] < total["spend_at_stake"]

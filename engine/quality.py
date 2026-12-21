@@ -4,12 +4,14 @@ Each rule is one SQL view (dq_<check>) over the raw tables. The clean_* views in
 the same views, so what the Data health page flags is exactly what the metrics leave out.
 """
 
+import textwrap
 from dataclasses import dataclass
 
 import pandas as pd
 from duckdb import DuckDBPyConnection
 
 from engine.config import checks, param
+from engine.sql import query
 
 LEGAL_SUFFIXES = "INC|LLC|LTD|CO|CORP|COMPANY|CORPORATION|INCORPORATED|LIMITED"
 
@@ -130,7 +132,8 @@ FLAGGED_ROWS = {
 def run_check(con: DuckDBPyConnection, name: str) -> CheckResult:
     """Run one check on the raw data."""
     definition = checks()[name]
-    rows = con.sql(FLAGGED_ROWS[name]).df()
+    rows = query(con, FLAGGED_ROWS[name])
+    rows.attrs["sql"] = textwrap.dedent(view_sql()[f"dq_{name}"]).strip()  # the rule itself
     return CheckResult(
         name=name,
         rows=rows,
@@ -145,21 +148,47 @@ def run_all_checks(con: DuckDBPyConnection) -> dict[str, CheckResult]:
     return {name: run_check(con, name) for name in checks()}
 
 
+def spend_at_stake(con: DuckDBPyConnection) -> dict:
+    """Spend on all flagged lines, each counted once, as keyed and at normal prices."""
+    row = query(
+        con,
+        """
+        WITH flagged AS (
+            SELECT EBELN, EBELP FROM dq_flagged_lines WHERE check_name <> 'duplicate_vendor'
+            UNION
+            SELECT p.EBELN, p.EBELP
+            FROM EKPO p JOIN EKKO k USING (EBELN) JOIN dq_duplicate_vendor USING (LIFNR)
+            WHERE k.BSTYP = 'F' AND k.BEDAT > as_of() - INTERVAL 12 MONTH
+        )
+        SELECT sum(p.NETPR * p.MENGE / p.PEINH) AS spend_at_stake,
+            sum(coalesce(e.median_price, p.NETPR / p.PEINH) * p.MENGE) AS expected_spend
+        FROM flagged JOIN EKPO p USING (EBELN, EBELP)
+        LEFT JOIN dq_price_unit_error e USING (EBELN, EBELP)
+        """,
+    ).iloc[0]
+    return {name: float(row[name]) for name in ("spend_at_stake", "expected_spend")}
+
+
 def data_health_score(con: DuckDBPyConnection) -> dict:
     """Share of 12 month PO lines that pass every check."""
-    total, flagged = con.sql("""
+    total, flagged = query(
+        con,
+        """
         SELECT count(*), count(f.EBELN)
         FROM EKPO p JOIN EKKO k USING (EBELN)
         LEFT JOIN (SELECT DISTINCT EBELN, EBELP FROM dq_flagged_lines) f
             ON f.EBELN = p.EBELN AND f.EBELP = p.EBELP
         WHERE k.BSTYP = 'F' AND k.BEDAT > as_of() - INTERVAL 12 MONTH AND k.BEDAT <= as_of()
-    """).fetchall()[0]
+    """,
+    ).iloc[0]
     return {"score": 1 - flagged / total, "flagged_lines": flagged, "total_lines": total}
 
 
 def duplicate_vendor_rank(con: DuckDBPyConnection) -> pd.DataFrame:
     """12 month spend rank of each duplicate record before merging and of the merged vendor."""
-    return con.sql("""
+    return query(
+        con,
+        """
         WITH before AS (
             SELECT k.LIFNR, sum(p.NETPR * p.MENGE / p.PEINH) AS spend_before,
                 rank() OVER (ORDER BY spend_before DESC) AS rank_before
@@ -176,4 +205,5 @@ def duplicate_vendor_rank(con: DuckDBPyConnection) -> pd.DataFrame:
         FROM dq_duplicate_vendor d
         LEFT JOIN before USING (LIFNR) LEFT JOIN after USING (golden_LIFNR)
         ORDER BY golden_LIFNR, rank_before
-    """).df()
+    """,
+    )

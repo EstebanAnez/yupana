@@ -5,6 +5,7 @@ from duckdb import DuckDBPyConnection
 
 from engine import metrics
 from engine.config import definitions, param
+from engine.sql import query
 
 
 def _risk(key: str) -> float:
@@ -28,7 +29,9 @@ def _short_components(con: DuckDBPyConnection) -> pd.DataFrame:
     expected by its need date is less than everything needed up to and including that order.
     """
     recent = int(_risk("recent_days"))
-    return con.sql(f"""
+    return query(
+        con,
+        f"""
         WITH vendor_delay AS (
             SELECT LIFNR, ceil(avg(greatest(days_late, 0)))::INT AS usual_delay
             FROM delivery_lines
@@ -92,7 +95,8 @@ def _short_components(con: DuckDBPyConnection) -> pd.DataFrame:
         LEFT JOIN uncertain x ON x.MATNR = s.MATNR
         LEFT JOIN vendor_delay d ON d.LIFNR = r.LIFNR
         ORDER BY s.need_date, s.AUFNR, s.MATNR, r.LIFNR
-    """).df()
+    """,
+    )
 
 
 def production_order_risk(con: DuckDBPyConnection) -> pd.DataFrame:
@@ -127,13 +131,16 @@ def risk_summary(con: DuckDBPyConnection, details: pd.DataFrame | None = None) -
 
     Pass the production_order_risk result as `details` if you already have it.
     """
-    orders = con.sql(f"""
+    orders = query(
+        con,
+        f"""
         SELECT o.AUFNR, o.MATNR, m.MAKTX AS product, o.GSTRP, o.PSMNG,
             o.PSMNG * c.std_price AS order_value
         FROM clean_AFKO o JOIN clean_MARA m USING (MATNR)
         LEFT JOIN clean_STD_COST c ON c.MATNR = o.MATNR AND c.year = year(as_of())
         WHERE o.GSTRP BETWEEN as_of() AND as_of() + {int(_risk("horizon_days"))}
-    """).df()
+    """,
+    )
     details = production_order_risk(con) if details is None else details
     order = list(definitions()["metrics"]["production_order_risk"]["reasons"])
     found = details.groupby("AUFNR")["reasons"].agg(lambda x: {r for reasons in x for r in reasons})

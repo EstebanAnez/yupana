@@ -315,3 +315,38 @@ def test_short_part_without_open_pos_belongs_to_the_last_vendor_that_delivered(t
     assert found[["LIFNR", "short_qty", "open_qty", "overdue_qty"]].values.tolist() == [
         ["2", 4, 0, 70]
     ]
+
+
+def test_only_keeps_the_given_keys_and_refuses_anything_else(tiny):
+    con = tiny(
+        **purchases(
+            {"number": 1, "bedat": -10},
+            {"number": 2, "bedat": -10, "vendor": "2"},
+            {"number": 3, "bedat": -10, "vendor": "2", "part": "M2"},
+        )
+    )
+    assert metrics.spend(con, only={"vendor": ["2"]})["spend"][0] == 100
+    assert metrics.spend(con, only={"vendor": ["2"], "category": ["CAST"]})["spend"][0] == 50
+    assert metrics.spend(con, only={"vendor": []})["spend"][0] == 150
+    with pytest.raises(ValueError, match="Unexpected vendor key"):
+        metrics.spend(con, only={"vendor": ["2') OR true --"]})
+
+
+def test_results_carry_their_sql(tiny):
+    con = tiny(**purchases({"number": 1, "bedat": -10}))
+    sql = metrics.spend(con, by="vendor").attrs["sql"]
+    assert con.execute(sql).df()["spend"][0] == 50
+
+
+def test_on_time_trend_leaves_out_the_months_in_between(tiny):
+    def line(number, received, late):
+        return {
+            "number": number,
+            "bedat": received - 30,
+            "eindt": received - late,
+            "budat": received,
+        }
+
+    con = tiny(**purchases(line(1, -300, 0), line(2, -250, 0), line(3, -120, 5), line(4, -20, 5)))
+    trend = metrics.on_time_trend(con).iloc[0]
+    assert (trend["on_time_before"], trend["on_time_recent"]) == (1, 0)

@@ -3,16 +3,21 @@
 Every function takes a connection from engine.db and returns a DataFrame. `by` is one dimension or
 a list of them (vendor, category, buyer, material, month); with none, the result is one total row.
 `months` is the look back window from the as_of date, 12 by default; None means all history.
+`only` keeps the given vendors, categories, buyers or materials. The SQL that ran is in
+`result.attrs["sql"]`.
 """
 
-from collections.abc import Sequence
+import re
+from collections.abc import Mapping, Sequence
 
 import pandas as pd
 from duckdb import DuckDBPyConnection
 
 from engine.config import definitions, param
+from engine.sql import query
 
 By = str | Sequence[str]
+Only = Mapping[str, Sequence[str]] | None  # dimension -> keys to keep, e.g. {"category": ["SENS"]}
 
 # Dimension -> output columns. `l` is the metric's line source; {date} is its date column.
 DIMENSIONS = {
@@ -33,6 +38,20 @@ def _window(column: str, months: int | None = None, days: int | None = None) -> 
     return "true"
 
 
+def _keep(only: Only) -> str:
+    """Condition for the `only` filter. Keys are checked because they go into the SQL text."""
+    conditions = []
+    for name, keys in (only or {}).items():
+        if name not in DIMENSIONS or name == "month":
+            raise ValueError(f"Cannot filter by {name!r}")
+        if not keys:
+            continue
+        if not all(re.fullmatch(r"[A-Za-z0-9_-]+", key) for key in keys):
+            raise ValueError(f"Unexpected {name} key in {keys!r}")
+        conditions.append(f"{DIMENSIONS[name][0]} IN ({', '.join(repr(k) for k in keys)})")
+    return " AND ".join(conditions) or "true"
+
+
 def _aggregate(
     con: DuckDBPyConnection,
     source: str,
@@ -40,6 +59,7 @@ def _aggregate(
     by: By = (),
     date: str = "l.BEDAT",
     where: str = "true",
+    only: Only = None,
 ) -> pd.DataFrame:
     """Aggregate a line level source by the given dimensions, largest first measure on top."""
     names = [by] if isinstance(by, str) else list(by)
@@ -49,17 +69,20 @@ def _aggregate(
     columns = [column.format(date=date) for name in names for column in DIMENSIONS[name]]
     first_measure = measures.split(" AS ")[1].split(",")[0].strip()
     order = "month, " if "month" in names else ""
-    return con.sql(f"""
+    return query(
+        con,
+        f"""
         SELECT {", ".join([*columns, measures])}
         FROM {source} l
         LEFT JOIN clean_vendors v ON v.LIFNR = l.LIFNR
         LEFT JOIN clean_T023T c ON c.MATKL = l.MATKL
         LEFT JOIN clean_T024 b ON b.EKGRP = l.EKGRP
         LEFT JOIN clean_MARA m ON m.MATNR = l.MATNR
-        WHERE {where}
+        WHERE {where} AND {_keep(only)}
         {"GROUP BY ALL" if columns else ""}
         ORDER BY {order}{first_measure} DESC
-    """).df()
+    """,
+    )
 
 
 # -------------------------------------------------------------------- spend
@@ -70,18 +93,20 @@ def _addressable() -> str:
     return "l.MATKL NOT IN ({})".format(", ".join(f"'{c}'" for c in categories))
 
 
-def spend(con, by: By = (), months: int | None = 12) -> pd.DataFrame:
+def spend(con, by: By = (), months: int | None = 12, only: Only = None) -> pd.DataFrame:
     measures = "sum(l.spend) AS spend, count(*) AS po_lines"
-    return _aggregate(con, "po_lines", measures, by, where=_window("l.BEDAT", months))
+    return _aggregate(con, "po_lines", measures, by, where=_window("l.BEDAT", months), only=only)
 
 
-def addressable_spend(con, by: By = (), months: int | None = 12) -> pd.DataFrame:
+def addressable_spend(con, by: By = (), months: int | None = 12, only: Only = None) -> pd.DataFrame:
     where = f"{_window('l.BEDAT', months)} AND {_addressable()}"
     measures = "sum(l.spend) AS addressable_spend, count(*) AS po_lines"
-    return _aggregate(con, "po_lines", measures, by, where=where)
+    return _aggregate(con, "po_lines", measures, by, where=where, only=only)
 
 
-def spend_under_management(con, by: By = (), months: int | None = 12) -> pd.DataFrame:
+def spend_under_management(
+    con, by: By = (), months: int | None = 12, only: Only = None
+) -> pd.DataFrame:
     source = """(
         SELECT p.*, p.KONNR IS NOT NULL OR i.INFNR IS NOT NULL AS managed
         FROM po_lines p LEFT JOIN clean_EINA_EINE i
@@ -93,7 +118,7 @@ def spend_under_management(con, by: By = (), months: int | None = 12) -> pd.Data
         sum(l.spend) AS addressable_spend
     """
     where = f"{_window('l.BEDAT', months)} AND {_addressable()}"
-    return _aggregate(con, source, measures, by, where=where)
+    return _aggregate(con, source, measures, by, where=where, only=only)
 
 
 # PO lines that skipped a contract that was active for the material on the order date.
@@ -108,36 +133,41 @@ MAVERICK_LINES = """(
 )"""
 
 
-def maverick_spend(con, by: By = (), months: int | None = 12) -> pd.DataFrame:
+def maverick_spend(con, by: By = (), months: int | None = 12, only: Only = None) -> pd.DataFrame:
     measures = """
         coalesce(sum(l.spend), 0) AS maverick_spend, count(*) AS po_lines,
         coalesce(sum((l.price - l.contract_price) * l.MENGE), 0) AS paid_above_contract
     """
-    return _aggregate(con, MAVERICK_LINES, measures, by, where=_window("l.BEDAT", months))
+    return _aggregate(
+        con, MAVERICK_LINES, measures, by, where=_window("l.BEDAT", months), only=only
+    )
 
 
-def maverick_lines(con, months: int | None = 12) -> pd.DataFrame:
+def maverick_lines(con, months: int | None = 12, only: Only = None) -> pd.DataFrame:
     """The PO lines behind maverick_spend, each with the contract it skipped."""
-    return con.sql(f"""
+    return query(
+        con,
+        f"""
         SELECT l.EBELN, l.EBELP, l.BEDAT, l.LIFNR, v.NAME1 AS vendor_name, v.preferred_flag,
             l.MATNR, l.EKGRP, l.MENGE, l.price, l.contract, l.contract_price, l.spend
         FROM {MAVERICK_LINES} l LEFT JOIN clean_vendors v USING (LIFNR)
-        WHERE {_window("l.BEDAT", months)}
+        WHERE {_window("l.BEDAT", months)} AND {_keep(only)}
         ORDER BY l.spend DESC, l.EBELN, l.EBELP
-    """).df()
+    """,
+    )
 
 
-def pareto_curve(con, months: int | None = 12) -> pd.DataFrame:
+def pareto_curve(con, months: int | None = 12, only: Only = None) -> pd.DataFrame:
     """Vendors by spend with the running share of vendors and of spend."""
-    curve = spend(con, by="vendor", months=months)
+    curve = spend(con, by="vendor", months=months, only=only)
     curve["rank"] = range(1, len(curve) + 1)
     curve["vendor_share"] = curve["rank"] / len(curve)
     curve["cumulative_share"] = curve["spend"].cumsum() / curve["spend"].sum()
     return curve
 
 
-def supplier_concentration(con, months: int | None = 12) -> pd.DataFrame:
-    curve = pareto_curve(con, months)
+def supplier_concentration(con, months: int | None = 12, only: Only = None) -> pd.DataFrame:
+    curve = pareto_curve(con, months, only)
     share = param("supplier_concentration", "top_vendor_share")
     top = max(1, round(len(curve) * share))
     return pd.DataFrame(
@@ -166,16 +196,16 @@ SAVINGS_LINES = """(
 )"""
 
 
-def hard_savings(con, by: By = (), months: int | None = 12) -> pd.DataFrame:
+def hard_savings(con, by: By = (), months: int | None = 12, only: Only = None) -> pd.DataFrame:
     """Never add this to cost_avoidance."""
     measures = """
         coalesce(sum((l.baseline_price - l.price) * l.MENGE), 0) AS hard_savings,
         count(*) AS po_lines
     """
-    return _aggregate(con, SAVINGS_LINES, measures, by, where=_window("l.BEDAT", months))
+    return _aggregate(con, SAVINGS_LINES, measures, by, where=_window("l.BEDAT", months), only=only)
 
 
-def cost_avoidance(con, by: By = (), months: int | None = 12) -> pd.DataFrame:
+def cost_avoidance(con, by: By = (), months: int | None = 12, only: Only = None) -> pd.DataFrame:
     """Credited to the buyer on the price notice. Never add this to hard_savings."""
     source = """(
         WITH notices AS (
@@ -191,10 +221,10 @@ def cost_avoidance(con, by: By = (), months: int | None = 12) -> pd.DataFrame:
         coalesce(sum((l.announced_price - l.negotiated_price) * l.MENGE), 0) AS cost_avoidance,
         count(DISTINCT l.event_id) AS notices
     """
-    return _aggregate(con, source, measures, by, where=_window("l.BEDAT", months))
+    return _aggregate(con, source, measures, by, where=_window("l.BEDAT", months), only=only)
 
 
-def ppv(con, by: By = (), months: int | None = 12) -> pd.DataFrame:
+def ppv(con, by: By = (), months: int | None = 12, only: Only = None) -> pd.DataFrame:
     source = """(
         SELECT p.*, s.std_price FROM po_lines p JOIN clean_STD_COST s
             ON s.MATNR = p.MATNR AND s.year = year(p.BEDAT)
@@ -204,7 +234,7 @@ def ppv(con, by: By = (), months: int | None = 12) -> pd.DataFrame:
         sum((l.price - l.std_price) * l.MENGE) AS ppv,
         sum((l.price - l.std_price) * l.MENGE) / sum(l.std_price * l.MENGE) AS ppv_share
     """
-    return _aggregate(con, source, measures, by, where=_window("l.BEDAT", months))
+    return _aggregate(con, source, measures, by, where=_window("l.BEDAT", months), only=only)
 
 
 def price_trend_12m(con, by: str = "material") -> pd.DataFrame:
@@ -230,17 +260,22 @@ def price_trend_12m(con, by: str = "material") -> pd.DataFrame:
         ORDER BY price_trend_12m DESC, a.LIFNR, a.MATNR
     """
     if by == "material":
-        return con.sql(pairs).df()
-    return con.sql(f"""
+        return query(con, pairs)
+    return query(
+        con,
+        f"""
         SELECT LIFNR, vendor_name, count(*) AS materials,
             sum(price_trend_12m * recent_spend) / sum(recent_spend) AS price_trend_12m
         FROM ({pairs}) GROUP BY ALL ORDER BY price_trend_12m DESC, LIFNR
-    """).df()
+    """,
+    )
 
 
 def price_spread(con, months: int | None = 12) -> pd.DataFrame:
     """One row per material bought from at least two vendors."""
-    return con.sql(f"""
+    return query(
+        con,
+        f"""
         WITH averages AS (
             SELECT MATNR, MATKL, LIFNR, avg(price) AS price
             FROM po_lines WHERE {_window("BEDAT", months)} AND price IS NOT NULL GROUP BY ALL
@@ -251,54 +286,77 @@ def price_spread(con, months: int | None = 12) -> pd.DataFrame:
             (max(price) - min(price)) / min(price) AS price_spread
         FROM averages a JOIN clean_MARA m USING (MATNR)
         GROUP BY ALL HAVING count(*) > 1 ORDER BY price_spread DESC, a.MATNR
-    """).df()
+    """,
+    )
 
 
 # -------------------------------------------------------------------- delivery
 
 
-def _delivery(con, measures: str, usable: str, by: By, months, days) -> pd.DataFrame:
+def _delivery(con, measures, usable: str, by: By, months, days, only: Only = None) -> pd.DataFrame:
     # A receipt without a trustworthy date still has a quantity, so in_full can use it.
     date = "coalesce(l.BUDAT, l.EINDT, l.BEDAT)"
     where = f"{usable} IS NOT NULL AND {_window(date, months, days)}"
-    return _aggregate(con, "delivery_lines", measures, by, date=date, where=where)
+    return _aggregate(con, "delivery_lines", measures, by, date=date, where=where, only=only)
 
 
-def on_time(con, by: By = (), months: int | None = 12, days: int | None = None) -> pd.DataFrame:
+def on_time(
+    con, by: By = (), months: int | None = 12, days: int | None = None, only: Only = None
+) -> pd.DataFrame:
     """Share of received lines that were on time. Per line: the on_time column of delivery_lines."""
     measures = "avg(l.on_time::INT) AS on_time, count(*) AS received_lines"
-    return _delivery(con, measures, "l.on_time", by, months, days)
+    return _delivery(con, measures, "l.on_time", by, months, days, only)
 
 
-def in_full(con, by: By = (), months: int | None = 12, days: int | None = None) -> pd.DataFrame:
+def in_full(
+    con, by: By = (), months: int | None = 12, days: int | None = None, only: Only = None
+) -> pd.DataFrame:
     """Share of received lines that were in full. Per line: the in_full column of delivery_lines."""
     measures = "avg(l.in_full::INT) AS in_full, count(*) AS received_lines"
-    return _delivery(con, measures, "l.in_full", by, months, days)
+    return _delivery(con, measures, "l.in_full", by, months, days, only)
 
 
-def otif(con, by: By = (), months: int | None = 12, days: int | None = None) -> pd.DataFrame:
+def otif(
+    con, by: By = (), months: int | None = 12, days: int | None = None, only: Only = None
+) -> pd.DataFrame:
     measures = "avg((l.on_time AND l.in_full)::INT) AS otif, count(*) AS received_lines"
-    return _delivery(con, measures, "l.on_time", by, months, days)
+    return _delivery(con, measures, "l.on_time", by, months, days, only)
 
 
-def lead_time(con, by: By = (), months: int | None = 12, days: int | None = None) -> pd.DataFrame:
+def on_time_trend(con, only: Only = None) -> pd.DataFrame:
+    """Per vendor, on time share of the last 90 days and of the months before the last 6."""
+    recent, first, last = (
+        int(param("on_time_trend", key))
+        for key in ("recent_days", "before_from_days", "before_to_days")
+    )
+    measures = f"""
+        avg(l.on_time::INT) FILTER (l.BUDAT > as_of() - {recent}) AS on_time_recent,
+        avg(l.on_time::INT) FILTER (l.BUDAT <= as_of() - {last}) AS on_time_before,
+        count(*) FILTER (l.BUDAT > as_of() - {recent}) AS recent_lines
+    """
+    return _delivery(con, measures, "l.on_time", "vendor", None, first, only)
+
+
+def lead_time(
+    con, by: By = (), months: int | None = 12, days: int | None = None, only: Only = None
+) -> pd.DataFrame:
     measures = """
         avg(l.lead_time) AS lead_time, stddev_samp(l.lead_time) AS lead_time_sd,
         count(*) AS received_lines
     """
-    return _delivery(con, measures, "l.lead_time", by, months, days)
+    return _delivery(con, measures, "l.lead_time", by, months, days, only)
 
 
-def lead_time_variability(con, months: int | None = 12) -> pd.DataFrame:
+def lead_time_variability(con, months: int | None = 12, only: Only = None) -> pd.DataFrame:
     """Coefficient of variation per vendor."""
     measures = """
         stddev_samp(l.lead_time) / avg(l.lead_time) AS lead_time_variability,
         avg(l.lead_time) AS lead_time, count(*) AS received_lines
     """
-    return _delivery(con, measures, "l.lead_time", "vendor", months, None)
+    return _delivery(con, measures, "l.lead_time", "vendor", months, None, only)
 
 
-def lead_time_trend(con) -> pd.DataFrame:
+def lead_time_trend(con, only: Only = None) -> pd.DataFrame:
     """Per vendor, mean lead time of the last 90 days against the 12 months before that."""
     recent = int(param("lead_time_trend", "recent_days"))
     baseline = int(param("lead_time_trend", "baseline_days"))
@@ -307,9 +365,10 @@ def lead_time_trend(con) -> pd.DataFrame:
             / avg(l.lead_time) FILTER (l.BUDAT <= as_of() - {recent}) - 1 AS lead_time_trend,
         avg(l.lead_time) FILTER (l.BUDAT > as_of() - {recent}) AS lead_time_recent,
         avg(l.lead_time) FILTER (l.BUDAT <= as_of() - {recent}) AS lead_time_before,
+        stddev_samp(l.lead_time) FILTER (l.BUDAT <= as_of() - {recent}) AS lead_time_before_sd,
         count(*) FILTER (l.BUDAT > as_of() - {recent}) AS recent_lines
     """
-    return _delivery(con, measures, "l.lead_time", "vendor", None, recent + baseline)
+    return _delivery(con, measures, "l.lead_time", "vendor", None, recent + baseline, only)
 
 
 # -------------------------------------------------------------------- quality
@@ -321,19 +380,21 @@ INSPECTION_LOTS = """(
 )"""
 
 
-def defect_ppm(con, by: By = (), months: int | None = 12) -> pd.DataFrame:
+def defect_ppm(con, by: By = (), months: int | None = 12, only: Only = None) -> pd.DataFrame:
     measures = """
         sum(l.rejected_qty) / sum(l.LOSMENGE) * 1e6 AS defect_ppm,
         sum(l.rejected_qty)::BIGINT AS rejected_qty, sum(l.LOSMENGE)::BIGINT AS inspected_qty
     """
     where = _window("l.BUDAT", months)
-    return _aggregate(con, INSPECTION_LOTS, measures, by, date="l.BUDAT", where=where)
+    return _aggregate(con, INSPECTION_LOTS, measures, by, date="l.BUDAT", where=where, only=only)
 
 
 def defect_p_chart(con) -> pd.DataFrame:
     """One row per vendor and month with control limits. drift marks a month above the upper one."""
     sigma = param("defect_p_chart", "sigma")
-    return con.sql(f"""
+    return query(
+        con,
+        f"""
         WITH months AS (
             SELECT LIFNR, date_trunc('month', BUDAT)::DATE AS month,
                 sum(LOSMENGE) AS inspected_qty, sum(rejected_qty) AS rejected_qty
@@ -349,16 +410,20 @@ def defect_p_chart(con) -> pd.DataFrame:
             greatest(pbar - spread, 0) AS lower_limit, pbar + spread AS upper_limit,
             defect_share > pbar + spread AS drift
         FROM limits JOIN clean_vendors USING (LIFNR) ORDER BY LIFNR, month
-    """).df()
+    """,
+    )
 
 
 def drifting_vendors(con) -> pd.DataFrame:
     """Vendor months above the p chart upper limit, this calendar month or the two before."""
     chart = defect_p_chart(con)
     recent = int(param("defect_p_chart", "drift_months"))
-    first = con.sql(f"""
+    first = query(
+        con,
+        f"""
         SELECT (date_trunc('month', as_of()) - INTERVAL {recent - 1} MONTH)::DATE AS month
-    """).df()["month"][0]
+    """,
+    )["month"][0]
     return chart[chart["drift"] & (chart["month"] >= first)].reset_index(drop=True)
 
 
@@ -375,7 +440,9 @@ def contract_status(con, by: str = "vendor") -> pd.DataFrame:
         "vendor": "SELECT LIFNR FROM clean_vendors",
         "material": "SELECT LIFNR, MATNR FROM po_lines UNION SELECT LIFNR, MATNR FROM contracts",
     }[by]
-    return con.sql(f"""
+    return query(
+        con,
+        f"""
         WITH contracts AS ({items} USING (EBELN) WHERE k.BSTYP = 'K'),
         running AS (
             SELECT {keys}, arg_max(EBELN, KDATE) AS contract, max(KDATE) AS KDATE
@@ -388,4 +455,5 @@ def contract_status(con, by: str = "vendor") -> pd.DataFrame:
             r.contract, r.KDATE, r.KDATE - as_of() AS days_left
         FROM ({everyone}) e LEFT JOIN running r USING ({keys}) JOIN clean_vendors v USING (LIFNR)
         ORDER BY {keys}
-    """).df()
+    """,
+    )
