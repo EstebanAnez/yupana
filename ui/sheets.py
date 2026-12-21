@@ -44,15 +44,22 @@ def send_table(title: str, frame, note: str) -> None:
 
 def send_workbook(con) -> None:
     """Build or refresh the whole workbook: fix list, tracker, Scorecard and its Check tab."""
-    book = run(lambda client, key, email: export.export(con, client, key, email))
+    counts = {}
+
+    def build(client, key, email):
+        book = export.export(con, client, key, email)
+        counts["read back"] = verify.tally(book)  # reading the Check tab can fail like writing
+        return book
+
+    book = run(build)
     if book is not None:
-        matching, total = verify.tally(book)
-        _ready(book.url, matching, total)
+        _ready(book.url, *counts["read back"])
 
 
 @st.dialog("Workbook ready", width="medium")
 def _ready(url: str, matching: int, total: int) -> None:
     """The handoff proves itself: every tab in one line, and the Check tab read back."""
+    st.html(brand.steps(4))
     st.markdown(f"{len(export.ORDER)} tabs, built on live formulas. Edit a number and every "
                 "total updates.")  # fmt: skip
     st.html(brand.tab_list([(tab, export.TAB_NOTES[tab]) for tab in export.ORDER]))

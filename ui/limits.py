@@ -2,8 +2,9 @@
 
 A question that reaches the model is a typed question, a follow up chip, a suggested question
 without a saved answer, or a negotiation brief. Saved answers cost nothing and are never counted.
-Each visitor's session has its own cap. The daily cap is shared by every visitor of this server
-process: it lives in st.cache_resource and starts again at 0 each day.
+Each visitor's session has its own cap; a new tab or a reload starts it again. The daily cap is
+shared by every visitor of this server process: st.cache_resource hands out one module level
+count, which survives a cache clear, and it starts again at 0 each day.
 """
 
 import threading
@@ -15,7 +16,8 @@ import settings
 
 SESSION_CAP = 15
 DAILY_CAP = 300
-OFF = "Typed questions are off in this deployment. The suggested questions still work."
+OFF = "Typed questions are off in this deployment. The suggested Analyst questions still work."
+MAX_CHARS = 300  # a question longer than this is a paste, and every retry would send it again
 NO_KEY = (
     "This deployment has no model key, so only the suggested questions work here. Pick one below."
 )
@@ -37,10 +39,15 @@ def daily_cap() -> int:
     return _cap("ANALYST_DAILY_CAP", DAILY_CAP)
 
 
+# One per server process. Any visitor's browser can ask Streamlit to clear st.cache_resource, so
+# the count lives here and the cached function only hands it out: a cleared cache gets it back.
+_SHARED = {"lock": threading.Lock(), "day": None, "count": 0}
+
+
 @st.cache_resource(show_spinner=False)
 def _today() -> dict:
-    """The count shared by every session: one per server process, behind one lock."""
-    return {"lock": threading.Lock(), "day": None, "count": 0}
+    """The count shared by every session, behind one lock."""
+    return _SHARED
 
 
 def used_today() -> int:
@@ -56,7 +63,10 @@ def take() -> str:
         return OFF
     if asked >= session_cap():
         cap = session_cap()
-        return f"{cap} of {cap} questions used in this session. The suggested questions still work."
+        return (
+            f"{cap} of {cap} questions used in this session. The suggested Analyst questions "
+            "still work."
+        )
     shared = _today()
     with shared["lock"]:
         if shared["day"] != date.today():
@@ -64,7 +74,7 @@ def take() -> str:
         if shared["count"] >= daily_cap():
             return (
                 f"{daily_cap()} of {daily_cap()} questions used today across the demo. The "
-                "suggested questions still work; typed ones return tomorrow."
+                "suggested Analyst questions still work; the rest return tomorrow."
             )
         shared["count"] += 1
     st.session_state["asked_model"] = asked + 1

@@ -10,6 +10,7 @@ from ai.plan import Column, Explanation, Headline, Plan
 from engine import metrics, risk
 from engine.config import definitions
 from engine.metric_tables import TABLES
+from eval import reference
 
 
 @pytest.fixture(scope="module")
@@ -927,3 +928,14 @@ def test_without_definitions_only_plain_sap_tables_are_there(con):
     assert good.kind == "answer"
     hidden = agent.answer("Spend?", con, scripted(plan()), with_definitions=False)
     assert hidden.kind == "failed" and "no table spend_lines" in hidden.problems[0]
+
+
+def test_the_python_sentence_reads_well_and_passes_its_own_check(one_world):
+    answer = agent.Answer("q", "answer", plan=reference.PLANS["q01"], rows=pd.DataFrame())
+    answer.rows = one_world.con.sql(reference.PLANS["q01"].sql).df()
+    answer.headlines = [("hard savings", "Orisento Sensing Co., Ltd.")]
+    answer.explanation = agent.plain_sentence(answer)
+    assert answer.explanation.startswith("Hard savings: Orisento Sensing Co., Ltd. The table")
+    assert agent.grounded(answer)
+    answer.explanation = "Savings were 123456789 this year."
+    assert not agent.grounded(answer)

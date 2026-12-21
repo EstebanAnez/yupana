@@ -79,3 +79,10 @@ Choices made where the spec left room. Newest phase last.
 | 73 | Caps count questions, not model calls. Typed questions, Ask next chips and briefs count; saved answers do not. The count goes up before the model is called | Count tokens or dollars | A visitor understands questions. A question is at most 3 plans and 2 sentences, so the cost per question is bounded |
 | 74 | The daily count is one dict behind a lock in st.cache_resource, reset when the date changes | A file or a database | The user asked for st.cache_resource. A restart resets it, which DEPLOY.md states |
 | 75 | Without a key the chat box stays enabled and a typed question gets a one line reply naming the suggested questions | Disable the chat box as before | The user asked that typed questions explain that only suggested questions work |
+| 76 | The daily count is a module level object that st.cache_resource hands out | Keep the count inside the cache | Any browser can send Streamlit a clear-cache message; the review showed it reset the count. A cleared cache now gets the same object back |
+| 77 | Typed questions are cut at 300 characters | No limit | Every retry sends the question again, so a pasted essay would multiply the cost of one counted question |
+| 78 | No Verified comparison when the plan's period is not the page's window, or the SQL has a LIMIT | Compare any answer on the same metric | A year-to-date or top-N total was compared with the page's 12-month total and showed a false Needs review line |
+| 79 | The Checks tab line about the sentence's numbers is computed by agent.grounded | A fixed line | It was typed in as always passed |
+| 80 | Reason chips and nodes keep red for Late supplier and Quality drift | Make them orange | Design 03 draws them red; they are reasons of a production order at risk |
+| 81 | OTIF chips read Needs review or OK with the share | Low and OK | Only the fixed severity words are allowed |
+| 82 | The explanation prompt asks for sentences under 25 words and names, not IDs | Lead with the number | Asking to start with the number made the model write 1. and list supplier IDs |

@@ -45,7 +45,7 @@ def app(app_data, monkeypatch, model, tmp_path):
 @pytest.fixture(autouse=True)
 def no_questions_yet_today():
     """The daily count is shared by every session of a process, so each test starts at 0."""
-    limits._today.clear()
+    limits._today().update(day=None, count=0)
 
 
 def open_app():
@@ -79,7 +79,7 @@ def test_a_suggested_question_gives_a_full_answer_from_its_saved_plan(app, model
     ]
     assert not model.calls, "a saved answer never asks the model"
     assert "Saved answer: the model wrote this plan on" in words(app)
-    labels = ["Rows (5)", "SQL", "Definitions used (1)", "Checks"]
+    labels = ["Rows (5)", "SQL", "Definitions used (1)", "Checks (4 passed)"]
     assert [t.label for t in app.tabs] == labels
     assert "Verified · matches Supply risk" in words(app)
     assert "order_risk" in app.code[0].value and "production_order_risk" in words(app)
@@ -312,3 +312,45 @@ def test_a_brief_counts_against_the_caps(app, model, one_world, monkeypatch):
 def test_caps_come_from_the_settings(monkeypatch, value, cap):
     monkeypatch.setenv("ANALYST_SESSION_CAP", value)
     assert limits.session_cap() == cap
+
+
+def test_clearing_the_cache_does_not_reset_the_daily_count(app, model, monkeypatch):
+    import streamlit as st
+
+    monkeypatch.setenv("ANALYST_DAILY_CAP", "1")
+    ask(app, SPEND)
+    st.cache_resource.clear()  # what any browser can ask the server for
+    other = ask(open_app(), SPEND)
+    assert plans_asked(model) == 1 and other.session_state["chat"][-1].kind == "limit"
+
+
+def test_a_question_is_at_most_a_few_hundred_characters(app):
+    assert app.chat_input[0].proto.max_chars == limits.MAX_CHARS
+
+
+def brief_asked(model) -> bool:
+    return any(schema is reference.Brief for _, _, schema, _ in model.calls)
+
+
+def test_write_a_brief_from_an_order_writes_it(app, model, one_world):
+    order = risk.risk_summary(one_world.con).query("at_risk")["AUFNR"].iloc[0]
+    app.session_state["drawer"] = ("order", order)
+    app.run()
+    button(app, "Write a brief").click().run()
+    assert not app.exception and brief_asked(model) and "Talking points" in words(app)
+
+
+def test_the_suppliers_page_button_writes_a_brief(app, model):
+    app.switch_page("views/suppliers.py").run()
+    next(b for b in app.button if b.label.startswith("Write a brief for")).click().run()
+    assert not app.exception and brief_asked(model) and "Talking points" in words(app)
+
+
+def test_without_a_key_the_brief_buttons_are_off(app, one_world, monkeypatch):
+    def no_key():
+        raise llm.NoKey("The AI analyst needs ANTHROPIC_API_KEY in the .env file.")
+
+    monkeypatch.setattr(llm, "from_env", no_key)
+    app.switch_page("views/suppliers.py").run()
+    first = next(b for b in app.button if b.label.startswith("Write a brief for"))
+    assert first.disabled and "ANTHROPIC_API_KEY" in first.help

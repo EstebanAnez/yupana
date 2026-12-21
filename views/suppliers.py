@@ -10,10 +10,13 @@ from ui.weights import are_custom, weight_sliders
 
 def _write_brief(first) -> None:
     """The page's primary button: a brief for the supplier to talk to first."""
+    problem = drawers.brief_problem()
     if first is not None and st.button(
         f"Write a brief for {text.short_name(first['vendor_name'])}", key="brief_first",
         type="primary", icon=":material/arrow_forward:", icon_position="right",
+        disabled=bool(problem), help=problem or None,
     ):  # fmt: skip
+        st.session_state["write_brief"] = first["LIFNR"]
         st.session_state["drawer"] = ("brief", first["LIFNR"])
 
 
@@ -103,7 +106,7 @@ def _ranking(ranked) -> None:
                 help=parts.definition("negotiation_priority"),
             ),
             "reasons": st.column_config.TextColumn(
-                "Main reasons", width=265, help="What adds the most points, largest first"
+                "Main reasons", width=225, help="What adds the most points, largest first"
             ),
             "annual_spend": parts.money_column(
                 "Spend, 12 months", help=parts.definition("spend"), width=112
@@ -118,7 +121,7 @@ def _ranking(ranked) -> None:
             ),
             "otif": parts.chips_column(
                 "OTIF", [text.otif(v) for v in ranked["otif"]],
-                help=f"{parts.definition('otif')} Low: below {target:.0%}.", width=100,
+                help=f"{parts.definition('otif')} Needs review: below {target:.0%}.", width=140,
             ),
         },
         key="priority",
@@ -137,7 +140,7 @@ def _kraljic(quadrants) -> None:
     with left:
         names = [name.split(" ")[0] for name in strategic]
         title = (
-            f"{', '.join(names)}: high spend and hard to replace, so partner with these"
+            f"Partner with {', '.join(names)}: costly and hard to replace"
             if names
             else "No category is both high in spend and hard to replace"
         )

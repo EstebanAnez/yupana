@@ -105,22 +105,17 @@ def order_chain(detail: dict) -> str:
 
 
 def _shortage_sentence(part) -> str:
-    earlier = part.total_need - part.need
-    words = f"Needs **{part.need:,}** by {text.day(part.need_date)}. Stock is {part.stock:,}"
-    if earlier:
-        words += f", and orders that start earlier need {earlier:,}"
-    if part.arriving_in_time:
-        words += f". {part.arriving_in_time:,} more arrive in time"
-    words += f". **{part.short_qty:,} {'is' if part.short_qty == 1 else 'are'} missing.**"
+    """The number first: how many are missing, then when the next delivery comes (BRAND voice)."""
+    verb = "is" if part.short_qty == 1 else "are"
+    words = f"**{part.short_qty:,} of {part.need:,}** {part.component} {verb} missing."
     if not part.open_qty:
-        return words + " Nothing more is on order."
+        return words + f" Nothing more is on order from {text.short_name(part.vendor_name)}."
     words += (
-        f" The next delivery is promised for {text.day(part.next_promised)} and expected "
-        f"{text.day(part.next_expected)}"
+        f" The next {text.short_name(part.vendor_name)} delivery is promised "
+        f"{text.day(part.next_promised)} and likely {text.day(part.next_expected)}"
     )
     if part.usual_delay:
-        late = text.count(int(part.usual_delay), "day")
-        words += f", because this supplier is {late} late on average"
+        words += f", {text.count(int(part.usual_delay), 'day')} late as usual"
     return words + "."
 
 
@@ -128,7 +123,7 @@ def _arithmetic(part) -> list[str]:
     """The missing quantity as the actual arithmetic, shown only when it adds up."""
     earlier = part.total_need - part.need
     covered = part.stock - earlier + part.arriving_in_time
-    if part.short_qty != min(part.need, part.need - covered):
+    if part.short_qty != part.need - covered:  # earlier orders took more than the stock: no line
         return []
     lines = [
         "missing = need - (stock - earlier demand + open POs in time)",
@@ -166,7 +161,10 @@ def _order(aufnr: str) -> None:
         if st.button(f"Open supplier {text.short_name(first.vendor_name)}", key="open_first",
                      type="primary"):  # fmt: skip
             _go("supplier", first.LIFNR)
-        if st.button("Write a brief", key="order_brief"):
+        problem = brief_problem()
+        if st.button("Write a brief", key="order_brief", disabled=bool(problem),
+                     help=problem or None):  # fmt: skip
+            _ask_for_brief(first.LIFNR)
             _go("brief", first.LIFNR)
         for part in short.drop_duplicates("LIFNR").iloc[1:].itertuples():
             if st.button(f"Open supplier {text.short_name(part.vendor_name)}",
@@ -384,6 +382,11 @@ def _briefs() -> dict[str, brief.Result]:
     if kept is None or kept["version"] != data.version():
         kept = st.session_state["briefs"] = {"version": data.version(), "results": {}}
     return kept["results"]
+
+
+def brief_problem() -> str:
+    """Why no brief can be written now, or nothing."""
+    return _model()[1]
 
 
 def _ask_for_brief(lifnr: str) -> None:

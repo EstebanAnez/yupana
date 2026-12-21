@@ -88,7 +88,8 @@ PLAIN_RULES = (
 )
 
 EXPLAIN = """You explain a result to a buyer or planner in exactly two sentences. The first
-answers the question. The second says what stands out or what to look at next. Use plain words, no
+answers the question. The second says what stands out or what to look at next. Keep each sentence
+under 25 words. Use names, not ID numbers. Use plain words, no
 SQL and no table or column names. The reader sees the table too, so name at most three rows and
 never list a value for every row. Copy numbers exactly as they are written in the result. Do not
 calculate, add, compare or estimate new numbers, and never add hard savings and cost avoidance
@@ -363,10 +364,7 @@ def sentence(result: Answer, llm: LLM) -> str:
         f"Question: {result.question}\nPeriod: {result.plan.period}\n{headlines}\n"
         f"Rows in the result: {len(result.rows)}\n{shown.to_csv(index=False)}"
     )
-    values, plain = grounding.allowed_from(rows)
-    totals = [headline_value(h, result.rows) for h in result.plan.headlines[:2]]
-    values |= {float(v) for v in totals if isinstance(v, (int, float, np.number)) and v == v}
-    plain |= grounding.digits(f"{result.question} {result.plan.period} {len(result.rows)}")
+    values, plain = _allowed(result)
     messages = [{"role": "user", "content": facts}]
     for _ in range(2):
         try:
@@ -384,10 +382,30 @@ def sentence(result: Answer, llm: LLM) -> str:
     return plain_sentence(result)
 
 
+def _allowed(result: Answer) -> tuple[set, set]:
+    """The numbers a sentence about this result may use: its rows, totals and question."""
+    values, plain = grounding.allowed_from(result.rows.head(ROWS_TO_EXPLAIN))
+    totals = [headline_value(h, result.rows) for h in result.plan.headlines[:2]]
+    values |= {float(v) for v in totals if isinstance(v, (int, float, np.number)) and v == v}
+    plain |= grounding.digits(f"{result.question} {result.plan.period} {len(result.rows)}")
+    return values, plain
+
+
+def grounded(result: Answer) -> bool:
+    """Is every number in the shown sentence found in the result? The Checks tab says so."""
+    if result.rows.empty or not result.plan:
+        return not grounding.unsupported(result.explanation)
+    return not grounding.unsupported(result.explanation, *_allowed(result))
+
+
 def plain_sentence(result: Answer) -> str:
     """The sentence Python writes itself: the first headline and the rows behind it."""
     label, value = result.headlines[0]
-    return f"{label}: {value}. The table shows the {text.count(len(result.rows), 'row')} behind it."
+    label = label[:1].upper() + label[1:]
+    return (
+        f"{label}: {value.rstrip('.')}. The table shows the "
+        f"{text.count(len(result.rows), 'row')} behind it."
+    )
 
 
 def _changed(previous: Answer | None, plan: Plan) -> list[str]:

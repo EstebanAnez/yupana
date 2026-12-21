@@ -140,7 +140,9 @@ def _checks(answer: agent.Answer, result: verify.Result) -> list[tuple[bool, str
     tries = f", on try {answer.attempts}" if answer.attempts > 1 else ""
     lines = [
         (True, f"The SQL is read only and passed the plan checks{tries}."),
-        (True, "Every number in the sentence was found in the rows."),
+        (True, "Every number in the sentence was found in the rows.")
+        if agent.grounded(answer)
+        else (False, "Some numbers in the sentence were not found in the rows."),
     ]
     for check in result.checks:
         lines.append(
@@ -170,15 +172,19 @@ def _answer_card(answer: agent.Answer, index: int) -> None:
         if badge:
             st.html(f'<div style="text-align:right">{badge}</div>', width="stretch")
     card.markdown(text.md(answer.explanation))
+    lines = _checks(answer, result)
+    passed = sum(ok for ok, _ in lines)
     tabs = [
         f"Rows ({len(answer.rows)})",
         "SQL",
         f"Definitions used ({len(answer.plan.metrics)})",
-        "Checks",
+        f"Checks ({passed} passed)"
+        if passed == len(lines)
+        else f"Checks ({passed} of {len(lines)})",
     ]
     rows, sql, used, checked = card.tabs(tabs, key=f"tabs_{index}")
     with checked:
-        st.html(brand.check_list(_checks(answer, result)))
+        st.html(brand.check_list(lines))
     with card:
         st.feedback("thumbs", key=f"thumbs_{index}", on_change=_rate,
                     args=(f"thumbs_{index}", index))  # fmt: skip
@@ -262,7 +268,8 @@ def page() -> None:
     except llm.NoKey:
         pass  # suggested questions still work: they replay saved answers
 
-    question = st.chat_input("Ask about spend, suppliers, deliveries, quality or builds")
+    question = st.chat_input("Ask about spend, suppliers, deliveries, quality or builds",
+                             max_chars=limits.MAX_CHARS)  # fmt: skip
     question = question or st.session_state.pop("ask", None)
     if not chat and not question:
         st.html(brand.state("Hi. I check the data before I answer.",

@@ -58,8 +58,11 @@ def main() -> None:
         totals = verify.page_totals(con)
         for number, question in enumerate(saved.QUESTIONS, start=1):
             if options.only and number not in options.only and question in kept:
-                answers.append(kept[question])
-                continue
+                again = saved.replay(kept[question], con)
+                if right(question, again, expected.get(question), totals):
+                    answers.append(kept[question])
+                    continue
+                print(f"  the saved answer is no longer right, asking again: {question}")
             for attempt in range(1, TRIES + 1):
                 result = agent.answer(question, con, model)
                 if right(question, result, expected.get(question), totals):

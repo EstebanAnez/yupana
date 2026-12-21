@@ -13,7 +13,7 @@
     "filters": [],
     "group_by": "",
     "period": "next month",
-    "sql": "SELECT AUFNR, MATNR, GSTRP, at_risk, reasons, short_components, value_at_risk, suppliers\nFROM order_risk\nWHERE GSTRP > as_of() AND GSTRP <= as_of() + INTERVAL 30 DAY\n  AND at_risk = TRUE\nORDER BY GSTRP, AUFNR",
+    "sql": "SELECT AUFNR, GSTRP, product, at_risk, reasons, short_components, value_at_risk, suppliers\nFROM order_risk\nWHERE GSTRP > as_of() AND GSTRP <= as_of() + INTERVAL 30 DAY\n  AND at_risk = TRUE\nORDER BY value_at_risk DESC, GSTRP, AUFNR",
     "columns": [
      {
       "name": "AUFNR",
@@ -21,14 +21,14 @@
       "unit": "text"
      },
      {
-      "name": "MATNR",
-      "label": "Material",
-      "unit": "text"
-     },
-     {
       "name": "GSTRP",
       "label": "Start date",
       "unit": "date"
+     },
+     {
+      "name": "product",
+      "label": "Product",
+      "unit": "text"
      },
      {
       "name": "at_risk",
@@ -63,24 +63,24 @@
       "how": "count"
      },
      {
-      "label": "Value at stake",
+      "label": "Value at risk",
       "column": "value_at_risk",
       "how": "sum"
      }
     ],
     "message": "",
     "follow_ups": [
-     "Which suppliers are causing the most order risk?",
-     "Show the short components for one order.",
-     "Which reasons are most common next month?"
+     "Show the highest-value risks first",
+     "Break down by supplier",
+     "Show the evidence behind each reason"
     ]
    },
-   "sql": "SELECT\n  AUFNR,\n  MATNR,\n  GSTRP,\n  at_risk,\n  reasons,\n  short_components,\n  value_at_risk,\n  suppliers\nFROM order_risk\nWHERE\n  GSTRP > as_of() AND GSTRP <= as_of() + INTERVAL '30' DAY AND at_risk = TRUE\nORDER BY\n  GSTRP,\n  AUFNR",
+   "sql": "SELECT\n  AUFNR,\n  GSTRP,\n  product,\n  at_risk,\n  reasons,\n  short_components,\n  value_at_risk,\n  suppliers\nFROM order_risk\nWHERE\n  GSTRP > as_of() AND GSTRP <= as_of() + INTERVAL '30' DAY AND at_risk = TRUE\nORDER BY\n  value_at_risk DESC,\n  GSTRP,\n  AUFNR",
    "rows": {
     "columns": [
      "AUFNR",
-     "MATNR",
      "GSTRP",
+     "product",
      "at_risk",
      "reasons",
      "short_components",
@@ -90,8 +90,8 @@
     "data": [
      [
       "1000453",
-      "VEHC-0004",
       "2026-12-30T00:00:00.000",
+      "Kestrova Pallas SUV long range AWD",
       true,
       "late_supplier, lead_time_rising, no_contract",
       "Front radar module 77GHz",
@@ -99,19 +99,9 @@
       "Orisento Sensing Co., Ltd."
      ],
      [
-      "1000463",
-      "VEHC-0004",
-      "2027-01-04T00:00:00.000",
-      true,
-      "late_supplier, lead_time_rising, quality_drift, no_contract",
-      "Front radar module 77GHz, Premium audio harness 14 speaker",
-      2277222.2,
-      "Arneses Punta Brava S.A. de C.V., Orisento Sensing Co., Ltd."
-     ],
-     [
       "1000470",
-      "VEHC-0004",
       "2027-01-07T00:00:00.000",
+      "Kestrova Pallas SUV long range AWD",
       true,
       "late_supplier, lead_time_rising, no_contract",
       "Front radar module 77GHz",
@@ -119,28 +109,38 @@
       "Orisento Sensing Co., Ltd."
      ],
      [
-      "1000479",
-      "VEHC-0004",
-      "2027-01-12T00:00:00.000",
-      true,
-      "late_supplier, lead_time_rising, quality_drift, no_contract",
-      "Front radar module 77GHz, Premium audio harness 14 speaker",
-      2097441.5,
-      "Arneses Punta Brava S.A. de C.V., Orisento Sensing Co., Ltd."
-     ],
-     [
       "1000493",
-      "VEHC-0004",
       "2027-01-18T00:00:00.000",
+      "Kestrova Pallas SUV long range AWD",
       true,
       "late_supplier, lead_time_rising, no_contract",
       "Front radar module 77GHz",
       2397076.0,
       "Orisento Sensing Co., Ltd."
+     ],
+     [
+      "1000463",
+      "2027-01-04T00:00:00.000",
+      "Kestrova Pallas SUV long range AWD",
+      true,
+      "late_supplier, lead_time_rising, quality_drift, no_contract",
+      "Front radar module 77GHz, Premium audio harness 14 speaker",
+      2277222.2,
+      "Arneses Punta Brava S.A. de C.V., Orisento Sensing Co., Ltd."
+     ],
+     [
+      "1000479",
+      "2027-01-12T00:00:00.000",
+      "Kestrova Pallas SUV long range AWD",
+      true,
+      "late_supplier, lead_time_rising, quality_drift, no_contract",
+      "Front radar module 77GHz, Premium audio harness 14 speaker",
+      2097441.5,
+      "Arneses Punta Brava S.A. de C.V., Orisento Sensing Co., Ltd."
      ]
     ]
    },
-   "sentence": "The 5 at-risk production orders next month are 1000453, 1000463, and 1000470, plus two more in the same VEHC-0004 line, and they are at risk because of late supplier signals, rising lead times, no contract, and for 1000463 and 1000479, quality drift too. What stands out is that the risk is concentrated in the front radar module 77GHz, with the same supplier showing up repeatedly and the two orders with extra parts also tied to the premium audio harness 14 speaker."
+   "sentence": "Five orders are at risk next month, led by Kestrova Pallas SUV long range AWD orders 1000453, 1000470, and 1000493, plus 1000463 and 1000479. The main reasons are late suppliers, rising lead times, no contract, and quality drift, with Orisento Sensing Co., Ltd. and Arneses Punta Brava S.A. de C.V. showing up most."
   },
   {
    "question": "Which of our top 10 suppliers have no contract or info record?",
@@ -148,37 +148,28 @@
    "plan": {
     "action": "answer",
     "metrics": [
-     "negotiation_priority",
-     "spend",
-     "contract_status"
+     "contract_status",
+     "spend"
     ],
-    "filters": [
-     "top 10 suppliers by spend in the last 12 months",
-     "no contract or info record"
-    ],
+    "filters": [],
     "group_by": "supplier",
     "period": "last 12 months",
-    "sql": "SELECT\n  vf.LIFNR AS lifnr,\n  vf.vendor_name AS vendor_name,\n  vf.spend_12m AS spend_12m,\n  vf.negotiation_priority AS negotiation_priority,\n  vf.contract_status AS contract_status,\n  vf.no_agreement AS no_agreement\nFROM vendor_facts vf\nWHERE vf.spend_rank <= 10\n  AND vf.no_agreement = TRUE\nORDER BY vf.spend_12m DESC, vf.negotiation_priority DESC, vf.vendor_name",
+    "sql": "SELECT LIFNR AS supplier_id, vendor_name, spend_12m, contract_status, no_agreement\nFROM vendor_facts\nWHERE spend_rank <= 10 AND no_agreement = TRUE\nORDER BY spend_12m DESC, vendor_name",
     "columns": [
      {
-      "name": "lifnr",
-      "label": "Supplier",
+      "name": "supplier_id",
+      "label": "Supplier ID",
       "unit": "text"
      },
      {
       "name": "vendor_name",
-      "label": "Supplier name",
+      "label": "Supplier",
       "unit": "text"
      },
      {
       "name": "spend_12m",
       "label": "Spend, last 12 months",
       "unit": "usd"
-     },
-     {
-      "name": "negotiation_priority",
-      "label": "Negotiation priority",
-      "unit": "points"
      },
      {
       "name": "contract_status",
@@ -193,25 +184,24 @@
     ],
     "headlines": [
      {
-      "label": "Suppliers without agreement",
-      "column": "lifnr",
+      "label": "Suppliers",
+      "column": "supplier_id",
       "how": "count"
      }
     ],
     "message": "",
     "follow_ups": [
      "Which top suppliers are expiring soon?",
-     "Show the negotiation reasons for these suppliers.",
-     "Do you want the full top 10 with contract status?"
+     "Show the top 10 suppliers with contract status.",
+     "Which of the top 10 suppliers are active but expiring?"
     ]
    },
-   "sql": "SELECT\n  vf.LIFNR AS lifnr,\n  vf.vendor_name AS vendor_name,\n  vf.spend_12m AS spend_12m,\n  vf.negotiation_priority AS negotiation_priority,\n  vf.contract_status AS contract_status,\n  vf.no_agreement AS no_agreement\nFROM vendor_facts AS vf\nWHERE\n  vf.spend_rank <= 10 AND vf.no_agreement = TRUE\nORDER BY\n  vf.spend_12m DESC,\n  vf.negotiation_priority DESC,\n  vf.vendor_name",
+   "sql": "SELECT\n  LIFNR AS supplier_id,\n  vendor_name,\n  spend_12m,\n  contract_status,\n  no_agreement\nFROM vendor_facts\nWHERE\n  spend_rank <= 10 AND no_agreement = TRUE\nORDER BY\n  spend_12m DESC,\n  vendor_name",
    "rows": {
     "columns": [
-     "lifnr",
+     "supplier_id",
      "vendor_name",
      "spend_12m",
-     "negotiation_priority",
      "contract_status",
      "no_agreement"
     ],
@@ -220,7 +210,6 @@
       "100453",
       "Quillonix Compute Corp.",
       54999887.61,
-      71.140351,
       "none",
       true
      ],
@@ -228,7 +217,6 @@
       "100633",
       "Orisento Sensing Co., Ltd.",
       49179244.56,
-      74.649123,
       "none",
       true
      ],
@@ -236,13 +224,12 @@
       "100259",
       "Emberline Power Electronics Corp.",
       37999726.2,
-      62.105263,
       "none",
       true
      ]
     ]
    },
-   "sentence": "The suppliers with no contract or info record are Quillonix Compute Corp., Orisento Sensing Co., Ltd., and Emberline Power Electronics Corp. What stands out is that all three show no agreement and are the only rows in the result, so these are the ones to look at next."
+   "sentence": "Quillonix Compute Corp., Orisento Sensing Co., Ltd., and Emberline Power Electronics Corp. have no contract or info record. All three show none for contract status and Yes for no agreement; check these suppliers next."
   },
   {
    "question": "How much hard savings did each buyer deliver this year?",
@@ -255,7 +242,7 @@
     "filters": [],
     "group_by": "buyer",
     "period": "this year",
-    "sql": "SELECT buyer_name AS buyer, SUM(hard_savings) AS hard_savings_usd\nFROM savings_lines\nWHERE BEDAT >= DATE_TRUNC('year', as_of())\n  AND BEDAT <= as_of()\nGROUP BY buyer_name\nORDER BY hard_savings_usd DESC",
+    "sql": "SELECT buyer_name AS buyer, SUM(hard_savings) AS hard_savings\nFROM savings_lines\nWHERE BEDAT >= DATE_TRUNC('year', as_of())\n  AND BEDAT <= as_of()\nGROUP BY buyer_name\nORDER BY hard_savings DESC, buyer ASC",
     "columns": [
      {
       "name": "buyer",
@@ -263,30 +250,30 @@
       "unit": "text"
      },
      {
-      "name": "hard_savings_usd",
-      "label": "Hard savings this year",
+      "name": "hard_savings",
+      "label": "Hard savings, this year",
       "unit": "usd"
      }
     ],
     "headlines": [
      {
-      "label": "hard savings",
-      "column": "hard_savings_usd",
-      "how": "sum"
+      "label": "Top buyer savings",
+      "column": "hard_savings",
+      "how": "first"
      }
     ],
     "message": "",
     "follow_ups": [
-     "Which buyer had the most hard savings?",
-     "Show hard savings by buyer and vendor",
-     "Compare this year with last year"
+     "Which buyer ranked second?",
+     "Show the buyers with negative savings too?",
+     "Compare this year vs last year"
     ]
    },
-   "sql": "SELECT\n  buyer_name AS buyer,\n  SUM(hard_savings) AS hard_savings_usd\nFROM savings_lines\nWHERE\n  BEDAT >= DATE_TRUNC('YEAR', as_of()) AND BEDAT <= as_of()\nGROUP BY\n  buyer_name\nORDER BY\n  hard_savings_usd DESC",
+   "sql": "SELECT\n  buyer_name AS buyer,\n  SUM(hard_savings) AS hard_savings\nFROM savings_lines\nWHERE\n  BEDAT >= DATE_TRUNC('YEAR', as_of()) AND BEDAT <= as_of()\nGROUP BY\n  buyer_name\nORDER BY\n  hard_savings DESC,\n  buyer ASC",
    "rows": {
     "columns": [
      "buyer",
-     "hard_savings_usd"
+     "hard_savings"
     ],
     "data": [
      [
@@ -319,7 +306,7 @@
      ]
     ]
    },
-   "sentence": "This year, the buyers delivered hard savings of $2.2M for Mateus Quillfeather, $2.1M for Priyanka Solberg, $117K for Corwin Achterby, $77K for Ines Talvarado, $17K for Silas Verhoeve, $9K for Greta Umbarawa, and $5K for Dov Lindenquist. The biggest amounts came from Mateus Quillfeather and Priyanka Solberg, while the rest were much smaller and are worth a closer look next."
+   "sentence": "Mateus Quillfeather delivered $2.2M, Priyanka Solberg delivered $2.1M, and Corwin Achterby delivered $117K this year. Mateus and Priyanka stand out most, while Dov Lindenquist had the smallest hard savings at $5K."
   },
   {
    "question": "Which fastener part has the biggest price spread between suppliers?",
@@ -387,8 +374,8 @@
     "message": "",
     "follow_ups": [
      "Show the top 5 fastener parts by price spread",
-     "Which supplier is cheapest for that part?",
-     "Compare fastener price spread with other categories"
+     "Which supplier is the dearest for that part?",
+     "Compare this spread with the category average"
     ]
    },
    "sql": "SELECT\n  MATNR AS part,\n  material_name,\n  vendors,\n  min_price,\n  cheapest_vendor,\n  max_price,\n  dearest_vendor,\n  price_spread\nFROM price_spreads\nWHERE\n  MATKL = 'FAST'\nORDER BY\n  price_spread DESC,\n  vendors DESC,\n  MATNR\nLIMIT 1",
@@ -416,7 +403,7 @@
      ]
     ]
    },
-   "sentence": "FAST-0019 has the biggest price spread between suppliers at 35.2%. Look next at the gap between Pinnacle Hollow Fasteners LLC at $0.0435 and Hexmoor Industrial Supply Inc. at $0.0588."
+   "sentence": "M6 flange nut zinc has the biggest price spread between suppliers at 35.2%. Watch Pinnacle Hollow Fasteners LLC and Hexmoor Industrial Supply Inc. for the widest gap."
   },
   {
    "question": "Which supplier's on time delivery dropped the most?",
@@ -429,7 +416,7 @@
     "filters": [],
     "group_by": "supplier",
     "period": "last 90 days vs 15 to 6 months ago",
-    "sql": "SELECT\n  LIFNR AS supplier,\n  vendor_name,\n  on_time_before,\n  on_time_recent,\n  on_time_change\nFROM vendor_facts\nORDER BY on_time_change ASC, vendor_name\nLIMIT 1",
+    "sql": "SELECT\n  LIFNR AS supplier,\n  vendor_name,\n  on_time_before,\n  on_time_recent,\n  on_time_change\nFROM vendor_facts\nWHERE on_time_change IS NOT NULL\nORDER BY on_time_change ASC, vendor_name ASC\nLIMIT 1",
     "columns": [
      {
       "name": "supplier",
@@ -453,25 +440,24 @@
      },
      {
       "name": "on_time_change",
-      "label": "On time change",
+      "label": "Change in on time",
       "unit": "percent"
      }
     ],
     "headlines": [
      {
       "label": "Biggest drop",
-      "column": "vendor_name",
+      "column": "on_time_change",
       "how": "first"
      }
     ],
     "message": "",
     "follow_ups": [
      "Which suppliers improved the most?",
-     "Show the drop for the top 5 suppliers.",
-     "Which supplier has the lowest on-time share right now?"
+     "Show the top 5 biggest drops."
     ]
    },
-   "sql": "SELECT\n  LIFNR AS supplier,\n  vendor_name,\n  on_time_before,\n  on_time_recent,\n  on_time_change\nFROM vendor_facts\nORDER BY\n  on_time_change ASC,\n  vendor_name\nLIMIT 1",
+   "sql": "SELECT\n  LIFNR AS supplier,\n  vendor_name,\n  on_time_before,\n  on_time_recent,\n  on_time_change\nFROM vendor_facts\nWHERE\n  NOT on_time_change IS NULL\nORDER BY\n  on_time_change ASC,\n  vendor_name ASC\nLIMIT 1",
    "rows": {
     "columns": [
      "supplier",
@@ -490,7 +476,7 @@
      ]
     ]
    },
-   "sentence": "Orisento Sensing Co., Ltd. had the biggest drop in on time delivery. Its on time rate went from 95.0% to 70.0%, a change of -25.0%."
+   "sentence": "Orisento Sensing Co., Ltd. had the biggest on time delivery drop, at -25.0%. Its on time delivery fell from 95.0% to 70.0%, so that supplier is the main one to review next."
   },
   {
    "question": "Do we have any duplicate suppliers in the vendor master?",
@@ -501,9 +487,9 @@
      "duplicate_vendor"
     ],
     "filters": [],
-    "group_by": "supplier",
-    "period": "last 12 months",
-    "sql": "SELECT\n  check_name,\n  LIFNR,\n  vendor_name,\n  golden_LIFNR,\n  count(*) AS flagged_records,\n  sum(spend_at_stake) AS spend_at_stake,\n  sum(expected_spend) AS expected_spend\nFROM flagged_records\nWHERE check_name = 'duplicate_vendor'\nGROUP BY check_name, LIFNR, vendor_name, golden_LIFNR\nORDER BY spend_at_stake DESC, LIFNR",
+    "group_by": "",
+    "period": "",
+    "sql": "SELECT check_name, LIFNR, vendor_name, golden_LIFNR, spend_at_stake, expected_spend\nFROM flagged_records\nWHERE check_name = 'duplicate_vendor'\nORDER BY spend_at_stake DESC, vendor_name\nLIMIT 50",
     "columns": [
      {
       "name": "check_name",
@@ -526,11 +512,6 @@
       "unit": "text"
      },
      {
-      "name": "flagged_records",
-      "label": "Flagged records",
-      "unit": "count"
-     },
-     {
       "name": "spend_at_stake",
       "label": "Spend at stake",
       "unit": "usd"
@@ -546,28 +527,22 @@
       "label": "Duplicate suppliers",
       "column": "LIFNR",
       "how": "count"
-     },
-     {
-      "label": "Spend at stake",
-      "column": "spend_at_stake",
-      "how": "sum"
      }
     ],
     "message": "",
     "follow_ups": [
-     "Which duplicate supplier should we review first?",
-     "Show the flagged vendor names and golden record mapping",
-     "How much spend is affected by duplicates?"
+     "Which duplicate supplier has the most spend at stake?",
+     "Show all flagged vendor-master records for duplicate suppliers.",
+     "How much spend is affected by duplicate suppliers?"
     ]
    },
-   "sql": "SELECT\n  check_name,\n  LIFNR,\n  vendor_name,\n  golden_LIFNR,\n  COUNT(*) AS flagged_records,\n  SUM(spend_at_stake) AS spend_at_stake,\n  SUM(expected_spend) AS expected_spend\nFROM flagged_records\nWHERE\n  check_name = 'duplicate_vendor'\nGROUP BY\n  check_name,\n  LIFNR,\n  vendor_name,\n  golden_LIFNR\nORDER BY\n  spend_at_stake DESC,\n  LIFNR",
+   "sql": "SELECT\n  check_name,\n  LIFNR,\n  vendor_name,\n  golden_LIFNR,\n  spend_at_stake,\n  expected_spend\nFROM flagged_records\nWHERE\n  check_name = 'duplicate_vendor'\nORDER BY\n  spend_at_stake DESC,\n  vendor_name\nLIMIT 50",
    "rows": {
     "columns": [
      "check_name",
      "LIFNR",
      "vendor_name",
      "golden_LIFNR",
-     "flagged_records",
      "spend_at_stake",
      "expected_spend"
     ],
@@ -577,7 +552,6 @@
       "100215",
       "Halvorsen Castworks Inc.",
       "100215",
-      1,
       23499912.31,
       23499912.31
      ],
@@ -586,13 +560,12 @@
       "100609",
       "HALVORSEN CASTWORKS, INC",
       "100215",
-      1,
       21492378.0,
       21492378.0
      ]
     ]
    },
-   "sentence": "Yes \u2014 there are 2 duplicate suppliers in the vendor master, with $45.0M in spend at stake. The two matched rows are Halvorsen Castworks Inc. and HALVORSEN CASTWORKS, INC, so that supplier name is the main one to review next."
+   "sentence": "Yes, there is a duplicate supplier for Halvorsen Castworks Inc. and HALVORSEN CASTWORKS, INC under 100215. The main thing to review next is whether 100609 should be merged into 100215."
   }
  ]
 }

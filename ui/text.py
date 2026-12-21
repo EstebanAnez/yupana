@@ -22,7 +22,7 @@ CONTRACTS = {"none": "No contract", "expiring": "Expiring", "active": "Active"}
 CHIP_COLORS = {
     "red": (AT_RISK, "Late supplier", "Quality drift", "Overdue"),
     "orange": (NEEDS_REVIEW, "Lead time rising", "No contract", "Expiring", "Contract ends",
-               "Bought around", OTHER_REASON, "Low ", "No promised date"),
+               "Bought around", OTHER_REASON, "No promised date"),
     "green": (OK, COVERED, "Active"),
 }  # fmt: skip
 
@@ -120,11 +120,11 @@ def count(number: int, word: str) -> str:
 
 
 def otif(share: float) -> str:
-    """Low 83.8%: below the target of 90 percent in metrics.yaml. Shown as an orange chip."""
+    """Needs review 83.8%: below the target of 90 percent in metrics.yaml. An orange chip."""
     if share is None or pd.isna(share):
         return NO_DATA
     low = share < param("negotiation_priority", "otif_target")
-    return f"{'Low' if low else 'OK'} {share:.1%}"
+    return f"{NEEDS_REVIEW if low else OK} {share:.1%}"
 
 
 # Where a column of an analyst answer lives in SAP, for the column tooltips.

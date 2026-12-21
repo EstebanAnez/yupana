@@ -63,3 +63,27 @@ def test_total_spend_matches_the_spend_page(one_world):
                           demo_model())  # fmt: skip
     result = verify.check(answer, verify.page_totals(one_world.con))
     assert result.passed and result.page == "Spend and savings"
+
+
+@pytest.mark.parametrize("period", ["this year", "last quarter", ""])
+def test_another_window_than_the_page_gets_no_comparison(checked, period):
+    answer, totals = checked
+    other = copy.deepcopy(answer)
+    other.plan.period = period
+    assert verify.check(other, totals).checks == []
+
+
+def test_a_top_n_answer_gets_no_comparison(checked):
+    answer, totals = checked
+    top = copy.deepcopy(answer)
+    top.sql = f"{top.sql}\nLIMIT 5"
+    assert verify.check(top, totals).checks == []
+
+
+def test_every_saved_answer_has_no_comparison_or_passes_it(one_world):
+    from ai import saved
+
+    totals = verify.page_totals(one_world.con)
+    for entry in saved.load().values():
+        result = verify.check(saved.replay(entry, one_world.con), totals)
+        assert not result.checks or result.passed, entry["question"]

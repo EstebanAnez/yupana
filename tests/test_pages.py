@@ -92,7 +92,8 @@ def test_every_supplier_that_is_not_ok_says_why(con):
 
 
 def test_otif_has_a_colored_chip_and_a_word():
-    assert text.otif(0.838) == "Low 83.8%" and text.chip_color("Low 83.8%") == "orange"
+    assert text.otif(0.838) == "Needs review 83.8%"
+    assert text.chip_color("Needs review 83.8%") == "orange"
     assert text.otif(0.9) == "OK 90.0%" and text.chip_color("OK 90.0%") == "green"
     assert text.otif(float("nan")) == text.NO_DATA
 
@@ -456,3 +457,22 @@ def test_the_workbook_dialog_shows_its_tabs_and_the_check_read_back(app, monkeyp
     compared = sum(1 for row in book.worksheet("Check").get_all_values()[3:] if row[0])
     assert f"Check tab: {compared} of {compared} totals match the app" in shown
     assert "Verified" in shown
+
+
+def test_a_failed_read_back_of_the_check_tab_is_a_calm_warning(app, monkeypatch):
+    from sheets import client as sheets_client
+    from tests.fake_sheets import FakeClient
+    from ui import sheets as ui_sheets
+
+    fake = FakeClient()
+    book = fake.create("Yupana")
+    monkeypatch.setattr(sheets_client, "connect", lambda: fake)
+    monkeypatch.setattr(sheets_client, "settings", lambda: sheets_client.Settings(book.id, ""))
+
+    def lost(book):
+        raise ConnectionError("network lost")
+
+    monkeypatch.setattr(ui_sheets.verify, "tally", lost)
+    show(app)
+    next(b for b in app.button if b.label == "Send fix list to Sheets").click().run()
+    assert not app.exception and "Couldn't reach Google Sheets" in app.warning[0].value

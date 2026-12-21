@@ -38,7 +38,7 @@ TAB_NOTES = {
     "Raw_PO_Lines": "Purchase order lines from the app",
     "Raw_Receipts": "Goods receipts from the app",
     "Raw_Inspections": "Quality inspections from the app",
-    "Check": "Totals match the app",
+    "Check": "Compares every total with the app",
 }
 FORMATS = {
     "money": ("CURRENCY", "$#,##0"),

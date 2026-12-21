@@ -1,5 +1,61 @@
 # Progress
 
+## Summary of the brand batch (Dec 21): phases K to P
+
+**Done.** 633 tests pass (`bash scripts/check.sh`), on Python 3.14 and 3.12. Commits: c87b262 (your brand kit, as is), 296af12 (K), cd16699 (L), 24635bc (M), c69f4b2 (N), b3fbadb (O), cbe0c84 and the review fixes (P).
+
+**What changed**
+
+- **K. Theme and chrome.** The BRAND.md theme, the logo, the numbered demo flow and the sidebar health card. The score comes from the engine.
+- **L. Brand pieces** in `ui/brand.py`, with every sentence and number from the engine. `verified()` draws nothing unless its check passed. `ui/verify.py` compares an Analyst answer with the page that shows the same metric.
+- **M. Pages:**
+  - The step eyebrow, the analyst sentence and one primary button on each page.
+  - Check cards, the merge story, the order drawer, Verified answers, and the fixed severity words (Needs review, OK, At risk for production orders only, No data).
+- **N. Sheets.** Indigo header rows, and a gold Verified cell on the Check tab only when every total matches. A "Workbook ready" dialog reads the Check tab back.
+- **O. Analyst protection.**
+  - Suggested questions replay saved answers from `data/demo_answers.json`. The SQL runs again through the same checks, the answer shows a "Saved answer" note, and it needs no key.
+  - Typed questions, Ask next chips and briefs count against a per-session cap (15) and a daily cap (300). See [DEPLOY.md](DEPLOY.md#analyst-caps).
+- **P.** The README has the animated lockup and the tagline. The pictures were retaken, including the drawer, the Verified answer and the Sheets dialog.
+
+**Fixed after the independent review**
+
+- Any browser could reset the daily cap by asking Streamlit to clear its caches. The count now lives outside the cache.
+- Typed questions are now cut at 300 characters.
+- A year-to-date or top-N answer was compared with the page's 12-month total. It now gets no comparison. The saved-answer script now re-checks the answers it keeps.
+- The "every number was found in the rows" line was typed in. It is now computed.
+- Two "Write a brief" buttons opened the drawer without writing. A failed Check read-back crashed the page. The drawer arithmetic could print a sum that did not add up.
+- Copy:
+  - The drawer sentence now leads with "29 of 44 … are missing".
+  - OTIF reads "Needs review 83.8%".
+  - Cap messages now fit the brief drawer.
+  - The fallback sentence is capitalized.
+  - A chart title was clipped.
+
+**Doesn't match the designs, and why**
+
+- **Sidebar:**
+  - No subtitles under the nav items. Native `st.navigation` has no subtitles.
+  - The `:material/counter_N:` icons are small outlined circles, not filled ones.
+  - The health card sits under the nav, not at the bottom. The sidebar has no bottom slot.
+- **The order drawer's title** is "Production order" in the dialog's own large type, not a small-caps eyebrow. `st.dialog` sets its title.
+- **Table chips** are Streamlit's colored pills, not a dot plus a word. Native dataframes can't draw a dot.
+- **KPI notes** are gray pills, not mono source lines. That is Streamlit's metric delta.
+- **Owner initials** are not shown. Plain names are shown instead, because circles can't be drawn in a dataframe cell.
+- **No "Download .xlsx".** openpyxl is not installed. Adding it is a new dependency, so I left it for you.
+- **No gold "Checks passed" on Supply risk.** Its sentence and the Analyst read the same function, so nothing independent would be checked.
+- **The workbook has 11 tabs, while BRAND.md and UI_DESIGN.md say 9.** The dialog counts the real tabs. I didn't edit your docs.
+- **The Analyst's sentences are the model's.** Some run past 20 words.
+- **Money is rounded to one decimal** ("$4.5M") where BRAND shows two.
+- **Supply risk and the drawer** have no "Send to Sheets" button in the title row or the action row.
+- **The Analyst's rows** are wider than the card: the last columns scroll.
+
+**Needs you**
+
+1. Deploy secrets: `ANALYST_SESSION_CAP` and `ANALYST_DAILY_CAP` are optional (the defaults apply). Keep a spending limit at your provider too.
+2. I ran `scripts/save_demo_answers.py` with your key from .env. It sent 6 questions and a few retries to gpt-5.4-mini. I did not open .env myself.
+3. Say if you want openpyxl added for the .xlsx download.
+4. Left alone and not committed: `docs/POLISH.md` and `docs/design/07` to `10`, which appeared during the batch.
+
 ## Summary of the Dec 21 batch: screenshots, Google Sheets, deployment
 
 **Phases H, I and J are done and pushed.** 581 tests pass (`bash scripts/check.sh`), on Python 3.14 and on 3.12, the version Community Cloud uses by default. Unlike B to G, these three phases were not reviewed by a separate reviewer agent. No live model calls were made; the published scores are unchanged.

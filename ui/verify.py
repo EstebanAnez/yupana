@@ -1,10 +1,12 @@
 """Does an analyst answer agree with a page? Decides the gold Verified badge (docs/UI_DESIGN.md).
 
-An answer is verified when it uses exactly one metric that a page also shows, has no filters, and
-every total it reports equals the page engine's total for that metric. Anything else gets no badge:
+An answer is verified when it uses exactly one metric that a page also shows, has no filters and
+no LIMIT, covers the page's window, and every total it reports equals the page engine's total for
+that metric. Anything else gets no badge:
 a filtered or partial answer may be right, but nothing on a page confirms it.
 """
 
+import re
 from dataclasses import dataclass, field
 
 import pandas as pd
@@ -12,6 +14,9 @@ import pandas as pd
 from engine import metrics, risk
 
 TOLERANCE = 0.5  # dollars: sums of the same rows in two orders may differ in the last cent
+# The window each page shows, as the plan's period may name it. Another window gets no comparison.
+WINDOWS = {"Supply risk": ("30 days", "next month"), "Spend and savings": ("12 months",)}
+LIMIT = re.compile(r"\blimit\b", re.IGNORECASE)  # a top N answer is not the page's total
 
 
 @dataclass
@@ -89,6 +94,9 @@ def check(answer, totals: dict[str, dict]) -> Result:
     if len(plan.metrics) != 1 or plan.filters or plan.metrics[0] not in totals:
         return Result()
     expected = totals[plan.metrics[0]]
+    period = (plan.period or "").lower()
+    if LIMIT.search(answer.sql or "") or not any(w in period for w in WINDOWS[expected["page"]]):
+        return Result()
     checks = []
     if "count" in expected:
         key, what, number = expected["count"]
