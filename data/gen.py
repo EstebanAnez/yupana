@@ -73,6 +73,11 @@ class Generator:
             return offset
         return offset + (7 - weekday) if forward else offset - (weekday - 4)
 
+    def order_day(self, offset: int, rng) -> int:
+        """A PO date. Weekend picks move to a random day of that week, so Fridays do not pile up."""
+        friday = self.workday(offset, forward=False)
+        return friday if friday == offset else friday - int(rng.integers(0, 5))
+
     # ---------------------------------------------------------------- master data
 
     def build_master(self):
@@ -311,7 +316,7 @@ class Generator:
             spread = 0.9 if v.category == "FAST" else 0.35
             drafts = []  # (material, day, relative value)
             for bedat, size in zip(dates, sizes, strict=True):
-                bedat = self.workday(bedat, forward=False)
+                bedat = self.order_day(int(bedat), rng)
                 options = [m for m in self.sells[key] if self.may_order(m, bedat)]
                 for i in rng.choice(len(options), min(size, len(options)), replace=False):
                     value = weight[options[i]] * rng.lognormal(0, spread)
@@ -351,7 +356,7 @@ class Generator:
                 pairs.append((outsider, m, price, float(np.median(usual)) if usual else 100.0))
         for i in range(MAVERICK_LINES):
             key, m, price, usual = pairs[i % len(pairs)]
-            bedat = self.workday(rng.integers(-340, -20), forward=False)
+            bedat = self.order_day(int(rng.integers(-340, -20)), rng)
             quantity = max(5, int(usual * rng.uniform(0.25, 0.6)))
             self.add_line(key, m, bedat, quantity, price, KONNR=None, INFNR=None, tag="maverick")
 
@@ -481,11 +486,13 @@ class Generator:
             rng = self.rng(f"deliveries {key}")
             lines = [x for x in self.lines if x["vendor"] == key]
             quota = rng.random()
+            # Some vendors are steadier than others; the story 5 vendor's drift stays readable.
+            spread = 0.05 if key == master.LATE_SENSOR else rng.uniform(0.03, 0.11)
             for line in lines:
                 factor, share, slip = 1.0, v.late, (2, max(4, round(v.lead * 0.2)))
                 if key == master.LATE_SENSOR:
                     factor, share, slip = self.sensor_period(line["bedat"] + v.lead)
-                quoted = v.lead * factor * (1 + np.clip(rng.normal(0, 0.05), -0.12, 0.12))
+                quoted = v.lead * factor * (1 + spread * np.clip(rng.normal(), -2.4, 2.4))
                 if line["eindt"] is None:
                     line["eindt"] = self.workday(line["bedat"] + round(quoted))
                 quota += share

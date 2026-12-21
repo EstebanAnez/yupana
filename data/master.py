@@ -289,10 +289,10 @@ MATERIALS = {
     ],
     "PACK": [
         ("Returnable tote", 17, ["600x400x220", "600x400x320", "ESD safe"]),
-        ("Steel rack", 385, ["glass", "door panels", "seats"]),
+        ("Steel rack", 385, ["for glass", "for door panels", "for seats"]),
         ("Wooden pallet", 14, ["48x40", "48x45", "heat treated export"]),
         ("Corrugated box", 1.9, ["small", "medium", "large"]),
-        ("Foam insert", 3.2, ["radar module", "display", "inverter"]),
+        ("Foam insert", 3.2, ["for radar module", "for display", "for inverter"]),
         ("Stretch film roll", 21, ["clear", "black"]),
         ("Battery shipping crate", 142, ["single module", "four module"]),
         ("Desiccant bag", 0.4, ["50g", "100g"]),
