@@ -56,6 +56,7 @@ def negotiation_priority(
             FROM parts p LEFT JOIN spreads s USING (MATNR) GROUP BY p.LIFNR
         ), factors AS (
             SELECT s.LIFNR, s.vendor_name, s.spend AS annual_spend,
+                rank() OVER (ORDER BY s.spend DESC) AS spend_rank,
                 c.contract_status, c.days_left, i.LIFNR IS NOT NULL AS has_info_record,
                 CASE WHEN c.contract_status = 'expiring' THEN 1
                     WHEN c.contract_status = 'none' AND i.LIFNR IS NULL THEN 1
@@ -85,6 +86,25 @@ def top_reasons(row: Mapping, count: int = 2) -> list[str]:
     points = {name: row[f"points_{name}"] for name in default_weights()}
     ranked = sorted(points, key=points.get, reverse=True)
     return [name for name in ranked if points[name] > 0][:count]
+
+
+def factor_words(row: dict, factor: str) -> str:
+    """One factor of the score with its number, such as "Prices +6.0%"."""
+    if factor == "annual_spend":
+        return f"#{row['spend_rank']} by spend"
+    if factor == "contract_gap_or_expiring":
+        if row["contract_status"] == "expiring":
+            return f"Contract ends in {row['days_left']:.0f} days"
+        return "No agreement" if row[factor] else "Has an agreement"
+    if factor == "price_trend_12m":
+        return f"Prices {row[factor]:+.1%}"
+    if factor == "price_spread":
+        return f"Price spread {row[factor]:.0%}" if row[factor] else "No second source to compare"
+    if factor == "poor_otif":
+        return "No deliveries yet" if pd.isna(row["otif"]) else f"OTIF {row['otif']:.0%}"
+    if pd.isna(row["defect_ppm"]):
+        return "Not inspected"
+    return f"{row['defect_ppm']:,.0f} defects per million"
 
 
 def kraljic_quadrant(con: DuckDBPyConnection) -> pd.DataFrame:

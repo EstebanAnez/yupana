@@ -407,14 +407,13 @@ def negotiation(con, weights: Weights) -> pd.DataFrame:
     """Every supplier with its score, the main reasons in words, category and usual buyer."""
     ranked = scores.negotiation_priority(con, dict(weights))
     sql = ranked.attrs["sql"]
-    ranked["spend_rank"] = ranked["annual_spend"].rank(ascending=False, method="min").astype(int)
     factors = [name for name, _ in weights]
     ranked["reasons"] = [
-        " · ".join(factor_words(row, name) for name in scores.top_reasons(row, 3))
+        " · ".join(scores.factor_words(row, name) for name in scores.top_reasons(row, 3))
         for row in ranked.to_dict("records")
     ]
     ranked["factors"] = [
-        [(name, factor_words(row, name), row[f"points_{name}"]) for name in factors]
+        [(name, scores.factor_words(row, name), row[f"points_{name}"]) for name in factors]
         for row in ranked.to_dict("records")
     ]
     names = dict(con.execute("SELECT MATKL, WGBEZ FROM clean_T023T").fetchall())
@@ -422,25 +421,6 @@ def negotiation(con, weights: Weights) -> pd.DataFrame:
     ranked["category_name"] = ranked["MATKL"].map(names)
     ranked.attrs["sql"] = sql
     return ranked
-
-
-def factor_words(row: dict, factor: str) -> str:
-    """One factor of the score with its number, such as "Prices +6.0%"."""
-    if factor == "annual_spend":
-        return f"#{row['spend_rank']} by spend"
-    if factor == "contract_gap_or_expiring":
-        if row["contract_status"] == "expiring":
-            return f"Contract ends in {row['days_left']:.0f} days"
-        return "No agreement" if row[factor] else "Has an agreement"
-    if factor == "price_trend_12m":
-        return f"Prices {row[factor]:+.1%}"
-    if factor == "price_spread":
-        return f"Price spread {row[factor]:.0%}" if row[factor] else "No second source to compare"
-    if factor == "poor_otif":
-        return "No deliveries yet" if pd.isna(row["otif"]) else f"OTIF {row['otif']:.0%}"
-    if pd.isna(row["defect_ppm"]):
-        return "Not inspected"
-    return f"{row['defect_ppm']:,.0f} defects per million"
 
 
 def suppliers(con, filters: Filters, weights: Weights) -> dict:

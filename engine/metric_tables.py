@@ -2,10 +2,10 @@
 
 The analyst writes plain SELECTs over these tables instead of rebuilding a metric in SQL, so its
 answers always match the pages. `metrics` names the definitions in data/metrics.yaml that a table
-answers; the analyst's checks use it (ai/agent.py).
+answers; the analyst's checks use it (ai/checks.py).
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pandas as pd
 from duckdb import DuckDBPyConnection
@@ -20,6 +20,7 @@ class MetricTable:
     metrics: tuple[str, ...]
     columns: dict[str, str]  # notes on columns whose name does not say enough
     date: str = ""  # set when the table holds two years, so a question needs a period on it
+    windows: dict[str, int] = field(default_factory=dict)  # columns with a fixed period, in days
 
 
 TABLES = {
@@ -33,6 +34,8 @@ TABLES = {
             "region": "domestic (US), Mexico or Asia",
             "category": "material group name; category_code is MATKL. Each supplier has one",
             "spend_12m": "USD, last 12 months; spend_rank 1 is the largest",
+            "top_20_percent": "true for the suppliers behind supplier_concentration = "
+            "sum(spend_12m) FILTER (top_20_percent) / sum(spend_12m)",
             "no_agreement": "true when there is neither a contract nor a valid info record",
             "contract_status": "none, active or expiring (ends within 90 days)",
             "contract_end": "KDATE of the contract that ends last; days_left until then",
@@ -44,6 +47,9 @@ TABLES = {
             "orders_at_risk": "production orders at risk in the next 30 days with this supplier",
             "negotiation_priority": "0 to 100 score; negotiation_rank 1 is first to talk to",
         },
+        windows={"spend_12m": 365, "otif_12m": 365, "defect_ppm_12m": 365, "lead_time_12m": 365,
+                 "lead_time_variability": 365, "price_trend_12m": 365, "on_time_recent": 90,
+                 "on_time_change": 90, "lead_time_recent": 90, "lead_time_trend": 90},
     ),
     "spend_lines": MetricTable(
         "Every PO line with its supplier, part, category and buyer. Sum spend.",
@@ -60,14 +66,16 @@ TABLES = {
          "otif": "on time and in full. Share = avg(otif::INT)",
          "lead_time": "days per line. Mean = avg(lead_time)",
          "region": "domestic (US), Mexico or Asia",
-         "EINDT": "promised date", "BUDAT": "receipt date"},
-        "BUDAT",
+         "EINDT": "promised date", "BUDAT": "receipt date, NULL when it is an error",
+         "received_on": "BUDAT, or the promised date when BUDAT is NULL. Use it for periods"},
+        "received_on",
     ),
     "category_facts": MetricTable(
         "One row per addressable category with its Kraljic quadrant.",
         ("kraljic_quadrant", "addressable_spend"),
         {"quadrant": "strategic, leverage, bottleneck or non_critical",
          "profit_impact": "share of addressable spend"},
+        windows={"addressable_spend": 365, "profit_impact": 365, "lead_time": 365},
     ),
     "order_risk": MetricTable(
         "One row per production order starting in the next 30 days.",
@@ -123,7 +131,9 @@ TABLES = {
     ),
     "price_spreads": MetricTable(
         "One row per part bought from at least two suppliers in the last 12 months.",
-        ("price_spread",), {"price_spread": "share, 0.35 is 35 percent"},
+        ("price_spread",), {"price_spread": "share, 0.35 is 35 percent",
+                            "cheapest_vendor": "supplier name, as is dearest_vendor"},
+        windows={"price_spread": 365, "min_price": 365, "max_price": 365},
     ),
     "contracts_by_part": MetricTable(
         "Contract status per supplier and part.", ("contract_status",),
@@ -145,12 +155,15 @@ TABLES = {
         {"stock_cover_days": "NULL when nothing is needed in the next 30 days"},
     ),
     "data_health": MetricTable(
-        "One row: the overall data quality score for PO lines of the last 12 months.",
+        "One row: the overall data quality score.",
         ("data_health_score", "spend_at_stake"),
-        {"score": "share of lines that pass every check"},
+        {"score": "share of PO lines of the last 12 months that pass every check",
+         "spend_at_stake": "USD on all flagged lines, each counted once",
+         "expected_spend": "the same with price unit errors at the usual price"},
     ),
     "flagged_records": MetricTable(
-        "One row per record flagged by a data quality check, from the raw data.",
+        "One row per record flagged by a data quality check, from the raw data. A PO line flagged "
+        "by two checks has two rows: for the total over all checks read data_health.",
         tuple(checks()),
         {"check_name": ", ".join(checks()),
          "spend_at_stake": "USD as keyed; expected_spend uses the median price for price errors",
@@ -209,6 +222,7 @@ def create(con: DuckDBPyConnection) -> None:
     con.execute(f"""
         CREATE TABLE receipt_lines AS
         SELECT l.EBELN, l.EBELP, l.BEDAT, l.EINDT, l.BUDAT, l.LIFNR, l.MATNR, l.MATKL, l.EKGRP,
+            coalesce(l.BUDAT, l.EINDT, l.BEDAT) AS received_on,
             {names}, {REGION} AS region, l.MENGE, l.received_qty::BIGINT AS received_qty,
             l.on_time, l.in_full,
             CASE WHEN l.on_time IS NOT NULL THEN l.on_time AND l.in_full END AS otif,
@@ -222,6 +236,7 @@ def create(con: DuckDBPyConnection) -> None:
         FROM {metrics.INSPECTION_LOTS} l {joins}
     """)
 
+    vendor_names = dict(con.execute("SELECT LIFNR, NAME1 FROM clean_vendors").fetchall())
     parts = risk.production_order_risk(con)
     orders = risk.risk_summary(con, parts)
     drifting = metrics.drifting_vendors(con)
@@ -236,13 +251,13 @@ def create(con: DuckDBPyConnection) -> None:
         ),
         "order_risk_parts": parts.assign(reasons=parts["reasons"].map(", ".join)),
         "price_trends": metrics.price_trend_12m(con),
-        "price_spreads": metrics.price_spread(con),
+        "price_spreads": _named(metrics.price_spread(con), vendor_names),
         "contracts_by_part": metrics.contract_status(con, by="material"),
         "defect_months": chart,
         "stock_facts": metrics.safety_stock(con).merge(
-            metrics.stock_cover_days(con)[["MATNR", "daily_need", "stock_cover_days"]],
-            on="MATNR",
-            how="left",
+            metrics.stock_cover_days(con),
+            on=["MATNR", "material_name", "MATKL", "stock"],
+            how="outer",
         ),
         "category_facts": scores.kraljic_quadrant(con),
         "vendor_facts": vendor_facts(con, parts, drifting),
@@ -253,6 +268,12 @@ def create(con: DuckDBPyConnection) -> None:
         con.register("frame", frame)
         con.execute(f"CREATE TABLE {name} AS SELECT * FROM frame")
         con.unregister("frame")
+
+
+def _named(spreads: pd.DataFrame, names: dict[str, str]) -> pd.DataFrame:
+    return spreads.assign(
+        **{side: spreads[side].map(names) for side in ("cheapest_vendor", "dearest_vendor")}
+    )
 
 
 def _join(names: pd.Series) -> str:
@@ -296,9 +317,12 @@ def vendor_facts(con, risky_parts: pd.DataFrame, drifting: pd.DataFrame) -> pd.D
     """).df()  # fmt: skip
     ranked = scores.negotiation_priority(con)
     ranked["negotiation_reasons"] = [
-        ", ".join(scores.top_reasons(row, 3)) for row in ranked.to_dict("records")
+        " · ".join(scores.factor_words(row, name) for name in scores.top_reasons(row, 3))
+        for row in ranked.to_dict("records")
     ]
-    ranked["spend_rank"] = ranked["annual_spend"].rank(ascending=False, method="min")
+    top = metrics.supplier_concentration(con)["top_vendors"].iloc[0]
+    ranked["top_20_percent"] = ranked["annual_spend"].rank(ascending=False, method="first") <= top
+    trend = metrics.price_trend_12m(con, by="vendor")[["LIFNR", "price_trend_12m"]]
     contracts = metrics.contract_status(con)
     on_time = metrics.on_time_trend(con)
     on_time["on_time_change"] = on_time["on_time_recent"] - on_time["on_time_before"]
@@ -307,8 +331,9 @@ def vendor_facts(con, risky_parts: pd.DataFrame, drifting: pd.DataFrame) -> pd.D
     orders = risky_parts.groupby("LIFNR")["AUFNR"].nunique().rename("orders_at_risk")
     frame = vendors
     for part in (
-        ranked[["LIFNR", "annual_spend", "spend_rank", "otif", "defect_ppm", "has_info_record",
-                "price_trend_12m", "score", "rank", "negotiation_reasons"]],
+        trend,
+        ranked[["LIFNR", "annual_spend", "spend_rank", "top_20_percent", "otif", "defect_ppm",
+                "has_info_record", "score", "rank", "negotiation_reasons"]],
         contracts[["LIFNR", "contract_status", "KDATE", "days_left"]],
         on_time[["LIFNR", "on_time_before", "on_time_recent", "on_time_change"]],
         lead[["LIFNR", "lead_time_before", "lead_time_recent", "lead_time_trend"]],

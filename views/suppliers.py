@@ -79,7 +79,7 @@ def _ranking(ranked) -> None:
                 help=parts.definition("negotiation_priority"),
             ),
             "reasons": st.column_config.TextColumn(
-                "Main reasons", width=290, help="The factors that add the most points, largest first"
+                "Main reasons", width=290, help="What adds the most points, largest first"
             ),
             "annual_spend": parts.money_column("Spend", help=parts.definition("spend"), width=100),
             "contract": st.column_config.TextColumn(
