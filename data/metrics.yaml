@@ -3,10 +3,13 @@
 
 defaults:
   currency: USD
-  today: "use CURRENT_DATE"
-  lookback_12m: "BEDAT >= CURRENT_DATE - INTERVAL 12 MONTH"
+  today: "use as_of(), a DuckDB macro that returns the date the data was generated for. Never CURRENT_DATE: the data may be a day old."
+  lookback_12m: "BEDAT > as_of() - INTERVAL 12 MONTH AND BEDAT <= as_of()"
+  window: "12 months unless a metric says otherwise"
+  price: "NETPR / PEINH, called price below"
   non_addressable_categories: [MRO, ITSW]
-  clean_views: "Every metric reads the clean_* views (engine/db.py). They map duplicate vendors to one golden LIFNR and leave out the lines flagged by each check in data_quality_checks, as that check's excluded_from list says. Data health reads the raw views."
+  clean_views: "Every metric reads the clean_* views (engine/db.py). They map duplicate vendors to one golden LIFNR and leave flagged values out by blanking the bad field, not by dropping the row: clean_EKPO.NETPR is NULL when price_unit_error is true, clean_EKBE.BUDAT is NULL when gr_before_po is true. SUM and AVG skip NULL, so each check affects only the metrics in its excluded_from list. Data health reads the raw views."
+  helper_views: "po_lines has one row per clean PO line (vendor, buyer, category, price, spend). delivery_lines has one row per received PO line (on_time, in_full, lead_time, days_late)."
 
 metrics:
   spend:
@@ -32,38 +35,41 @@ metrics:
     description: Spend on a material that had an active contract at BEDAT, bought without referencing that contract (KONNR null or a different vendor).
     tables: [EKKO, EKPO]
     unit: USD
-    notes: Active contract means EKKO.BSTYP = 'K' and BEDAT between KDATB and KDATE for the same MATNR.
+    notes: Active contract means EKKO.BSTYP = 'K' and BEDAT between KDATB and KDATE for the same MATNR. Vendors are compared after duplicates are merged.
 
   supplier_concentration:
     description: Share of 12 month spend held by the top 20 percent of vendors; also the Pareto curve.
+    params: {top_vendor_share: 0.20}
     tables: [EKKO, EKPO]
     unit: percent
 
   hard_savings:
     description: Realized savings against the last price paid before a new lower price took effect, for the same vendor and material.
-    formula: sum over PO items of (baseline_price - NETPR) * MENGE where baseline_price is the last NETPR for that LIFNR and MATNR before the price change and NETPR < baseline_price
+    formula: sum over PO items of (baseline_price - price) * MENGE where baseline_price is the last price for that LIFNR and MATNR before the price change and price < baseline_price
     tables: [EKKO, EKPO]
     unit: USD
     grain: buyer (EKGRP), vendor, month
-    notes: Always reported separately from cost_avoidance. Never add them into one savings number.
+    notes: Always reported separately from cost_avoidance. Never add them into one savings number. PO items inside the window count; the baseline price may be older than the window.
 
   cost_avoidance:
     description: Announced supplier price increases that the buyer negotiated down.
-    formula: sum of (announced_price - negotiated_price) * quantity bought after notice_date for that LIFNR and MATNR
+    formula: sum of (announced_price - negotiated_price) * quantity bought after notice_date for that LIFNR and MATNR, until the next notice for the same pair
     tables: [PRICE_EVENTS, EKKO, EKPO]
     unit: USD
     grain: buyer (EKGRP)
 
   ppv:
     description: Purchase price variance against standard cost. Positive is unfavorable.
-    formula: sum of (NETPR - std_price) * MENGE, std_price from STD_COST for the PO year
+    formula: sum of (price - std_price) * MENGE, std_price from STD_COST for the PO year
     tables: [EKKO, EKPO, STD_COST]
     unit: USD
 
   price_trend_12m:
-    description: Percent change in average NETPR for a vendor and material, last 3 months vs the 3 months a year earlier.
+    description: Percent change in average price for a vendor and material, last 3 months vs the 3 months a year earlier.
     tables: [EKKO, EKPO]
     unit: percent
+    params: {recent_months: 3}
+    notes: For a whole vendor, average the material changes weighted by spend in the last 3 months.
 
   price_spread:
     description: For one material, (max vendor avg price - min vendor avg price) / min vendor avg price over 12 months.
@@ -77,6 +83,7 @@ metrics:
 
   in_full:
     description: A PO line is in full if received quantity is at least 98 percent of ordered quantity.
+    params: {min_received_share: 0.98}
     tables: [EKBE, EKPO]
     unit: boolean per line
 
@@ -85,6 +92,7 @@ metrics:
     tables: [EKET, EKBE, EKPO]
     unit: percent
     grain: vendor, month
+    notes: Month and window use the receipt date BUDAT. Lines not received yet are not counted.
 
   lead_time:
     description: Days from PO date BEDAT to goods receipt BUDAT, per line; report mean and standard deviation.
@@ -97,6 +105,7 @@ metrics:
     tables: [EKKO, EKBE]
     unit: percent
     grain: vendor
+    params: {recent_days: 90, baseline_days: 365}
     notes: Above +20 percent counts as lead_time_rising in production_order_risk.
 
   lead_time_variability:
@@ -113,12 +122,15 @@ metrics:
 
   defect_p_chart:
     description: Monthly defect share per vendor with control limits pbar +/- 3 * sqrt(pbar * (1 - pbar) / n), n = inspected quantity that month.
-    tables: [QALS]
-    notes: A month above the upper limit is flagged as drift.
+    tables: [QALS, EKBE]
+    params: {sigma: 3, drift_months: 3}
+    notes: A month above the upper limit is flagged as drift. pbar is the vendor's own defect share over all history. QALS has no date, so the month is the receipt date BUDAT from EKBE for the same EBELN and EBELP.
 
   contract_status:
     description: none, active, or expiring (KDATE within 90 days) per vendor and material.
-    tables: [EKKO]
+    tables: [EKKO, EKPO]
+    params: {expiring_days: 90}
+    notes: For a whole vendor, use the status of its contracts still running today; expiring if the last one to end does so within 90 days. An info record is not a contract.
 
   stock_cover_days:
     description: LABST divided by average daily requirement (RESB.BDMNG over the next 30 days / 30).
@@ -135,8 +147,10 @@ metrics:
     formula: >
       For each AFKO order with GSTRP in the next 30 days and each RESB component, need = BDMNG.
       Covered by stock (MARD.LABST, allocated to orders in GSTRP order) plus open PO quantity expected by BDTER.
-      Expected date of an open PO line = EINDT + the vendor's mean days late over the last 90 days (0 if early).
+      An open PO line has EINDT in the future and no goods receipt.
+      Expected date of an open PO line = EINDT + the vendor's mean days late over the last 90 days (early lines count as 0, rounded up to whole days).
       An order is at risk if any component's need is not covered.
+    params: {horizon_days: 30, recent_days: 90, late_supplier_below: 0.80, lead_time_rising_above: 0.20}
     tables: [AFKO, RESB, MARD, EKKO, EKPO, EKET, EKBE, QALS]
     unit: list of orders
     grain: production order, component, vendor
@@ -145,7 +159,7 @@ metrics:
       lead_time_rising: vendor lead_time_trend above +20 percent
       quality_drift: vendor flagged by defect_p_chart in the last 3 months
       no_contract: contract_status is none for that vendor and material
-    notes: Every reason that applies is listed, so one order can show logistics, quality and procurement causes together. Value at risk = units of PSMNG on at risk orders times the material's std_price.
+    notes: Reasons come only from vendors of components that are short - the vendors with open POs for that component, or the last vendor that supplied it if there are none. Every reason that applies is listed, so one order can show logistics, quality and procurement causes together. Quantity that is overdue or has no schedule line is shown but not counted as cover. Value at risk = units of PSMNG on at risk orders times the material's std_price.
 
   negotiation_priority:
     description: 0 to 100 score per vendor, weighted sum of percentile ranks. Weights are editable in the UI.
@@ -176,8 +190,9 @@ data_quality_checks:
 
   price_unit_error:
     description: PO lines whose price per unit is far off the norm for that material, usually a price keyed per 100 or 1000 with PEINH left at 1.
-    rule: NETPR / PEINH is more than 20 times the median NETPR / PEINH for the same MATNR over 12 months
-    tables: [EKPO]
+    rule: NETPR / PEINH is more than 20 times the median NETPR / PEINH for the same MATNR over 12 months (PO items only, EKKO.BSTYP = 'F')
+    params: {median_multiple: 20}
+    tables: [EKKO, EKPO]
     fix: listed for correction in SAP; left out of price metrics
     excluded_from: [spend, ppv, price_trend_12m, price_spread, hard_savings, negotiation_priority]
 
@@ -190,8 +205,8 @@ data_quality_checks:
 
   missing_schedule_line:
     description: PO items with no EKET schedule line, so there is no promised delivery date.
-    rule: EKPO item with no matching EKET row
-    tables: [EKPO, EKET]
+    rule: EKPO item on a PO (EKKO.BSTYP = 'F') with no matching EKET row. Contract items never have schedule lines, so they are not checked.
+    tables: [EKKO, EKPO, EKET]
     fix: listed for correction; left out of on time metrics and treated as unknown in production_order_risk
     excluded_from: [on_time, otif]
 
@@ -199,4 +214,5 @@ data_quality_checks:
     description: Share of 12 month PO lines that pass every check.
     formula: 1 - (distinct flagged PO lines / all PO lines in 12 months)
     unit: percent
+    notes: For duplicate_vendor, the lines posted to a record that is not the golden one count as flagged.
 

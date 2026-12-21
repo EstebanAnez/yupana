@@ -1,6 +1,6 @@
 # Yupana
 
-AI supply chain data analyst for SAP style data (procurement, logistics, production, quality), built solo for ForgeHacks December 2026 (deadline Sun Dec 27, 12:00 PM ET). Full spec: docs/SPEC.md. Metric definitions and data quality checks: data/metrics.yaml (single source of truth for code AND the AI).
+AI supply chain data analyst for SAP style data (procurement, logistics, production, quality), built solo for ForgeHacks December 2026 (deadline Sun Dec 27, 12:00 PM ET). Full spec: docs/SPEC.md. UI rules for every page: docs/UI.md. Metric definitions and data quality checks: data/metrics.yaml (single source of truth for code AND the AI).
 
 # Commands
 - Install: uv sync

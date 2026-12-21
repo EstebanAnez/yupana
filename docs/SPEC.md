@@ -25,7 +25,7 @@ Write each table as Parquet in data/raw/ and register DuckDB views over them in 
 | MARA | Materials (~400, 14 categories) | MATNR, MAKTX, MATKL, MEINS |
 | T023T | Material group names | MATKL, WGBEZ |
 | EKKO | Purchasing doc header | EBELN, BSTYP (F = PO, K = contract), LIFNR, EKGRP, BEDAT, WAERS, KDATB, KDATE (contracts only) |
-| EKPO | Purchasing doc items | EBELN, EBELP, MATNR, MATKL, MENGE, NETPR, PEINH (1 except planted errors, story 8), KONNR (contract number or null), INFNR (info record or null) |
+| EKPO | Purchasing doc items | EBELN, EBELP, MATNR, MATKL, MENGE, NETPR, PEINH (always 1; the planted price errors in story 8 are priced per 100 but still say 1), KONNR (contract number or null), INFNR (info record or null) |
 | EINA_EINE | Info records (negotiated price per vendor and material) | INFNR, LIFNR, MATNR, NETPR, valid_from, valid_to |
 | EKET | Schedule lines (one per PO item, on purpose; a few planted items have none, story 8) | EBELN, EBELP, ETENR, EINDT, MENGE |
 | EKBE | PO history, goods receipts only (VGABE = 1) | EBELN, EBELP, VGABE, BUDAT, MENGE |
@@ -38,9 +38,9 @@ Write each table as Parquet in data/raw/ and register DuckDB views over them in 
 
 Open POs: items with EINDT in the future and no goods receipt yet.
 
-Raw vs clean: engine/db.py registers raw views (exactly as generated, errors included) and clean_* views (duplicate vendors merged, flagged lines left out per data/metrics.yaml data_quality_checks). Metrics and the AI analyst use clean views. The Data health page uses raw views.
+Raw vs clean: engine/db.py registers raw views (exactly as generated, errors included) and clean_* views (duplicate vendors merged, flagged lines left out per data/metrics.yaml data_quality_checks). Clean views keep every row and blank the bad field (NETPR or BUDAT) with a flag column beside it. The as_of() macro returns the date the data was generated for and replaces CURRENT_DATE. Metrics and the AI analyst use clean views. The Data health page uses raw views.
 
-Categories (MATKL): BATT battery cells and modules, PWR power electronics, SENS sensors (lidar, radar, cameras), COMP compute and chips, HARN wiring harnesses, SEAT seating and interior, GLAS glass, CAST castings and body structures, FAST fasteners, THRM thermal, TIRE tires and wheels, PACK packaging, MRO maintenance and supplies, ITSW IT and software. MRO and ITSW are non addressable for spend under management.
+Categories (MATKL): BATT battery cells and modules, PWR power electronics, SENS sensors (lidar, radar, cameras), COMP compute and chips, HARN wiring harnesses, SEAT seating and interior, GLAS glass, CAST castings and body structures, FAST fasteners, THRM thermal, TIRE tires and wheels, PACK packaging, MRO maintenance and supplies, ITSW IT and software. MRO and ITSW are non addressable for spend under management. Two more groups hold what Northline builds and never buys: VEHC vehicles and SUBA subassemblies.
 
 Realism: log normal prices per category, realistic part names (for example "LFP cell 280Ah", "Front radar module 77GHz", "M8x25 flange bolt zinc"), seasonality in volumes, lead times by vendor region (domestic 2 to 4 weeks, Mexico 3 to 6, Asia 8 to 14), vendor names that sound real but are invented.
 
