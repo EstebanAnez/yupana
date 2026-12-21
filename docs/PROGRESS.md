@@ -2,7 +2,7 @@
 
 ## Summary of the overnight run (Dec 20 to 21, 2026)
 
-**Phases B to G are done.** Each was compared with SPEC.md and UI.md by a separate reviewer, and what mattered was fixed. 531 tests pass (`bash scripts/check.sh`).
+**Phases B to G are done.** Each was compared with SPEC.md and UI.md by a separate reviewer, and what mattered was fixed. 540 tests pass (`bash scripts/check.sh`).
 
 **Run it**
 
@@ -14,10 +14,28 @@ uv run streamlit run app.py
 
 **Needs you**
 
-1. The live evaluation is waiting for model names. On Dec 21 `eval.run --live` stopped before any API call: LLM_MODEL_FAST in .env is still empty or placeholder text. The Analyst page and "Write brief" need it too.
-2. The screenshot spots in README.md are empty, and its evaluation section waits for the live results.
+1. The screenshot spots in README.md are empty.
 
-**Blocked:** the live evaluation, see point 1.
+**Blocked:** nothing.
+
+**Live evaluation, final results** (Dec 21, gpt-5.4-mini, data as of Dec 20)
+
+| Analyst | Correct | API calls | Cost |
+|---|---|---|---|
+| With metrics.yaml | 26 of 30 (87%) | 38 | $0.090 |
+| SAP tables only | 6 of 30 (20%) | 36 | $0.057 |
+| With metrics.yaml, the 4 failed questions again after fixes | 4 of 4 | 7 | $0.024 |
+
+Total: 81 calls, $0.17 at list prices ($0.75 new input, $0.075 cached input, $4.50 output per million tokens). The first line is the honest score. The fixes came from the failed questions, and the other 26 were not asked again.
+
+| Wrong answer | Why | Fix |
+|---|---|---|
+| q05 asked which supplier is "main" | "Main supplier" was not defined | Defined in metrics.yaml. A question back about a defined term is sent back |
+| q10 named Softgrain instead of Orisento | It subtracted one supplier's share from another's (LAG over suppliers) | LAG and LEAD must follow a date. on_time_trend says that it answers "dropped the most" |
+| q11 found no orders | It searched for a supplier named "late supplier", and no table linked orders to open POs | New table order_open_supply. A defined term may not be searched as a name |
+| q17 showed the Asian 67.5 days as "Domestic" too (19.4 is right) | Both headlines read the first row. The grader passed it, because the table was right | Two headlines may not read the same value. The grader checks headlines too |
+
+Without definitions, 19 of the 24 misses are questions back about an undefined term. Five are wrong results: q02 (duplicate supplier not merged), q09 (spread in dollars, not percent), q11 (called all 59 suppliers with any past delivery date late), q28 (duplicates searched by identical name) and q30 (invented its own checks, 100% passed).
 
 **Key numbers per page** (more in the table below)
 
@@ -28,7 +46,7 @@ uv run streamlit run app.py
 | Spend and savings | Spend $762.3M. Hard savings $4.57M and cost avoidance $8.29M, never summed |
 | Analyst | Demo question: 5 orders, $11.9M, right on the first try with a real model |
 | Suppliers | Talk to first: Orisento, 74.6 of 100 points |
-| Evaluation, offline | 30 of 30 with metrics.yaml, 2 of 30 on SAP tables only |
+| Evaluation, live | 26 of 30 with metrics.yaml, 6 of 30 on SAP tables only |
 
 **Decisions to look at first** (docs/DECISIONS.md)
 
@@ -36,9 +54,10 @@ uv run streamlit run app.py
 - 20: the evaluation without definitions sees only raw SAP tables, so it measures the definitions together with the tables built from them.
 - 34: which reasons may never be named for renegotiating.
 - 31 to 33 and 38: what a brief may say, and how its numbers are checked.
+- 47 and 50: how the live evaluation is counted.
 - 28 and 40 to 43: when an analyst answer is refused, and two gaps that stay open.
 
-Real API calls: 5 of 5 used.
+Real API calls: 5 overnight, 81 for the live evaluation.
 
 ## Status
 
@@ -47,12 +66,12 @@ Real API calls: 5 of 5 used.
 | Housekeeping: main equals origin/main, no attribution lines, old branch gone, hook narrowed | done | 121 pass | 24d1c3c |
 | B. Pages | done, reviewed | 185 pass | aae33f4 |
 | C. AI analyst | done, reviewed | 423 pass | 0527b76 |
-| D. Eval | done, reviewed. Offline only, --live never run | 470 pass | 9657e3b, 1b45a9b, cd4d027 |
+| D. Eval | done, reviewed. Live run on Dec 21 | 470 pass | 9657e3b, 1b45a9b, cd4d027 |
 | E. Scores and Suppliers | done, reviewed | 444 pass | 2a7d1bc, 6483aac, 3d5cc4a |
 | F. Negotiation brief | done, reviewed | 510 pass | c07ad53, d4d40ab, 4c859d4 |
 | G. README draft | done, reviewed | 526 pass | 72716c7, ff83f10 |
 
-Next step: the live evaluation, then its results in the README. Not started: Google Sheets export, deployment, late delivery model.
+Not started: Google Sheets export, deployment, late delivery model.
 
 ## Log
 
@@ -102,3 +121,4 @@ Nothing is blocked. One thing needs you: LLM_MODEL_FAST and LLM_MODEL_SMART in .
 | reviewer | Compared phase F with SPEC.md and UI.md, and looked for wrong plans that the analyst's checks let through | Brief facts and checks corrected, 8 gaps in the analyst's checks closed, 2 small ones logged as limits (decision 43) |
 | reviewer | Compared every claim in README.md with the code | 17 findings. Definitions, setup commands, diagram and limits corrected |
 | reviewer | Looked at the rewritten analyst checks for wrong plans that pass and good plans that fail | 8 findings. All fixed with tests |
+- Dec 21: live evaluation run, four wrong answers fixed with tests and asked again, results in the README, eval/results.md and eval/results.json.

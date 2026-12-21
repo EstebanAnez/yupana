@@ -114,7 +114,18 @@ A few of the definitions. The full list is in [data/metrics.yaml](data/metrics.y
 
 [eval/questions.yaml](eval/questions.yaml) holds 30 questions. The engine calculates the expected answers. Two questions have none: one names an undefined metric and one asks to change data, so the right reply is a question back and a refusal. Each question is asked twice: with the metric definitions, the clean views and the ready made tables built from them, and with the raw SAP tables only.
 
-The run with a real model has not been done yet. Its results will stand here.
+Live run on Dec 21, 2026 with gpt-5.4-mini for every question:
+
+| Analyst | Correct | Average tries | Median time | Cost |
+|---|---|---|---|---|
+| With metrics.yaml | **26 of 30 (87%)** | 1.3 | 1.8 s | $0.09 |
+| SAP tables only | **6 of 30 (20%)** | 1.2 | 1.4 s | $0.06 |
+
+- **Without definitions**, the model mostly asks back: 19 of its 24 misses are questions such as "what counts as maverick spend?". The other 5 are wrong results that look fine, such as a supplier ranking with a duplicate record left unmerged.
+- **With definitions**, four answers were wrong: one needless question back, one drop calculated between two suppliers instead of over time, one search for a supplier named "late supplier", and one headline with the Asian lead time under the label "Domestic".
+- **After fixing the causes**, those four were asked again and all were right, for $0.02 more. That is no second score: the fixes came from these questions, and the other 26 were not asked again.
+
+Every answer with its SQL is in [eval/results.json](eval/results.json), the list per question in [eval/results.md](eval/results.md).
 
 ## Run it
 
@@ -133,7 +144,7 @@ Everything except the Analyst and the brief works without a key. For those two, 
 ```bash
 bash scripts/check.sh                 # lint and all tests, no network needed
 uv run python -m eval.run             # checks the evaluation itself, no key needed
-uv run python -m eval.run --live      # real model, 60 to 180 calls, costs money
+uv run python -m eval.run --live      # real model, 60 to 180 calls, about $0.15 with gpt-5.4-mini
 ```
 
 The date matters: the numbers on this page and the expected answers of the evaluation belong to Dec 20, 2026. Without `--as-of`, the data ends today. The planted stories stay the same, but the numbers move, and `uv run python -m eval.fill_expected` has to calculate the expected answers again.
