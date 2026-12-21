@@ -181,9 +181,36 @@ RATIOS = {
 
 def synonyms() -> dict[str, str]:
     """Words people use -> name in metrics.yaml."""
-    entries = definitions()["metrics"]
+    entries = {**definitions()["metrics"], **definitions()["data_quality_checks"]}
     words = {w.lower(): name for name, e in entries.items() for w in e.get("synonyms", [])}
     return {**words, **{name.replace("_", " "): name for name in entries}}
+
+
+def quality_source(question: str) -> str:
+    """Where the answer to a question about errors in the data stands, or nothing for others.
+
+    Without it, a plan that looks for a missing date in the receipts is told to list a delivery
+    metric, and never finds the results of the data quality checks.
+    """
+    asked = set(re.findall(r"[a-z]+", question.lower()))
+    named = definitions()["data_quality_checks"]
+    found = [
+        name
+        for words, name in synonyms().items()
+        if name in named and name != "data_health_score" and set(words.split()) <= asked
+    ]
+    if found:
+        name = found[0]
+        return (
+            f"This question is about a data quality check. Read flagged_records with check_name = "
+            f"'{name}', one row per flagged record, and list {name} in metrics."
+        )
+    if "data" in asked and asked & {"quality", "health", "error", "errors", "wrong"}:
+        return (
+            "This question is about data quality. Read data_health for the score, or "
+            "flagged_records for the records that each check found."
+        )
+    return ""
 
 
 def terms() -> dict[str, str]:

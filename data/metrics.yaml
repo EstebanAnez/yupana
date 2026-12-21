@@ -242,6 +242,7 @@ metrics:
 data_quality_checks:
   duplicate_vendor:
     description: Two or more LFA1 records that are the same supplier under different names.
+    synonyms: [duplicate supplier, duplicate suppliers, duplicate vendors, same supplier twice]
     rule: normalized NAME1 matches (uppercase, strip punctuation and legal suffixes like INC, LLC, CO, CORP) and same LAND1 and ORT01
     tables: [LFA1, EKKO, EKPO]
     fix: map all records to the LIFNR with the most spend (the golden record) in clean_vendors
@@ -250,6 +251,7 @@ data_quality_checks:
 
   price_unit_error:
     description: PO lines whose price per unit is far off the norm for that material, usually a price keyed per 100 or 1000 with PEINH left at 1.
+    synonyms: [wrong price unit, price unit errors, price far too high]
     rule: NETPR / PEINH is more than 20 times the median NETPR / PEINH for the same MATNR over 12 months (PO items only, EKKO.BSTYP = 'F')
     params: {median_multiple: 20}
     tables: [EKKO, EKPO]
@@ -259,6 +261,7 @@ data_quality_checks:
 
   gr_before_po:
     description: Goods receipts posted before the purchase order date, which is impossible and usually means a backdated posting or a wrong PO reference.
+    synonyms: [received before ordered, receipts before the order, receipt before the purchase order]
     rule: EKBE.BUDAT < EKKO.BEDAT for the same EBELN
     tables: [EKKO, EKBE]
     fix: listed for correction; left out of timing metrics
@@ -267,6 +270,7 @@ data_quality_checks:
 
   missing_schedule_line:
     description: PO items with no EKET schedule line, so there is no promised delivery date.
+    synonyms: [no promised date, without a promised date, missing promised date, no delivery date, no schedule line]
     rule: EKPO item on a PO (EKKO.BSTYP = 'F') with no matching EKET row. Contract items never have schedule lines, so they are not checked.
     tables: [EKKO, EKPO, EKET]
     fix: listed for correction; left out of on time metrics and treated as unknown in production_order_risk

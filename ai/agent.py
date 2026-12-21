@@ -201,11 +201,17 @@ def answer(
         except (guard.GuardError, Problem) as error:
             if isinstance(error, NoRows) and isinstance(problem, NoRows):
                 break  # asked twice, nothing twice: that is the answer
-            problem = error
-            result.problems.append(str(error))
+            problem, reason = error, str(error)
+            read = plan.sql.lower()
+            if with_definitions and "flagged_records" not in read and "data_health" not in read:
+                reason = f"{reason} {checks.quality_source(question)}".strip()
+            result.problems.append(reason)
             messages += [
                 {"role": "assistant", "content": plan.model_dump_json()},
-                {"role": "user", "content": f"That plan failed a check: {error}\nSend a new plan."},
+                {
+                    "role": "user",
+                    "content": f"That plan failed a check: {reason}\nSend a new plan.",
+                },
             ]
             continue
         result.kind = "answer"

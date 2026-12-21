@@ -760,6 +760,41 @@ def test_a_question_back_about_a_change_points_to_the_trend(con):
     assert "on_time_trend when it asks for a change" in result.problems[0]
 
 
+LOST = plan(  # what the live model wrote for the held out question h09
+    "SELECT count(*) AS lines FROM receipt_lines WHERE EINDT IS NULL "
+    "AND received_on > as_of() - INTERVAL 12 MONTH",
+    [("lines", "count")],
+    Headline(label="Lines", column="lines", how="first"),
+    metrics=["on_time"],
+)
+
+
+@pytest.mark.parametrize(
+    "question, source",
+    [
+        ("How many order lines have no promised delivery date?", "'missing_schedule_line'"),
+        ("Which goods were received before they were ordered?", "'gr_before_po'"),
+        ("Are there duplicate suppliers?", "'duplicate_vendor'"),
+        ("How many lines have a wrong price unit?", "'price_unit_error'"),
+        ("Where is our data wrong?", "Read data_health"),
+    ],
+)
+def test_a_refusal_points_to_the_data_quality_results(con, question, source):
+    llm = scripted(LOST, plan())
+    result = agent.answer(question, con, llm)
+    assert "does not read on_time" in result.problems[0] and source in result.problems[0]
+    second = [messages for _, messages, schema, _ in llm.calls if schema is Plan][1]
+    assert source in second[-1]["content"], "the model has to see it too"
+
+
+@pytest.mark.parametrize(
+    "question", ["What did we spend?", "How many lines came after the promised date?"]
+)
+def test_other_refusals_do_not_mention_data_quality(con, question):
+    result = agent.answer(question, con, scripted(LOST, plan()))
+    assert result.problems and "quality" not in result.problems[0]
+
+
 def test_synonyms_become_the_defined_name(con):
     made = plan(metrics=["purchase volume", "spend"])
     result = agent.answer("Purchase volume?", con, scripted(made))
@@ -767,8 +802,9 @@ def test_synonyms_become_the_defined_name(con):
 
 
 def test_a_synonym_belongs_to_one_metric_only():
-    words = [w.lower() for e in definitions()["metrics"].values() for w in e.get("synonyms", [])]
-    assert len(words) == len(set(words)) and not set(words) & set(definitions()["metrics"])
+    defined = {**definitions()["metrics"], **definitions()["data_quality_checks"]}
+    words = [w.lower() for e in defined.values() for w in e.get("synonyms", [])]
+    assert len(words) == len(set(words)) and not set(words) & set(defined)
 
 
 def test_changing_data_is_refused_by_the_llm_and_by_the_guard(con):
