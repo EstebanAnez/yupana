@@ -3,7 +3,7 @@
 import duckdb
 import pytest
 
-from engine import config, quality
+from engine import config, metrics, quality
 from tests.conftest import day
 
 LINE_CHECKS = ["price_unit_error", "gr_before_po", "missing_schedule_line"]
@@ -25,13 +25,20 @@ def test_check_finds_exactly_the_planted_lines(world, name):
         result.count
         == {"price_unit_error": 12, "gr_before_po": 20, "missing_schedule_line": 25}[name]
     )
-    assert result.spend_at_stake > 0
+    lines = world.con.sql("SELECT EBELN, EBELP, NETPR * MENGE AS spend FROM EKPO").df()
+    planted = {tuple(x) for x in world.planted[name]}
+    is_planted = [k in planted for k in zip(lines["EBELN"], lines["EBELP"], strict=True)]
+    assert result.spend_at_stake == pytest.approx(lines[is_planted]["spend"].sum())
+    if name == "price_unit_error":  # keyed at 100 times the real price
+        assert result.expected_spend == pytest.approx(result.spend_at_stake / 100, rel=0.35)
 
 
 def test_duplicate_vendor_finds_exactly_the_planted_pair(world):
     result = quality.run_check(world.con, "duplicate_vendor")
     assert sorted(result.rows["LIFNR"]) == world.planted["duplicate_vendor"]
     assert set(result.rows["golden_LIFNR"]) == {world.planted["golden_vendor"]}
+    merged = metrics.spend(world.con, by="vendor").set_index("LIFNR")["spend"]
+    assert result.spend_at_stake == pytest.approx(merged[world.planted["golden_vendor"]])
 
 
 def test_health_score_counts_distinct_flagged_lines(world):

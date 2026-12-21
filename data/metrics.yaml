@@ -35,7 +35,7 @@ metrics:
     description: Spend on a material that had an active contract at BEDAT, bought without referencing that contract (KONNR null or a different vendor).
     tables: [EKKO, EKPO]
     unit: USD
-    notes: Active contract means EKKO.BSTYP = 'K' and BEDAT between KDATB and KDATE for the same MATNR. Vendors are compared after duplicates are merged.
+    notes: Active contract means EKKO.BSTYP = 'K' and BEDAT between KDATB and KDATE for the same MATNR. Vendors are compared after duplicates are merged. paid_above_contract is (price - contract price) * MENGE on the same lines, against the cheapest active contract.
 
   supplier_concentration:
     description: Share of 12 month spend held by the top 20 percent of vendors; also the Pareto curve.
@@ -61,6 +61,7 @@ metrics:
   ppv:
     description: Purchase price variance against standard cost. Positive is unfavorable.
     formula: sum of (price - std_price) * MENGE, std_price from STD_COST for the PO year
+    notes: ppv_share is ppv divided by the same quantity at standard cost.
     tables: [EKKO, EKPO, STD_COST]
     unit: USD
 
@@ -124,7 +125,7 @@ metrics:
     description: Monthly defect share per vendor with control limits pbar +/- 3 * sqrt(pbar * (1 - pbar) / n), n = inspected quantity that month.
     tables: [QALS, EKBE]
     params: {sigma: 3, drift_months: 3}
-    notes: A month above the upper limit is flagged as drift. pbar is the vendor's own defect share over all history. QALS has no date, so the month is the receipt date BUDAT from EKBE for the same EBELN and EBELP.
+    notes: A month above the upper limit is flagged as drift. The last 3 months are the current calendar month and the two before it. pbar is the vendor's own defect share over all history. QALS has no date, so the month is the receipt date BUDAT from EKBE for the same EBELN and EBELP.
 
   contract_status:
     description: none, active, or expiring (KDATE within 90 days) per vendor and material.
@@ -159,7 +160,7 @@ metrics:
       lead_time_rising: vendor lead_time_trend above +20 percent
       quality_drift: vendor flagged by defect_p_chart in the last 3 months
       no_contract: contract_status is none for that vendor and material
-    notes: Reasons come only from vendors of components that are short - the vendors with open POs for that component, or the last vendor that supplied it if there are none. Every reason that applies is listed, so one order can show logistics, quality and procurement causes together. Quantity that is overdue or has no schedule line is shown but not counted as cover. Value at risk = units of PSMNG on at risk orders times the material's std_price.
+    notes: Reasons come only from vendors of components that are short - the vendors with open POs for that component, or the last vendor that supplied it if there are none. Every reason that applies is listed, so one order can show logistics, quality and procurement causes together. Quantity that is overdue or has no schedule line, from any vendor, is shown but not counted as cover. Value at risk = units of PSMNG on at risk orders times the material's std_price.
 
   negotiation_priority:
     description: 0 to 100 score per vendor, weighted sum of percentile ranks. Weights are editable in the UI.
@@ -178,7 +179,9 @@ metrics:
     approach: {strategic: partner, leverage: compete, bottleneck: secure supply, non_critical: automate}
 
 # Data health checks. Run on the raw views before any analysis. Each check returns the flagged rows,
-# a count, and spend_at_stake (spend on the flagged lines, or the spend split across duplicate vendors).
+# a count, and spend_at_stake (spend on the flagged lines, or the 12 month spend split across duplicate vendors).
+# spend_at_stake is as keyed in SAP. For price_unit_error that includes the wrong price, so always show
+# expected_spend (median price * MENGE) beside it.
 data_quality_checks:
   duplicate_vendor:
     description: Two or more LFA1 records that are the same supplier under different names.
@@ -201,7 +204,7 @@ data_quality_checks:
     rule: EKBE.BUDAT < EKKO.BEDAT for the same EBELN
     tables: [EKKO, EKBE]
     fix: listed for correction; left out of timing metrics
-    excluded_from: [on_time, otif, lead_time, lead_time_trend, lead_time_variability, safety_stock]
+    excluded_from: [on_time, otif, lead_time, lead_time_trend, lead_time_variability, safety_stock, defect_ppm, defect_p_chart]
 
   missing_schedule_line:
     description: PO items with no EKET schedule line, so there is no promised delivery date.

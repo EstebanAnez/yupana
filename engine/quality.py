@@ -81,7 +81,8 @@ def view_sql() -> dict[str, str]:
 class CheckResult:
     name: str
     rows: pd.DataFrame  # the flagged records
-    spend_at_stake: float  # USD, as keyed in the raw data
+    spend_at_stake: float  # USD, as keyed in the raw data, wrong prices included
+    expected_spend: float | None  # price_unit_error only: the same lines at the median price
     why_it_matters: str
     fix: str
 
@@ -108,7 +109,8 @@ FLAGGED_ROWS = {
         ORDER BY golden_LIFNR, is_golden DESC, LIFNR
     """,
     "price_unit_error": f"""
-        SELECT c.*, e.NETPR, e.PEINH, e.median_price, e.times_median
+        SELECT c.*, e.NETPR, e.PEINH, e.median_price, e.times_median,
+            e.median_price * e.MENGE AS expected_spend
         FROM dq_price_unit_error e JOIN ({LINE_CONTEXT}) c USING (EBELN, EBELP)
         ORDER BY spend DESC
     """,
@@ -133,6 +135,7 @@ def run_check(con: DuckDBPyConnection, name: str) -> CheckResult:
         name=name,
         rows=rows,
         spend_at_stake=float(rows["spend"].sum()),
+        expected_spend=float(rows["expected_spend"].sum()) if "expected_spend" in rows else None,
         why_it_matters=definition.get("why_it_matters", definition["description"]),
         fix=definition["fix"],
     )

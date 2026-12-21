@@ -256,3 +256,62 @@ def test_order_risk_allocates_stock_then_open_pos_in_start_date_order(tiny):
     summary = risk.risk_summary(con)
     assert list(summary["AUFNR"]) == ["B", "D", "A", "C"]
     assert summary["value_at_risk"].sum() == 4000
+
+
+def test_months_use_the_order_date_for_spend_and_the_receipt_date_for_otif(tiny):
+    con = tiny(**purchases({"number": 1, "bedat": -60, "eindt": -10, "budat": -10}))
+    assert str(metrics.spend(con, by="month")["month"][0])[:10] == "2026-04-01"
+    assert str(metrics.otif(con, by="month")["month"][0])[:10] == "2026-06-01"
+
+
+def test_contract_status_by_material_only_covers_parts_on_the_contract(tiny):
+    con = tiny(
+        **purchases(
+            {"number": 46, "bedat": -200, "type": "K", "ends": 200},
+            {"number": 1, "bedat": -10, "contract": "46"},
+            {"number": 2, "bedat": -10, "part": "M2"},
+        )
+    )
+    status = metrics.contract_status(con, by="material").set_index("MATNR")["contract_status"]
+    assert status.to_dict() == {"M1": "active", "M2": "none"}
+
+
+def test_vendor_price_trend_is_weighted_by_recent_spend(tiny):
+    con = tiny(
+        **purchases(
+            {"number": 1, "bedat": -400, "price": 10},
+            {"number": 2, "bedat": -10, "price": 11, "qty": 300},  # +10 percent on 3300
+            {"number": 3, "bedat": -400, "price": 10, "part": "M2"},
+            {"number": 4, "bedat": -10, "price": 15, "part": "M2", "qty": 20},  # +50 percent on 300
+        )
+    )
+    trend = metrics.price_trend_12m(con, by="vendor")["price_trend_12m"][0]
+    assert trend == pytest.approx((0.1 * 3300 + 0.5 * 300) / 3600)
+
+
+@pytest.mark.parametrize(("bad_month", "flagged"), [(-80, False), (-70, True), (-5, True)])
+def test_only_the_current_and_two_previous_months_count_as_drift(tiny, bad_month, flagged):
+    """Today is June 15: a bad March (80 days ago) is over, a bad April still counts."""
+    lots = {1: -120, 2: bad_month}
+    tables = purchases(
+        *({"number": n, "bedat": d - 5, "budat": d, "qty": 1000} for n, d in lots.items())
+    )
+    tables["QALS"] = [
+        {"PRUEFLOS": str(n), "EBELN": str(n), "EBELP": 10, "LIFNR": "1", "MATNR": "M1",
+         "LOSMENGE": 1000, "rejected_qty": 50 if n == 2 else 1}
+        for n in lots
+    ]  # fmt: skip
+    assert (len(metrics.drifting_vendors(tiny(**tables))) == 1) is flagged
+
+
+def test_short_part_without_open_pos_belongs_to_the_last_vendor_that_delivered(tiny):
+    tables = purchases(
+        {"number": 1, "bedat": -60, "budat": -40, "vendor": "2"},
+        {"number": 2, "bedat": -30, "eindt": -2, "qty": 70},  # newer, overdue, never delivered
+    )
+    tables["AFKO"] = [{"AUFNR": "A", "MATNR": "CAR", "GSTRP": day(5), "PSMNG": 1}]
+    tables["RESB"] = [{"AUFNR": "A", "MATNR": "M1", "BDMNG": 4, "BDTER": day(5)}]
+    found = risk.production_order_risk(tiny(**tables))
+    assert found[["LIFNR", "short_qty", "open_qty", "overdue_qty"]].values.tolist() == [
+        ["2", 4, 0, 70]
+    ]

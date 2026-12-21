@@ -98,7 +98,8 @@ def spend_under_management(con, by: By = (), months: int | None = 12) -> pd.Data
 
 # PO lines that skipped a contract that was active for the material on the order date.
 MAVERICK_LINES = """(
-    SELECT p.*, any_value(k.EBELN) AS contract, min(c.NETPR / c.PEINH) AS contract_price
+    SELECT p.*, arg_min(k.EBELN, c.NETPR / c.PEINH) AS contract,
+        min(c.NETPR / c.PEINH) AS contract_price
     FROM po_lines p
     JOIN clean_EKPO c ON c.MATNR = p.MATNR
     JOIN clean_EKKO k ON k.EBELN = c.EBELN AND k.BSTYP = 'K' AND p.BEDAT BETWEEN k.KDATB AND k.KDATE
@@ -352,11 +353,11 @@ def defect_p_chart(con) -> pd.DataFrame:
 
 
 def drifting_vendors(con) -> pd.DataFrame:
-    """Vendors with a p chart month above the upper limit in the last 3 months."""
+    """Vendor months above the p chart upper limit, this calendar month or the two before."""
     chart = defect_p_chart(con)
     recent = int(param("defect_p_chart", "drift_months"))
     first = con.sql(f"""
-        SELECT date_trunc('month', as_of() - INTERVAL {recent} MONTH)::DATE AS month
+        SELECT (date_trunc('month', as_of()) - INTERVAL {recent - 1} MONTH)::DATE AS month
     """).df()["month"][0]
     return chart[chart["drift"] & (chart["month"] >= first)].reset_index(drop=True)
 

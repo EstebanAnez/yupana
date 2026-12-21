@@ -60,13 +60,16 @@ def _short_components(con: DuckDBPyConnection) -> pd.DataFrame:
         ), supply AS (
             SELECT MATNR, LIFNR,
                 coalesce(sum(MENGE) FILTER (state = 'open'), 0) AS open_qty,
-                coalesce(sum(MENGE) FILTER (state = 'overdue'), 0) AS overdue_qty,
-                coalesce(sum(MENGE) FILTER (state = 'no_schedule'), 0) AS no_schedule_qty,
                 min(EINDT) FILTER (state = 'open') AS next_promised,
                 min(expected) FILTER (state = 'open') AS next_expected
             FROM unreceived GROUP BY ALL
+        ), uncertain AS (
+            SELECT MATNR, sum(MENGE) FILTER (state = 'overdue') AS overdue_qty,
+                sum(MENGE) FILTER (state = 'no_schedule') AS no_schedule_qty
+            FROM unreceived GROUP BY MATNR
         ), last_vendor AS (
-            SELECT MATNR, arg_max(LIFNR, (BEDAT, EBELN)) AS LIFNR FROM po_lines GROUP BY MATNR
+            SELECT MATNR, arg_max(LIFNR, (coalesce(BUDAT, BEDAT), EBELN)) AS LIFNR
+            FROM delivery_lines GROUP BY MATNR
         ), responsible AS (
             SELECT MATNR, LIFNR FROM supply WHERE open_qty > 0
             UNION ALL
@@ -78,14 +81,15 @@ def _short_components(con: DuckDBPyConnection) -> pd.DataFrame:
             s.total_need::BIGINT AS total_need, s.arriving_in_time::BIGINT AS arriving_in_time,
             s.short_qty::BIGINT AS short_qty,
             coalesce(p.open_qty, 0)::BIGINT AS open_qty,
-            coalesce(p.overdue_qty, 0)::BIGINT AS overdue_qty,
-            coalesce(p.no_schedule_qty, 0)::BIGINT AS no_schedule_qty,
+            coalesce(x.overdue_qty, 0)::BIGINT AS overdue_qty,
+            coalesce(x.no_schedule_qty, 0)::BIGINT AS no_schedule_qty,
             p.next_promised, p.next_expected, coalesce(d.usual_delay, 0) AS usual_delay
         FROM short s
         JOIN clean_MARA m USING (MATNR)
         LEFT JOIN responsible r USING (MATNR)
         LEFT JOIN clean_vendors v ON v.LIFNR = r.LIFNR
         LEFT JOIN supply p ON p.MATNR = s.MATNR AND p.LIFNR = r.LIFNR
+        LEFT JOIN uncertain x ON x.MATNR = s.MATNR
         LEFT JOIN vendor_delay d ON d.LIFNR = r.LIFNR
         ORDER BY s.need_date, s.AUFNR, s.MATNR, r.LIFNR
     """).df()

@@ -92,7 +92,7 @@ VENDORS = [
     Vendor("MRO_3", "Bluefern Safety Products Co.", "US", "Omaha", "MRO", True, 1.6, "none", 90, 15, 0.06, 0),
     Vendor("MRO_4", "Oakhurst Tool Crib Inc.", "US", "Kalamazoo", "MRO", False, 1.1, "none", 80, 17, 0.08, 0),
     Vendor("MRO_5", "Slipstream Lubricants LLC", "US", "Shreveport", "MRO", False, 0.8, "none", 70, 18, 0.08, 0),
-    Vendor("MRO_6", "Weldmark Consumables Corp.", "US", "Canton", "MRO", False, 0.6, "none", 70, 19, 0.09, 0),
+    Vendor("MRO_6", "Arcseam Hollow Consumables Corp.", "US", "Canton", "MRO", False, 0.6, "none", 70, 19, 0.09, 0),
     # IT and software
     Vendor("ITSW_1", "Ledgerstone Software Inc.", "US", "Denver", "ITSW", True, 8.0, "none", 60, 16, 0.04, 0),
     Vendor("ITSW_2", "Cloudmoor Hosting Corp.", "US", "Ashburn", "ITSW", True, 5.0, "none", 60, 14, 0.04, 0),
