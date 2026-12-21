@@ -2,22 +2,31 @@
 
 import streamlit as st
 
-from ui import charts, data, drawers, parts, queries, sheets, text
+from ui import brand, charts, data, drawers, parts, queries, sentences, sheets, text
 from ui.filters import filter_bar
 
 FIX_STATUSES = ["Open", "Fixed in SAP", "Not an error"]
 
 
+def _actions() -> None:
+    parts.next_page("Next: supply risk", "views/supply_risk.py", key="next_supply_risk")
+
+
 def page() -> None:
     parts.title_row(
-        "Data health", "Can we trust the data? Four checks run on the raw SAP tables first."
+        "Data health",
+        "Can we trust the data? Four checks run on the raw SAP tables before anything else.",
+        step=1,
+        actions=_actions,
     )
-    kpis = st.container()
+    said, kpis = st.container(), st.container()
     filters = filter_bar(note="filters apply to the fix list, not to the score")
     health = data.load(queries.data_health, filters)
     score, stake, checks = health["score"], health["stake"], health["checks"]
-    failing = sum(c["count"] > 0 for c in checks.values())
+    review = sum(c["count"] > 0 for c in checks.values())
 
+    with said:
+        parts.say(*sentences.data_health(health))
     with kpis:
         parts.kpi_row(
             [
@@ -40,9 +49,9 @@ def page() -> None:
                 }
                 | parts.note(f"{text.money(stake['expected_spend'])} at expected prices"),
                 {
-                    "label": "Checks failing",
-                    "value": f"{failing} of {len(checks)}",
-                    "help": "A check fails when it flags at least one record.",
+                    "label": "Checks needing review",
+                    "value": f"{review} of {len(checks)}",
+                    "help": "A check needs review when it flags at least one record.",
                 }
                 | parts.note("Details below"),
             ]
@@ -61,18 +70,22 @@ def page() -> None:
 
 
 def _check_cards(checks: dict) -> None:
+    scale = max(c["count"] for c in checks.values())
     for column, (name, check) in zip(st.columns(len(checks)), checks.items(), strict=True):
-        with column, st.container(border=True, height="stretch", gap="xsmall"):
-            state = "🔴 Fail" if check["count"] else "🟢 OK"
-            st.markdown(f"**{text.CHECKS[name]}** · {state}")
+        with column, st.container(border=True, height="stretch"):
             noun = "record" if name == "duplicate_vendor" else "line"
-            stake = f"**{text.count(check['count'], noun)}**, {text.money(check['spend_at_stake'])}"
             if check["expected_spend"] is None:
-                stake += " at stake"
+                stake = f"{text.money(check['spend_at_stake'])} at stake"
             else:
-                stake += f" as keyed, {text.money(check['expected_spend'])} expected"
-            st.markdown(text.md(stake))
-            st.caption(parts.why_it_matters(name))
+                stake = (
+                    f"{text.money(check['spend_at_stake'])} as keyed · "
+                    f"{text.money(check['expected_spend'])} expected"
+                )
+            st.html(
+                brand.check_card(
+                    text.CHECKS[name], check["count"], noun, stake, parts.why_short(name), scale
+                )
+            )
 
 
 def _duplicate_callout(rank) -> None:
@@ -81,13 +94,14 @@ def _duplicate_callout(rank) -> None:
     merged = rank.iloc[0]
     before = " and ".join(f"#{r}" for r in rank["rank_before"])
     amounts = " + ".join(text.money(s) for s in rank["spend_before"])
+    sentence = (
+        f"**{merged['NAME1']} appears twice.** Merged, it moves from {before} to "
+        f"**#{merged['rank_after']}** by 12 month spend: {amounts} = "
+        f"{text.money(merged['spend_after'])}."
+    )
     with st.container(border=True, horizontal=True, vertical_alignment="center"):
-        st.markdown(
-            text.md(
-                f":material/merge: **{merged['NAME1']} appears twice.** Merged, it moves from "
-                f"{before} to **#{merged['rank_after']}** by 12 month spend "
-                f"({amounts} = {text.money(merged['spend_after'])})."
-            ),
+        st.html(
+            brand.merge_story(list(rank["rank_before"]), int(merged["rank_after"]), sentence),
             width="stretch",
         )
         if st.button("Open duplicate", key="open_duplicate"):
@@ -96,13 +110,16 @@ def _duplicate_callout(rank) -> None:
 
 def _fix_list(fixes) -> None:
     keyed, expected = queries.fix_list_totals(fixes)
-    st.markdown("#### Fix list")
+    with st.container(horizontal=True, vertical_alignment="bottom"):
+        st.markdown("### Fix list", width="stretch")
+        ranked = f"Ranked by dollars at stake · {text.count(len(fixes), 'record')}"
+        st.caption(ranked, width="content")
     shown = fixes.assign(check_label=fixes["check"].map(text.CHECKS))
     records = shown[["check", "EBELN", "EBELP"]].to_dict("records")
     parts.table(
         shown,
         {
-            "check_label": st.column_config.TextColumn("Check", width=115),
+            "check_label": st.column_config.TextColumn("Check", width=128),
             "record": st.column_config.TextColumn(
                 "Record",
                 help="PO number and item (EKPO.EBELN, EBELP), or supplier (LFA1.LIFNR)",
@@ -113,9 +130,6 @@ def _fix_list(fixes) -> None:
             "fix": st.column_config.TextColumn("Suggested fix", width=155),
             "spend": parts.money_column(
                 "At stake", help="Spend as keyed: NETPR x MENGE / PEINH", width=90
-            ),
-            "expected_spend": parts.money_column(
-                "Expected", help="The same line at the usual price for the part", width=85
             ),
         },
         key="fix_list",
@@ -135,7 +149,7 @@ def _fix_list(fixes) -> None:
         send_label="Send fix list to Sheets",
         total=f"{text.count(len(fixes), 'record')} · {text.money(keyed)} as keyed · "
         f"{text.money(expected)} expected, each PO line counted once",
-        empty="No flagged records match these filters.",
+        empty="No flagged records for these filters. The score above still covers all data.",
         rows=8,
     )
 

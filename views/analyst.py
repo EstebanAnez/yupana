@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from ai import agent, feedback, llm
-from ui import data, drawers, parts, queries, text
+from ui import brand, data, drawers, parts, queries, sheets, text, verify
 
 SUGGESTED = [
     "Which production orders next month are at risk, and why?",
@@ -38,17 +38,17 @@ def _rate(key: str, index: int) -> None:
 
 
 def _interpretation(answer: agent.Answer) -> None:
-    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
-        st.markdown("I read this as:", width="content")
-        read = agent.reading(answer.plan)
-        for words in (
-            f"metric: {read['metric']}",
-            *answer.plan.filters,
-            f"by: {read['by']}" if read["by"] else "",
-            f"period: {read['period']}" if read["period"] else "",
-        ):
-            if words:
-                st.badge(words, color="gray")
+    read = agent.reading(answer.plan)
+    st.html(
+        brand.reading(
+            [
+                f"metric: {read['metric']}",
+                *answer.plan.filters,
+                f"by: {read['by']}" if read["by"] else "",
+                f"period: {read['period']}" if read["period"] else "",
+            ]
+        )
+    )
     if answer.changed:
         st.caption(f"Changed: {' · '.join(answer.changed)}")
 
@@ -132,18 +132,55 @@ def _show(answer: agent.Answer, index: int) -> None:
     if answer.kind == "answer":
         _answer_card(answer, index)
     else:
-        st.info(text.md(answer.message), icon=":material/chat_info:")
-    st.feedback("thumbs", key=f"thumbs_{index}", on_change=_rate, args=(f"thumbs_{index}", index))
+        icon = ":material/help:" if answer.kind == "clarify" else ":material/chat_info:"
+        st.info(text.md(answer.message), icon=icon)
+        st.feedback("thumbs", key=f"thumbs_{index}", on_change=_rate,
+                    args=(f"thumbs_{index}", index))  # fmt: skip
+
+
+def _checks(answer: agent.Answer, result: verify.Result) -> list[tuple[bool, str]]:
+    """What this answer went through, in words: the SQL checks, then the page comparison."""
+    tries = f", on try {answer.attempts}" if answer.attempts > 1 else ""
+    lines = [
+        (True, f"The SQL is read only and passed the plan checks{tries}."),
+        (True, "Every number in the sentence was found in the rows."),
+    ]
+    for check in result.checks:
+        lines.append(
+            (
+                check.matches,
+                f"{check.what.capitalize()}: {check.answer:,.0f} here, {check.page:,.0f} on "
+                f"{result.page}.",
+            )
+        )
+    if not result.checks:
+        lines.append((True, "No page shows this exact total, so there is nothing to compare."))
+    return lines
 
 
 def _answer_card(answer: agent.Answer, index: int) -> None:
     _interpretation(answer)
-    if answer.headlines:
-        with st.container(horizontal=True, gap="large"):
-            for label, value in answer.headlines:
-                st.metric(label, value, width="content")
-    st.markdown(text.md(answer.explanation))
-    rows, sql, used = st.tabs(["Rows", "SQL", "Definitions used"], key=f"tabs_{index}")
+    result = verify.check(answer, data.load(queries.page_totals))
+    card = st.container(border=True)
+    with card, st.container(horizontal=True, vertical_alignment="top"):
+        for label, value in answer.headlines:
+            st.metric(label, value, width="content")
+        badge = brand.verified(result.passed, result.detail)
+        if badge:
+            st.html(f'<div style="text-align:right">{badge}</div>', width="stretch")
+    card.markdown(text.md(answer.explanation))
+    tabs = [
+        f"Rows ({len(answer.rows)})",
+        "SQL",
+        f"Definitions used ({len(answer.plan.metrics)})",
+        "Checks",
+    ]
+    rows, sql, used, checked = card.tabs(tabs, key=f"tabs_{index}")
+    with checked:
+        st.html(brand.check_list(_checks(answer, result)))
+    with card:
+        st.feedback("thumbs", key=f"thumbs_{index}", on_change=_rate,
+                    args=(f"thumbs_{index}", index))  # fmt: skip
     with rows:
         _rows(answer, f"answer_{index}")
     with sql:
@@ -168,29 +205,37 @@ def _work(question: str, model: llm.LLM) -> agent.Answer:
     line = st.empty()
 
     def show_step(current: str) -> None:
-        line.markdown(
-            " → ".join(f"**{s}…**" if s == current else f":gray[{s}]" for s in agent.STEPS)
-        )
+        done = agent.STEPS.index(current) + 1
+        words = f"Counting… {current.lower()} · {done} of {len(agent.STEPS)} steps"
+        line.html(brand.loader(done, len(agent.STEPS), words))
 
     return agent.answer(question, data.connection(), model, previous, show_step)
+
+
+def _actions() -> None:
+    st.button("New question", key="new_question", on_click=_start_over,
+              help="Forget the earlier questions")  # fmt: skip
+    if st.button("Hand off to Sheets", key="hand_off", type="primary",
+                 icon=":material/arrow_forward:", icon_position="right"):  # fmt: skip
+        sheets.send_workbook(data.connection())
 
 
 def _next(chat: list[agent.Answer], enabled: bool) -> None:
     """Follow up chips that keep the context, and the button that clears it."""
     follow_ups = chat[-1].plan.follow_ups[:3] if chat[-1].plan else []
-    with st.container(horizontal=True, vertical_alignment="bottom", gap="medium"):
-        if follow_ups:
-            key = f"follow_{len(chat)}"
-            st.pills("Ask next", follow_ups, key=key, on_change=_pick, args=(key,),
-                     disabled=not enabled)  # fmt: skip
-        st.button("New question", icon=":material/restart_alt:", on_click=_start_over,
-                  help="Forget the earlier questions")  # fmt: skip
+    if follow_ups:
+        key = f"follow_{len(chat)}"
+        st.pills("Ask next", follow_ups, key=key, on_change=_pick, args=(key,),
+                 disabled=not enabled)  # fmt: skip
 
 
 def page() -> None:
     chat: list[agent.Answer] = st.session_state.setdefault("chat", [])
     parts.title_row(
-        "Analyst", "Ask in plain English. Every answer shows its rows, SQL and definitions."
+        "Analyst",
+        "Ask in plain English. Every answer shows its rows, SQL and definitions.",
+        step=3,
+        actions=_actions,
     )
 
     model = None
@@ -203,18 +248,18 @@ def page() -> None:
                              disabled=model is None)  # fmt: skip
     question = question or st.session_state.pop("ask", None)
     if not chat and not question:
+        st.html(brand.state("Hi. I check the data before I answer.",
+                            "Pick a question below, or type your own."))  # fmt: skip
         st.pills("Try one of these", SUGGESTED, key="suggested", on_change=_pick,
                  args=("suggested",), disabled=model is None)  # fmt: skip
 
     for index, answer in enumerate(chat):
-        with st.chat_message("user", avatar=":material/person:"):
-            st.markdown(text.md(answer.question))
-        with st.chat_message("assistant", avatar=":material/calculate:"):
+        st.html(brand.bubble(answer.question))
+        with st.chat_message("assistant", avatar=str(brand.MARK)):
             _show(answer, index)
     if question and model:
-        with st.chat_message("user", avatar=":material/person:"):
-            st.markdown(text.md(question))
-        with st.chat_message("assistant", avatar=":material/calculate:"):
+        st.html(brand.bubble(question))
+        with st.chat_message("assistant", avatar=str(brand.MARK)):
             chat.append(_work(question, model))
         st.rerun()
     if chat:

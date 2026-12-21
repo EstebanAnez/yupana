@@ -4,6 +4,7 @@ Every sentence and number these pieces show is passed in by a page, which takes 
 Nothing here knows a number of its own.
 """
 
+import base64
 import html
 import re
 from pathlib import Path
@@ -23,7 +24,8 @@ GRAY = "#C5CDD4"
 SANS, HEADING, MONO = "Inter", "'Space Grotesk'", "'JetBrains Mono'"
 
 CSS = f"""
-.stMainBlockContainer {{padding: 2.2rem 1rem 3rem}}
+.stMainBlockContainer {{padding: 3.1rem 1rem 3rem}}
+[data-testid="stHeader"] {{background: transparent}}
 [data-testid="stMetricValue"] {{font-family: {HEADING}, sans-serif; font-weight: 600}}
 .yp-mono {{font-family: {MONO}, monospace; font-size: 12px; color: #6A6D70}}
 .yp-health {{border: 1px solid {INDIGO_100}; border-radius: 10px; padding: 12px 14px;
@@ -72,6 +74,18 @@ CSS = f"""
   border-bottom: 1px solid {INDIGO_100}; font-size: 13.5px}}
 .yp-tabs div span:first-child {{font-family: {MONO}, monospace}}
 .yp-tabs div span:last-child {{color: #4A4D50; text-align: right}}
+.yp-record {{display: flex; align-items: center; gap: 12px; margin-top: 2px}}
+.yp-record > span:first-child {{font-family: {HEADING}, sans-serif; font-size: 28px;
+  font-weight: 700; line-height: 34px}}
+.yp-panel {{background: {CREAM}; border-radius: 12px; padding: 14px 18px; font-family: {HEADING},
+  sans-serif; font-size: 17px; line-height: 24px; color: {NIGHT}}}
+.yp-panel strong {{color: {INDIGO}}}
+.yp-formula {{background: {INDIGO_50}; border-radius: 10px; padding: 12px 16px;
+  font-family: {MONO}, monospace; font-size: 13px; line-height: 20px}}
+.yp-read {{display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px}}
+.yp-read span {{border: 1px solid {INDIGO_200}; border-radius: 999px; padding: 1px 11px;
+  color: {INDIGO}; font-size: 13px}}
+.yp-checks div {{padding: 4px 0; font-size: 14px}}
 .yp-state {{display: flex; gap: 14px; align-items: flex-start}}
 .yp-state img {{width: 30px; height: 30px; flex: none}}
 """
@@ -115,12 +129,27 @@ SEVERITY = {  # the fixed words of BRAND.md, Voice 7: (word, text color, dot, fi
     "no_data": ("No data", "#55585B", "#6A6D70", "#EEEFF0"),
 }
 STEPS = ("Check", "Find", "Explain", "Hand off")
-CHECK_ICON = (
-    '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">'
+CHECK_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">'
     f'<circle cx="8" cy="8" r="8" fill="{NIGHT}"/>'
     f'<path d="M4.6 8.2l2.2 2.2 4.6-4.7" stroke="{GOLD}" stroke-width="1.8" fill="none" '
     'stroke-linecap="round" stroke-linejoin="round"/></svg>'
 )
+
+
+def image(svg: str, label: str = "") -> str:
+    """An SVG as an <img>: st.html removes inline SVG, but keeps images with data addresses."""
+    size = re.search(r'width="([\d.]+)" height="([\d.]+)"', svg)
+    width, height = size.groups() if size else ("16", "16")
+    data = base64.b64encode(svg.encode("utf-8")).decode("ascii")
+    alt = f' alt="{e(label)}"' if label else ' alt="" aria-hidden="true"'
+    return (
+        f'<img src="data:image/svg+xml;base64,{data}" width="{width}" height="{height}"{alt} '
+        'style="vertical-align: middle; flex: none">'
+    )
+
+
+CHECK_ICON = image(CHECK_SVG)
 
 
 def _bold(sentence: str) -> str:
@@ -140,11 +169,11 @@ def mark(lit: int = 6, gold: bool = True, size: int = 34) -> str:
             (GOLD_ON_LIGHT if gold else INDIGO) if answer and on else INDIGO if on else INDIGO_100
         )
         dots.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{color}"/>')
-    return (
-        f'<svg width="{size}" height="{size}" viewBox="0 0 48 48" role="img" aria-label="Yupana">'
-        + "".join(dots)
-        + "</svg>"
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
+        f'viewBox="0 0 48 48">{"".join(dots)}</svg>'
     )
+    return image(svg, "Yupana")
 
 
 def say(sentence: str, sources: list[str], badge: str = "") -> str:
@@ -233,7 +262,8 @@ def merge_story(before: list[int], after: int, sentence: str) -> str:
     """Two gray counters (the duplicate's ranks) join into one Indigo counter (the merged rank)."""
     top, bottom = (before + before)[:2]
     svg = (
-        '<svg width="200" height="70" viewBox="0 0 200 70" aria-hidden="true">'
+        '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="70" viewBox="0 0 200 70" '
+        'font-family="Inter, sans-serif">'
         f'<path d="M14 18 C 90 18, 110 35, 172 35 M14 52 C 90 52, 110 35, 172 35" '
         f'stroke="{INDIGO_200}" stroke-width="2.4" fill="none"/>'
         f'<circle cx="14" cy="18" r="7" fill="{INDIGO_200}"/>'
@@ -244,7 +274,7 @@ def merge_story(before: list[int], after: int, sentence: str) -> str:
         f'<text x="174" y="39.5" font-size="12" font-weight="700" fill="#FFFFFF" '
         f'text-anchor="middle">#{after}</text></svg>'
     )
-    return f'<div class="yp-merge">{svg}<div>{_bold(sentence)}</div></div>'
+    return f'<div class="yp-merge">{image(svg)}<div>{_bold(sentence)}</div></div>'
 
 
 def bubble(question: str) -> str:
@@ -264,3 +294,35 @@ def state(title: str, words: str) -> str:
         f'<div class="yp-state">{mark()}<div><strong>{e(title)}</strong><br>'
         f"<span>{_bold(words)}</span></div></div>"
     )
+
+
+def record_header(number: str, status: str = "") -> str:
+    """Drawer header under the drawer's title: the record's number large, and a status chip."""
+    badge = chip(status) if status else ""
+    return f'<div class="yp-record"><span>{e(number)}</span>{badge}</div>'
+
+
+def panel(sentence: str) -> str:
+    """A short Cream sentence inside a drawer, with **key numbers** in Indigo."""
+    return f'<div class="yp-panel">{_bold(sentence)}</div>'
+
+
+def formula(lines: list[str], sources: str) -> str:
+    """How a number was calculated, as the actual arithmetic in mono, with its sources."""
+    body = "<br>".join(e(line).replace(" ", "&nbsp;") for line in lines)
+    return f'<div class="yp-formula"><div>{body}</div><div class="yp-mono">{e(sources)}</div></div>'
+
+
+def reading(chips: list[str]) -> str:
+    """ "I read this as" followed by outlined chips: how the question was understood."""
+    spans = "".join(f"<span>{e(c)}</span>" for c in chips if c)
+    return f'<div class="yp-read">I read this as {spans}</div>'
+
+
+def check_list(lines: list[tuple[bool, str]]) -> str:
+    """Checks an answer went through: a chip and one line each."""
+    rows = "".join(
+        f"<div>{chip('ok' if passed else 'needs_review')} {e(words)}</div>"
+        for passed, words in lines
+    )
+    return f'<div class="yp-checks">{rows}</div>'

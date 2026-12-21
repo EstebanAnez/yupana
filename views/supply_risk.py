@@ -4,17 +4,29 @@ import pandas as pd
 import streamlit as st
 
 from engine.config import param
-from ui import charts, data, drawers, parts, queries, text
+from ui import charts, data, drawers, parts, queries, sentences, text
 from ui.filters import PERIODS, filter_bar
+
+ASK = "Which production orders next month are at risk, and why?"  # a suggested question
+
+
+def _actions() -> None:
+    if st.button("Ask the analyst why", key="ask_why", type="primary",
+                 icon=":material/arrow_forward:", icon_position="right"):  # fmt: skip
+        st.session_state["ask"] = ASK
+        st.switch_page("views/analyst.py")
 
 
 def page() -> None:
     days = int(param("production_order_risk", "horizon_days"))
-    parts.title_row("Supply risk", "What will break next month, and why?")
-    kpis = st.container()
+    parts.title_row("Supply risk", "What will break next month, and why?", step=2, actions=_actions)
+    said, kpis = st.container(), st.container()
     filters = filter_bar(note="the period applies to the trend charts")
     risk = data.load(queries.supply_risk, filters)
     orders = risk["orders"]
+    with said:
+        health = data.load(queries.health_card)["score"]
+        parts.say(*sentences.supply_risk(risk, days, health))
 
     with kpis:
         parts.kpi_row(
@@ -55,7 +67,7 @@ def page() -> None:
 def _orders_table(risk: dict, days: int) -> None:
     orders = risk["orders"]
     with st.container(horizontal=True, vertical_alignment="center"):
-        st.markdown("#### Orders at risk", width="stretch")
+        st.markdown("### Orders at risk", width="stretch")
         covered = st.toggle(f"Also show the {len(risk['covered'])} covered orders", key="covered")
     if covered:
         orders = pd.concat([orders, risk["covered"]], ignore_index=True)
@@ -72,28 +84,27 @@ def _orders_table(risk: dict, days: int) -> None:
     parts.table(
         shown,
         {
-            "AUFNR": st.column_config.TextColumn("Order", help="AFKO.AUFNR", width=59),
-            "GSTRP": parts.date_column("Starts", help="AFKO.GSTRP", width=84),
+            "AUFNR": st.column_config.TextColumn("Order", help="AFKO.AUFNR", width=72),
+            "GSTRP": parts.date_column("Starts", help="AFKO.GSTRP", width=96),
             "product": st.column_config.TextColumn(
                 "Product", help="MARA.MAKTX. Full name in the drawer", width=78
             ),
             "short_components": st.column_config.TextColumn(
-                "Short component", help="RESB.MATNR. All parts in the drawer", width=136
+                "Short component", help="RESB.MATNR. All parts in the drawer", width=150
             ),
-            "suppliers": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=112),
+            "suppliers": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=125),
             "reasons": parts.chips_column(
-                "Reasons",
+                "Why",
                 [*text.REASONS.values(), text.OTHER_REASON, text.COVERED],
-                width=456,
+                width=440,
                 help="Every reason that applies to a supplier of a short component",
             ),
             "value_at_risk": parts.money_column(
-                "Value at risk", help="AFKO.PSMNG x standard cost", width=80
+                "Value at risk", help="AFKO.PSMNG x standard cost", width=98
             ),
         },
         key="orders_at_risk",
         targets=[("order", a) for a in orders["AUFNR"]],
-        records=[f"order:{a}" for a in orders["AUFNR"]],
         total=f"{text.count(len(orders), 'order')} · {int(orders['PSMNG'].sum()):,} units · "
         f"{text.money(orders['value_at_risk'].sum())} at risk",
         empty=f"No orders at risk in the next {days} days for these filters.",
@@ -107,7 +118,7 @@ def _trends(risk: dict, filters) -> None:
     names = dict(zip(delivery["LIFNR"], delivery["vendor_name"], strict=True))
     # Suppliers behind at risk orders come first; the table is already sorted by urgency.
     default = [v for v in names if v in risk["suppliers_involved"]][:3] or list(names)[:1]
-    st.markdown("#### Supplier trends")
+    st.markdown("### Supplier trends")
     picked = st.multiselect(
         "Suppliers in the charts",
         list(names),
@@ -118,7 +129,7 @@ def _trends(risk: dict, filters) -> None:
         help="The first supplier is the main line, with its normal range shaded.",
     )
     if not picked:
-        st.info("Choose a supplier to see its trends.", icon=":material/info:")
+        st.info("Pick a supplier to see its trends.", icon=":material/info:")
         return
     history = data.load(queries.lead_time_history, tuple(picked), filters.months)
     chosen = {v: names[v] for v in picked}
@@ -126,36 +137,39 @@ def _trends(risk: dict, filters) -> None:
     short = text.short_name(names[first])
     left, right = st.columns(2)
     with left:
-        title = drawers.lead_time_title(short, history["normal"].loc[first])
-        charts.draw(charts.lead_time_lines(history, chosen), title, key="lead_time_trend")
-    with right:
         title = drawers.on_time_title(short, history["on_time_trend"].loc[first])
         limit = param("production_order_risk", "late_supplier_below")
         charts.draw(charts.on_time_lines(history, chosen, limit), title, key="on_time_trend")
+    with right:
+        title = drawers.lead_time_title(short, history["normal"].loc[first])
+        charts.draw(charts.lead_time_lines(history, chosen), title, key="lead_time_trend")
     st.caption(f"{PERIODS[filters.months]}. {drawers.TREND_NOTE}")
 
 
 def _delivery_table(delivery) -> None:
-    st.markdown("#### Supplier delivery performance")
+    st.markdown("### Supplier delivery performance")
     percents = ["on_time_before", "on_time_recent", "lead_time_trend"]
-    shown = delivery.assign(**{c: delivery[c] * 100 for c in percents})
+    shown = delivery.assign(
+        **{c: delivery[c] * 100 for c in percents}, why=parts.as_chips(delivery["why"])
+    )
     parts.table(
         shown,
         {
-            "why": st.column_config.TextColumn(
+            "why": parts.chips_column(
                 "Status",
+                [*text.REASONS.values(), text.OK],
                 width=130,
-                help="The main reason. Red: late supplier or quality drift. Amber: lead time "
+                help="The main reason. Red: late supplier or quality drift. Orange: lead time "
                 "rising.",
             ),
-            "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=205),
+            "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=175),
             "LAND1": st.column_config.TextColumn("Country", help="LFA1.LAND1", width=70),
             "on_time_before": parts.percent_column(
                 "On time before", help="Lines received 15 to 6 months ago", width=110
             ),
             "on_time_recent": parts.percent_column("On time now", help="Last 90 days", width=100),
             "on_time_by_month": st.column_config.LineChartColumn(
-                "On time by month", y_min=0, y_max=1, help="Last 12 months", width=120
+                "On time by month", y_min=0, y_max=1, help="Last 12 months", width=105
             ),
             "lead_time_before": st.column_config.NumberColumn(
                 "Lead time before",

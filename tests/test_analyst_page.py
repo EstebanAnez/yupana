@@ -50,7 +50,9 @@ def ask(app, question: str):
 
 
 def words(app) -> str:
-    return " ".join(m.value for m in app.markdown) + " ".join(c.value for c in app.caption)
+    """Everything the page says in text: markdown, captions and the brand pieces' HTML."""
+    shown = [m.value for m in app.markdown] + [c.value for c in app.caption]
+    return " ".join(shown + [h.proto.body for h in app.get("html")])
 
 
 def test_a_suggested_question_gives_a_full_answer(app, one_world):
@@ -65,7 +67,9 @@ def test_a_suggested_question_gives_a_full_answer(app, one_world):
         "Value at risk": text.money(orders["value_at_risk"].sum()),
     }
     assert "period: next 30 days" in words(app)
-    assert [t.label for t in app.tabs] == ["Rows", "SQL", "Definitions used"]
+    labels = ["Rows (5)", "SQL", "Definitions used (1)", "Checks"]
+    assert [t.label for t in app.tabs] == labels
+    assert "Verified · matches Supply risk" in words(app)
     assert "order_risk" in app.code[0].value and "production_order_risk" in words(app)
     assert len(app.dataframe[0].value) == len(orders)
 
@@ -208,4 +212,4 @@ def test_an_answer_that_cannot_be_given_says_so(app, monkeypatch):
 
     monkeypatch.setattr(llm, "from_env", lambda: FakeLLM(nonsense))
     ask(app, "What did we spend?")
-    assert "could not answer this reliably" in app.info[0].value and not app.metric
+    assert "can't answer that reliably" in app.info[0].value and not app.metric

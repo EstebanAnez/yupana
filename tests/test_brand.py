@@ -1,6 +1,18 @@
 """Brand pieces (docs/UI_DESIGN.md): right classes, engine numbers only, gold only when checked."""
 
+import base64
+import re
+
 from ui import brand
+
+
+def drawn(html: str) -> str:
+    """The HTML with each image's SVG written out, so tests can read what the image draws."""
+    return re.sub(
+        r"data:image/svg\+xml;base64,([A-Za-z0-9+/=]+)",
+        lambda m: base64.b64decode(m.group(1)).decode("utf-8"),
+        html,
+    )
 
 
 def test_the_health_card_shows_the_score_it_is_given():
@@ -23,9 +35,9 @@ def test_each_piece_has_its_class():
     assert brand.counters(3, 10).count("<i ") == 10
     assert brand.counters(40).count("<i ") == 25  # one counter per record, at most 25
     assert 'class="yp-loader"' in brand.loader(3, 5, "Counting… reading EKET")
-    assert "#11" in brand.merge_story([11, 13], 4, "x") and "#4" in brand.merge_story(
-        [11, 13], 4, ""
-    )
+    merge = drawn(brand.merge_story([11, 13], 4, "x"))
+    assert "#11" in merge and "#13" in merge and ">#4<" in merge
+    assert "<svg" not in brand.merge_story([11, 13], 4, "x"), "st.html removes inline SVG"
     assert 'class="yp-bubble"' in brand.bubble("Which orders?")
     assert 'class="yp-tabs"' in brand.tab_list([("README", "How to use this workbook")])
 
@@ -51,5 +63,32 @@ def test_gold_only_when_the_check_passed():
         assert brand.verified(failed, "matches Supply risk") == ""
         assert brand.checks_passed(failed) == ""
     assert "Checks passed" in brand.checks_passed(True)
-    assert brand.GOLD_ON_LIGHT not in brand.loader(4, 5, "")  # the answer counter waits for the end
-    assert brand.GOLD_ON_LIGHT in brand.loader(5, 5, "")
+    assert brand.GOLD_ON_LIGHT not in drawn(brand.loader(4, 5, ""))  # the answer waits for the end
+    assert brand.GOLD_ON_LIGHT in drawn(brand.loader(5, 5, ""))
+
+
+def test_page_sentences_come_from_the_engine(one_world):
+    from ui import queries, sentences
+    from ui.queries import Filters
+
+    health = queries.data_health(one_world.con, Filters())
+    said, sources = sentences.data_health(health)
+    assert f"**{health['score']['score']:.1%} healthy**" in said
+    assert f"{health['score']['total_lines']:,} PO lines" in sources[0]
+    changed = {**health, "score": {**health["score"], "score": 0.9123}}
+    assert "91.2% healthy" in sentences.data_health(changed)[0]
+    clean = {**health, "checks": {k: {**c, "count": 0} for k, c in health["checks"].items()}}
+    assert "All four checks pass." in sentences.data_health(clean)[0]
+
+    risk = queries.supply_risk(one_world.con, Filters())
+    said, _ = sentences.supply_risk(risk, 30, 0.965)
+    orders = len(risk["orders"])
+    assert f"**{orders} of {risk['orders_in_horizon']} orders**" in said
+    assert "Orisento, whose on time rate fell from 95% to 70%" in said
+    fewer = {**risk, "orders": risk["orders"].iloc[:2], "value_at_risk": 1_000_000.0}
+    assert (
+        "**2 of" in sentences.supply_risk(fewer, 30, 0.965)[0]
+        and "$1.0M" in (sentences.supply_risk(fewer, 30, 0.965)[0])
+    )
+    none = {**risk, "orders": risk["orders"].iloc[:0]}
+    assert sentences.supply_risk(none, 30, 0.965)[0].startswith("No orders")

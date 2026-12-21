@@ -2,15 +2,26 @@
 
 import streamlit as st
 
-from ui import charts, data, drawers, parts, queries, text
+from ui import charts, data, drawers, parts, queries, sentences, text
 from ui.filters import filter_bar
 
 
+def _buttons() -> None:
+    parts.next_page("Next: suppliers", "views/suppliers.py", key="next_suppliers")
+
+
 def page() -> None:
-    parts.title_row("Spend and savings", "Where does the money go, and which savings are real?")
-    kpis = st.container()
+    parts.title_row(
+        "Spend and savings",
+        "Where does the money go, and which savings are real?",
+        actions=_buttons,
+    )
+    said, kpis = st.container(), st.container()
     filters = filter_bar()
     spend = data.load(queries.spend_and_savings, filters)
+    if not spend["pareto"].empty:
+        with said:
+            parts.say(*sentences.spend(spend, filters.months))
 
     with kpis:
         maverick = text.money(spend["maverick_spend"])
@@ -62,18 +73,23 @@ def page() -> None:
 
 
 def _actions(spend: dict) -> None:
-    st.markdown("#### Agreements that need a decision")
+    st.markdown("### Agreements that need a decision")
     actions = spend["actions"]
     percents = ["spend_under_management", "price_trend_12m"]
-    shown = actions.assign(**{c: actions[c] * 100 for c in percents})
+    shown = actions.assign(
+        **{c: actions[c] * 100 for c in percents}, problem=parts.as_chips(actions["problem"])
+    )
     around = text.money(actions["maverick_spend"].sum())
     above = text.money(actions["paid_above_contract"].sum())
     parts.table(
         shown,
         {
             "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=205),
-            "problem": st.column_config.TextColumn(
-                "Why it matters", width=190, help="From contract_status and maverick_spend"
+            "problem": parts.chips_column(
+                "Why it matters",
+                sorted({p for p in actions["problem"] if p}),
+                width=190,
+                help="From contract_status and maverick_spend",
             ),
             "addressable_spend": parts.money_column(
                 "Spend", help=parts.definition("addressable_spend"), width=100
@@ -106,7 +122,7 @@ def _actions(spend: dict) -> None:
 
 
 def _suppliers(spend: dict) -> None:
-    st.markdown("#### Spend by supplier")
+    st.markdown("### Spend by supplier")
     pareto, focus = spend["pareto"], spend["concentration"]
     title = (
         f"{int(focus['top_vendors'])} of {text.count(int(focus['vendors']), 'supplier')} hold "
@@ -118,15 +134,18 @@ def _suppliers(spend: dict) -> None:
     shown = pareto.assign(
         share=pareto["spend"] / pareto["spend"].sum() * 100,
         cumulative_share=pareto["cumulative_share"] * 100,
-        contract_status=pareto["contract_status"].map(text.CONTRACTS),
+        contract_status=parts.as_chips(pareto["contract_status"].map(text.CONTRACTS)),
     )
     parts.table(
         shown,
         {
             "rank": st.column_config.NumberColumn("Rank", width=55),
             "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=250),
-            "contract_status": st.column_config.TextColumn(
-                "Contract", help=parts.definition("contract_status"), width=130
+            "contract_status": parts.chips_column(
+                "Contract",
+                list(text.CONTRACTS.values()),
+                help=parts.definition("contract_status"),
+                width=130,
             ),
             "spend": parts.money_column("Spend", help=parts.definition("spend"), width=120),
             "share": parts.percent_column("Share", width=80),

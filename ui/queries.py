@@ -38,6 +38,13 @@ class Filters:
         return frame.reset_index(drop=True)
 
 
+def page_totals(con) -> dict:
+    """The page totals an analyst answer must match to be verified (ui/verify.py)."""
+    from ui import verify
+
+    return verify.page_totals(con)
+
+
 def health_card(con) -> dict:
     """The sidebar card on every page: the data health score and the data date."""
     return {
@@ -239,8 +246,9 @@ def supplier_delivery(con, filters: Filters) -> pd.DataFrame:
     rising = frame["lead_time_trend"] > param("production_order_risk", "lead_time_rising_above")
     drift = frame["LIFNR"].isin(drifting)
     frame["quality_drift"] = drift
+    # Suppliers are never "At risk": that word is kept for production orders (docs/BRAND.md).
     frame["status"] = [
-        text.AT_RISK if a or c else text.WATCH if b else text.OK
+        text.NEEDS_REVIEW if a or b or c else text.OK
         for a, b, c in zip(late, rising, drift, strict=True)
     ]
     frame["why"] = [
@@ -250,7 +258,7 @@ def supplier_delivery(con, filters: Filters) -> pd.DataFrame:
         else text.OK
         for a, b, c in zip(late, rising, drift, strict=True)
     ]  # fmt: skip
-    urgency = frame["status"].map({text.AT_RISK: 0, text.WATCH: 1, text.OK: 2})
+    urgency = [0 if a or c else 1 if b else 2 for a, b, c in zip(late, rising, drift, strict=True)]
     order = frame.assign(urgency=urgency).sort_values(
         ["urgency", "lead_time_trend"], ascending=[True, False]
     )
@@ -348,11 +356,11 @@ def contract_actions(con, filters: Filters) -> pd.DataFrame:
     no_agreement = (frame["contract_status"] == "none") & (frame["spend_under_management"] == 0)
     expiring = frame["contract_status"] == "expiring"
     frame["problem"] = [
-        "🟠 No contract or info record"
+        "No contract or info record"
         if a
-        else f"🟠 Contract ends in {int(days)} days"
+        else f"Contract ends in {int(days)} days"
         if b
-        else "🟠 Bought around a contract"
+        else "Bought around a contract"
         if m
         else ""
         for a, b, m, days in zip(

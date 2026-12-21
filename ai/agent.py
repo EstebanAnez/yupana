@@ -235,8 +235,8 @@ def answer(
         result.message = f"{problem} Which defined metric is closest to what you need?"
     else:
         result.message = (
-            "I could not answer this reliably, so I am not showing a number. "
-            "Try naming the metric, the supplier or category, and the period."
+            "I can't answer that reliably from this data, so I show no number. "
+            "Name the metric, the supplier or category, and the period, then ask again."
         )
     return result
 

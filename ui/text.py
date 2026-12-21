@@ -4,19 +4,37 @@ import pandas as pd
 
 from engine.config import param
 
-RED, AMBER, GREEN, NEUTRAL, ACCENT = "#BB0000", "#E9730C", "#107E3E", "#6A6D70", "#0F5C8C"
+RED, AMBER, GREEN, NEUTRAL, ACCENT = "#BB0000", "#E9730C", "#107E3E", "#6A6D70", "#2A2470"
 
-AT_RISK, WATCH, OK = "🔴 At risk", "🟠 Watch", "🟢 OK"
+# The fixed severity words of docs/BRAND.md (Voice 7). Red "At risk" is only for production orders.
+AT_RISK, NEEDS_REVIEW, OK, NO_DATA = "At risk", "Needs review", "OK", "No data"
 
 REASONS = {
-    "late_supplier": "🔴 Late supplier",
-    "lead_time_rising": "🟠 Lead time rising",
-    "quality_drift": "🔴 Quality drift",
-    "no_contract": "🟠 No contract",
+    "late_supplier": "Late supplier",
+    "lead_time_rising": "Lead time rising",
+    "quality_drift": "Quality drift",
+    "no_contract": "No contract",
 }
-OTHER_REASON = "🟠 Not enough on order"  # short, but nothing is wrong with the supplier
-COVERED = "🟢 Covered"
-CONTRACTS = {"none": "🟠 No contract", "expiring": "🟠 Expiring", "active": "🟢 Active"}
+OTHER_REASON = "Not enough on order"  # short, but nothing is wrong with the supplier
+COVERED = "Covered"
+CONTRACTS = {"none": "No contract", "expiring": "Expiring", "active": "Active"}
+# The color of a chip comes from its first words: the app draws a colored chip, never an emoji.
+CHIP_COLORS = {
+    "red": (AT_RISK, "Late supplier", "Quality drift", "Overdue"),
+    "orange": (NEEDS_REVIEW, "Lead time rising", "No contract", "Expiring", "Contract ends",
+               "Bought around", OTHER_REASON, "Low ", "No promised date"),
+    "green": (OK, COVERED, "Active"),
+}  # fmt: skip
+
+
+def chip_color(label: str) -> str:
+    """red, orange, green or gray for a chip's words."""
+    for color, starts in CHIP_COLORS.items():
+        if any(label.startswith(start) for start in starts):
+            return color
+    return "gray"
+
+
 FACTORS = {
     "annual_spend": "Spend",
     "contract_gap_or_expiring": "Contract gap or expiring",
@@ -102,17 +120,11 @@ def count(number: int, word: str) -> str:
 
 
 def otif(share: float) -> str:
-    """🔴 Low 83.8%: below the target of 90 percent in metrics.yaml."""
+    """Low 83.8%: below the target of 90 percent in metrics.yaml. Shown as an orange chip."""
     if share is None or pd.isna(share):
-        return "–"
+        return NO_DATA
     low = share < param("negotiation_priority", "otif_target")
-    return f"{'🔴 Low' if low else '🟢 OK'} {share:.1%}"
-
-
-def on_time_status(share: float, limit: float = 0.80, target: float = 0.90) -> str:
-    if pd.isna(share):
-        return "–"
-    return AT_RISK if share < limit else WATCH if share < target else OK
+    return f"{'Low' if low else 'OK'} {share:.1%}"
 
 
 # Where a column of an analyst answer lives in SAP, for the column tooltips.

@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from engine.config import definitions
-from ui import data, queries, sheets, text
+from ui import brand, data, queries, sheets, text
 
 ROW_HEIGHT = 32
 OWNER_WIDTH = {False: 75, True: 115}  # wider when it starts with a buyer's name
@@ -26,13 +26,46 @@ def why_it_matters(check: str) -> str:
     return f"{why[0].upper()}{why[1:]}."
 
 
-def title_row(title: str, answers: str) -> None:
-    as_of = data.load(queries.options)["as_of"]
-    with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
-        st.markdown(f"## {title}", width="content")
-        st.badge("Synthetic demo data", icon=":material/science:", color="gray")
-        st.caption(f"Data as of {text.day(as_of)}", width="content")
-    st.markdown(f":gray[{answers}]")
+def why_short(check: str) -> str:
+    """One line on a check card: the in_short of the check in metrics.yaml."""
+    return definitions()["data_quality_checks"][check]["in_short"]
+
+
+def title_row(
+    title: str,
+    answers: str,
+    step: int = 0,
+    actions: Callable[[], None] | None = None,
+):
+    """Step eyebrow (pages 1 to 3), the title with the page's question, and the page's buttons.
+
+    `actions` draws the buttons on the right: at most one primary button, the one that moves the
+    demo flow forward. Returns the place of the buttons, for a page that knows them only later.
+    The data date and the "Synthetic demo data" tag sit in the sidebar card.
+    """
+    if step:
+        st.html(brand.steps(step))
+    left, right = st.columns([3, 2], vertical_alignment="center")
+    with left:
+        st.markdown(f"# {title}")
+        st.markdown(answers)
+    slot = right.container(horizontal=True, horizontal_alignment="right")
+    if actions:
+        with slot:
+            actions()
+    return slot
+
+
+def say(sentence: str, sources: Sequence[str], badge: str = "") -> None:
+    """The analyst sentence that answers the page's question, built by the page from the engine."""
+    st.html(brand.say(sentence, list(sources), badge))
+
+
+def next_page(label: str, page: str, key: str) -> None:
+    """The one primary button of a page: it opens the next page of the demo flow."""
+    if st.button(label, key=key, type="primary", icon=":material/arrow_forward:",
+                 icon_position="right"):  # fmt: skip
+        st.switch_page(page)
 
 
 def kpi_row(kpis: Sequence[dict]) -> None:
@@ -203,9 +236,13 @@ def column(unit: str, label: str, **kwargs):
 
 
 def chips_column(label: str, chips: Sequence[str], help: str | None = None, **kwargs):
-    """Colored chips. The icon at the start of each word decides its color."""
-    colors = ["red" if c.startswith("🔴") else "orange" if c.startswith("🟠") else "green"
-              for c in chips]  # fmt: skip
+    """Colored chips: color and word together. The first words decide the color (text.py)."""
+    chips = list(dict.fromkeys(chips))
     return st.column_config.MultiselectColumn(
-        label, options=list(chips), color=colors, help=help, **kwargs
+        label, options=chips, color=[text.chip_color(c) for c in chips], help=help, **kwargs
     )
+
+
+def as_chips(values) -> list[list[str]]:
+    """A column of words as one chip per row (empty rows get none), for chips_column."""
+    return [[v] if isinstance(v, str) and v not in ("", "–") else [] for v in values]

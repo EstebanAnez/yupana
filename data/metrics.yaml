@@ -248,6 +248,7 @@ data_quality_checks:
     fix: map all records to the LIFNR with the most spend (the golden record) in clean_vendors
     excluded_from: nothing; spend is merged under the golden LIFNR instead
     why_it_matters: split records hide a vendor's true spend rank and weaken negotiating position
+    in_short: Split records hide a supplier's true spend rank.
 
   price_unit_error:
     description: PO lines whose price per unit is far off the norm for that material, usually a price keyed per 100 or 1000 with PEINH left at 1.
@@ -258,6 +259,7 @@ data_quality_checks:
     fix: listed for correction in SAP; left out of price metrics
     excluded_from: [spend, ppv, price_trend_12m, price_spread, hard_savings, negotiation_priority]
     why_it_matters: a price per 100 or 1,000 pieces was keyed as the price of one, so the line looks about 100 times too expensive
+    in_short: A price per 100 was keyed as the price of one.
 
   gr_before_po:
     description: Goods receipts posted before the purchase order date, which is impossible and usually means a backdated posting or a wrong PO reference.
@@ -267,6 +269,7 @@ data_quality_checks:
     fix: listed for correction; left out of timing metrics
     excluded_from: [on_time, otif, lead_time, lead_time_trend, lead_time_variability, safety_stock, defect_ppm, defect_p_chart]
     why_it_matters: goods cannot arrive before they are ordered, so the date or the PO number is wrong and lead times would be too
+    in_short: Goods can't arrive before they are ordered.
 
   missing_schedule_line:
     description: PO items with no EKET schedule line, so there is no promised delivery date.
@@ -276,6 +279,7 @@ data_quality_checks:
     fix: listed for correction; left out of on time metrics and treated as unknown in production_order_risk
     excluded_from: [on_time, otif]
     why_it_matters: without a promised date nobody can plan with this delivery or tell if it is late
+    in_short: Nobody can plan this delivery or call it late.
 
   data_health_score:
     description: Share of 12 month PO lines that pass every check.

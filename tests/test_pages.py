@@ -75,7 +75,9 @@ def test_supply_risk(con):
     risk = queries.supply_risk(con, Filters())
     assert len(risk["orders"]) == 5
     assert risk["value_at_risk"] == pytest.approx(risk["orders"]["value_at_risk"].sum())
-    assert risk["delivery"]["status"].iloc[0] == text.AT_RISK
+    # Suppliers need review; "At risk" is kept for production orders (docs/BRAND.md).
+    assert risk["delivery"]["status"].iloc[0] == text.NEEDS_REVIEW
+    assert text.AT_RISK not in set(risk["delivery"]["status"])
     assert set(risk["sql"]) >= {"production_order_risk", "lead_time_trend", "on_time_trend"}
 
 
@@ -83,15 +85,23 @@ def test_every_supplier_that_is_not_ok_says_why(con):
     delivery = queries.supply_risk(con, Filters())["delivery"]
     for row in delivery.itertuples():
         assert (row.why == text.OK) == (row.status == text.OK)
-        assert row.why.split(" ")[0] == row.status.split(" ")[0], "same color"
+        if row.status == text.NEEDS_REVIEW:
+            assert row.why in text.REASONS.values(), "a supplier that needs review says why"
     drifting = delivery[delivery["quality_drift"] & (delivery["on_time_recent"] > 0.9)]
     assert set(drifting["why"]) == {text.REASONS["quality_drift"]}
 
 
-def test_otif_has_an_icon_and_a_word():
-    assert text.otif(0.838) == "🔴 Low 83.8%"
-    assert text.otif(0.9) == "🟢 OK 90.0%"
-    assert text.otif(float("nan")) == "–"
+def test_otif_has_a_colored_chip_and_a_word():
+    assert text.otif(0.838) == "Low 83.8%" and text.chip_color("Low 83.8%") == "orange"
+    assert text.otif(0.9) == "OK 90.0%" and text.chip_color("OK 90.0%") == "green"
+    assert text.otif(float("nan")) == text.NO_DATA
+
+
+def test_no_emoji_in_status_words():
+    words = [*text.REASONS.values(), *text.CONTRACTS.values(), text.OTHER_REASON, text.COVERED,
+             text.AT_RISK, text.NEEDS_REVIEW, text.OK, text.NO_DATA]  # fmt: skip
+    assert all(word.isascii() for word in words)
+    assert text.chip_color(text.AT_RISK) == "red" and text.chip_color(text.NEEDS_REVIEW) == "orange"
 
 
 def test_short_names_of_products_and_parts():
@@ -267,7 +277,7 @@ def test_page_shows_the_engine_numbers(app, con, page, kpis):
 @pytest.mark.parametrize(
     ("page", "words"),
     [
-        ("data_health", "No flagged records match these filters."),
+        ("data_health", "No flagged records for these filters."),
         ("supply_risk", "No orders at risk in the next 30 days for these filters."),
         ("spend", "No purchase orders match these filters."),
         ("suppliers", "No supplier matches these filters."),
@@ -277,7 +287,7 @@ def test_page_says_why_it_is_empty(app, page, words):
     app.session_state["buyer"] = ["N05"]
     app.session_state["category"] = ["SENS"]
     show(app, page)
-    assert words in [i.value for i in app.info]
+    assert any(words in i.value for i in app.info)
 
 
 @pytest.mark.parametrize("page", ["data_health", "supply_risk", "spend", "suppliers"])
@@ -330,7 +340,7 @@ def test_drawers_open_one_after_the_other(app, con):
     app.session_state["drawer"] = ("order", order)
     app.run()
     assert not app.exception
-    assert any(order in m.value for m in app.markdown)
+    assert any(order in h.proto.body and "At risk" in h.proto.body for h in app.get("html"))
     next(b for b in app.button if b.label.startswith("Open supplier")).click().run()
     assert not app.exception
     assert any("12 month spend" in m.value for m in app.markdown)

@@ -33,7 +33,7 @@ ROW, HEADER = 32, 32  # pixels of a row of the orders table and its header
 
 def open_first_order(page: Page) -> None:
     """Tables are drawn on a canvas, so the Open button of a row is a place, not an element."""
-    table = page.locator("[class*='st-key-orders_at_risk_'] [data-testid=stDataFrame]").first
+    table = page.locator("[data-testid=stDataFrame]").first  # the orders table comes first
     table.scroll_into_view_if_needed()
     place = table.bounding_box()
     page.mouse.click(place["x"] + 28, place["y"] + HEADER + ROW // 2)
@@ -122,7 +122,7 @@ def wait_until_up(address: str, app: subprocess.Popen) -> None:
 
 def settle(page: Page) -> None:
     """Wait until the script has run and nothing is still being drawn."""
-    page.locator("h2, h3").first.wait_for(timeout=60_000)
+    page.locator("h1, h2, h3").first.wait_for(timeout=60_000)
     page.wait_for_function(
         """() => !document.querySelector('[data-testid="stStatusWidget"]')
             && !document.querySelector('[data-testid="stSkeleton"]')

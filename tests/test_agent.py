@@ -703,7 +703,7 @@ def test_it_gives_up_after_two_retries_and_shows_no_number(con):
     result = agent.answer("What did we spend?", con, llm)
     assert plans_asked(llm) == 3
     assert result.kind == "failed" and not result.headlines and result.rows.empty
-    assert "could not answer this reliably" in result.message
+    assert "can't answer that reliably" in result.message
 
 
 def test_a_slow_query_is_stopped(con, monkeypatch):

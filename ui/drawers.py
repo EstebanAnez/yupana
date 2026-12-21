@@ -9,7 +9,7 @@ import streamlit as st
 
 from ai import brief, llm
 from engine.config import param
-from ui import charts, data, parts, queries, text
+from ui import brand, charts, data, parts, queries, text
 from ui.weights import current_weights
 
 STEADY = 0.05  # smaller changes are called steady in chart titles
@@ -65,36 +65,41 @@ def reason_text(reason: str, supplier: dict, drift: pd.DataFrame) -> str:
     return "no agreement for this part"
 
 
-def order_chain(detail: dict) -> str:
-    """Order -> component -> supplier -> reasons as a Graphviz graph."""
-    order = detail["order"]
+REASON_KIND = {"late_supplier": "at_risk", "quality_drift": "at_risk",
+               "lead_time_rising": "needs_review", "no_contract": "needs_review"}  # fmt: skip
 
-    def node(name, label, color):
+
+def order_chain(detail: dict) -> str:
+    """Order -> component -> supplier -> reasons as a Graphviz graph, in the status colors."""
+    order = detail["order"]
+    fills = {"at_risk": ("#BB0000", "#FBE9E9"), "needs_review": ("#E9730C", "#FDF1E6"),
+             "none": ("#BFBDD4", "#FFFFFF")}  # fmt: skip
+
+    def node(name, label, kind):
         label = label.replace('"', "'")
-        return f'"{name}" [label="{label}", color="{color}"];'
+        line, fill = fills[kind]
+        return f'"{name}" [label="{label}", color="{line}", fillcolor="{fill}"];'
 
     lines = [
         "digraph { rankdir=LR; nodesep=0.18; ranksep=0.35; bgcolor=transparent;",
-        'node [shape=box, style="rounded,filled", fillcolor=white, penwidth=1.6, '
-        'fontname="sans-serif", fontsize=11, margin="0.12,0.07"];',
-        f'edge [color="{text.NEUTRAL}", arrowsize=0.7];',
-        node("order", f"Order {order['AUFNR']}\\n{order['PSMNG']} units", text.RED),
+        'node [shape=box, style="rounded,filled", penwidth=1.4, fontname="Inter", fontsize=11, '
+        'fontcolor="#17153A", margin="0.12,0.07"];',
+        'edge [color="#BFBDD4", arrowsize=0.6, style=dotted, penwidth=2];',
+        node("order", f"Order {order['AUFNR']}\\n{order['PSMNG']} units", "at_risk"),
     ]
     for part in detail["parts"].itertuples():
         supplier = detail["suppliers"][part.LIFNR]
         drift = detail["drift"][detail["drift"]["LIFNR"] == part.LIFNR]
         name = "\\n".join(part.component.rsplit(" ", 1))
         short = f"{name}\\nshort {part.short_qty:,} of {part.need:,}"
-        lines.append(node(part.MATNR, short, text.RED))
+        lines.append(node(part.MATNR, short, "at_risk"))
         vendor = "\\n".join(part.vendor_name.split(" ", 1))
-        lines.append(node(part.LIFNR, vendor, text.NEUTRAL))
+        lines.append(node(part.LIFNR, vendor, "none"))
         lines.append(f'"order" -> "{part.MATNR}" -> "{part.LIFNR}";')
         for reason in part.reasons:
-            chip = text.REASONS[reason]
-            color = text.RED if chip.startswith("🔴") else text.AMBER
             key = f"{part.LIFNR}-{reason}"
-            words = chip.split(" ", 1)[1]
-            lines.append(node(key, f"{words}\\n{reason_text(reason, supplier, drift)}", color))
+            words = f"{text.REASONS[reason]}\\n{reason_text(reason, supplier, drift)}"
+            lines.append(node(key, words, REASON_KIND[reason]))
             lines.append(f'"{part.LIFNR}" -> "{key}";')
     return "\n".join([*lines, "}"])
 
@@ -119,58 +124,99 @@ def _shortage_sentence(part) -> str:
     return words + "."
 
 
+def _arithmetic(part) -> list[str]:
+    """The missing quantity as the actual arithmetic, shown only when it adds up."""
+    earlier = part.total_need - part.need
+    covered = part.stock - earlier + part.arriving_in_time
+    if part.short_qty != min(part.need, part.need - covered):
+        return []
+    lines = [
+        "missing = need - (stock - earlier demand + open POs in time)",
+        f"        = {part.need:,} - ({part.stock:,} - {earlier:,} + {part.arriving_in_time:,})"
+        f" = {part.short_qty:,}",
+    ]
+    if part.open_qty and part.usual_delay:
+        lines.append(
+            f"expected = promised + supplier's average delay ({part.usual_delay:.0f} days)"
+        )
+    return lines
+
+
 def _order(aufnr: str) -> None:
     detail = data.load(queries.order_detail, aufnr)
     order, short = detail["order"], detail["parts"]
-    st.markdown(f"### Order {aufnr}")
+    st.html(brand.record_header(aufnr, "at_risk" if len(short) else "ok"))
+    as_of = pd.Timestamp(data.load(queries.options)["as_of"])
+    days = (pd.Timestamp(order["GSTRP"]) - as_of).days
     _facts(
         [
-            ("Product", f"{order['product']}, {order['PSMNG']} units"),
-            ("Starts", text.day(order["GSTRP"])),
-            ("Order value", text.money(order["order_value"])),
+            ("Product", order["product"]),
+            ("Starts", f"{text.day(order['GSTRP'])} · in {text.count(days, 'day')}"),
+            ("Order value", f"{text.money(order['order_value'])} · {order['PSMNG']} units"),
         ]
     )
     if short.empty:
-        st.markdown("🟢 Stock or purchase orders arriving in time cover every component.")
+        st.html(brand.panel("Stock and purchase orders arriving in time cover every component."))
         return
+    st.html(brand.panel(_shortage_sentence(short.iloc[0])))
     st.markdown("#### Why this order is at risk")
     st.graphviz_chart(order_chain(detail), width="stretch")
-    st.caption("Red border: at risk. Amber border: watch.")
+    first = short.iloc[0]
     with st.container(horizontal=True):
-        for part in short.drop_duplicates("LIFNR").itertuples():
-            name = text.short_name(part.vendor_name)
-            if st.button(f"Open supplier {name}", key=f"open_{part.LIFNR}", type="primary"):
+        if st.button(f"Open supplier {text.short_name(first.vendor_name)}", key="open_first",
+                     type="primary"):  # fmt: skip
+            _go("supplier", first.LIFNR)
+        if st.button("Write a brief", key="order_brief"):
+            _go("brief", first.LIFNR)
+        for part in short.drop_duplicates("LIFNR").iloc[1:].itertuples():
+            if st.button(f"Open supplier {text.short_name(part.vendor_name)}",
+                         key=f"open_{part.LIFNR}"):  # fmt: skip
                 _go("supplier", part.LIFNR)
-            if "quality_drift" in part.reasons and st.button(
-                f"Open p chart {name}", key=f"chart_{part.LIFNR}"
-            ):
-                _go("supplier", part.LIFNR, "Quality")
 
-    st.markdown("#### Short components")
-    for part in short.itertuples():
-        with st.container(border=True):
-            st.markdown(f"**{part.component}** from {part.vendor_name}")
-            st.markdown(_shortage_sentence(part))
+    if len(short) > 1:
+        st.markdown("#### Short components")
+        for part in short.itertuples():
+            with st.container(border=True):
+                st.markdown(f"**{part.component}** from {part.vendor_name}")
+                st.markdown(text.md(_shortage_sentence(part)))
 
     st.markdown("#### Purchase orders on the way")
     incoming = detail["incoming"]
     if len(incoming):
-        states = {"open": "Open", "overdue": "🔴 Overdue", "no_schedule": "🟠 No promised date"}
-        incoming = incoming.assign(state=incoming["state"].map(states))
+        delays = short.drop_duplicates("LIFNR").set_index("LIFNR")["usual_delay"].fillna(0)
+        late = incoming["LIFNR"].map(delays).fillna(0).round().astype(int)
+        states = {"open": "Open", "overdue": "Overdue", "no_schedule": "No promised date"}
+        incoming = incoming.assign(
+            state=parts.as_chips(incoming["state"].map(states)),
+            expected=pd.to_datetime(incoming["EINDT"]) + pd.to_timedelta(late, unit="D"),
+        )
     parts.table(
         incoming,
         {
-            "EBELN": st.column_config.TextColumn("PO number", help="EKKO.EBELN"),
+            "EBELN": st.column_config.TextColumn("PO", help="EKKO.EBELN", width=95),
             "material_name": st.column_config.TextColumn("Component", help="MARA.MAKTX"),
-            "MENGE": st.column_config.NumberColumn("Quantity", help="EKPO.MENGE", format="%,d"),
-            "EINDT": parts.date_column("Promised", help="EKET.EINDT"),
-            "state": st.column_config.TextColumn("Status"),
+            "MENGE": st.column_config.NumberColumn(
+                "Qty", help="EKPO.MENGE", format="%,d", width=60
+            ),
+            "EINDT": parts.date_column("Promised", help="EKET.EINDT", width=100),
+            "expected": parts.date_column(
+                "Expected", help="Promised date plus the supplier's average delay", width=100
+            ),
+            "state": parts.chips_column(
+                "Status", ["Open", "Overdue", "No promised date"], width=95
+            ),
         },
         key="order_incoming",
+        title=f"Order {aufnr} purchase orders",
         total=f"{int(incoming['MENGE'].sum()) if len(incoming) else 0:,} units",
         empty="No purchase orders are open for these components.",
     )
-    parts.how_calculated({"production_order_risk": detail["sql"]})
+    sums = _arithmetic(first)
+    with st.expander("How this was calculated", icon=":material/function:", expanded=bool(sums)):
+        if sums:
+            st.html(brand.formula(sums, "Sources: RESB, MARD, EKET, EKBE · definition: "
+                                        "production_order_risk"))  # fmt: skip
+        parts.definition_list({"production_order_risk": detail["sql"]})
 
 
 # -------------------------------------------------------------------- supplier

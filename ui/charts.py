@@ -6,22 +6,30 @@ import streamlit as st
 
 from ui.text import ACCENT, AMBER, NEUTRAL, RED
 
-GRAYS = ["#7A8B99", "#A9B4BE", "#5B7A93", "#C5CDD4"]
-SERIES = [ACCENT, *GRAYS]
+# docs/BRAND.md: series in this order; to make a point, the focus series Indigo and the rest gray.
+SERIES = [ACCENT, "#726EA1", "#7A8B99", "#BFBDD4", "#C5CDD4"]
+GRAYS = ["#C5CDD4", "#A9B4BE", "#7A8B99", "#BFBDD4"]  # comparison series beside a focus series
+BAND = "#E1E0EB"  # Indigo 100: a normal range
 PARETO_BARS = 25
 
 
 def draw(fig: go.Figure, title: str, key: str, height: int = 320) -> None:
     """Show a figure. The title states the finding, not the topic."""
     fig.update_layout(
-        title={"text": title, "font": {"size": 16}, "x": 0, "xanchor": "left"},
+        title={
+            "text": title,
+            "font": {"size": 17, "family": "Space Grotesk, sans-serif"},
+            "x": 0,
+            "xanchor": "left",
+        },
         height=height,
         margin={"l": 10, "r": 10, "t": 56, "b": 10},
         legend={"orientation": "h", "y": 1.0, "yanchor": "bottom", "x": 1, "xanchor": "right"},
         hoverlabel={"font": {"size": 13}},
         bargap=0.3,
     )
-    st.plotly_chart(fig, key=key, config={"displayModeBar": False}, alt=title)
+    with st.container(border=True):
+        st.plotly_chart(fig, key=key, config={"displayModeBar": False}, alt=title)
 
 
 def limit_line(fig: go.Figure, value: float, label: str, color: str = NEUTRAL, **kwargs) -> None:
@@ -43,7 +51,7 @@ def kraljic(quadrants: pd.DataFrame, names: dict[str, str]) -> go.Figure:
     split = quadrants.iloc[0]
     x, y = split["supply_risk_median"], split["profit_impact_median"]
     fig = go.Figure()
-    for strategic, color in ((False, GRAYS[0]), (True, ACCENT)):
+    for strategic, color in ((False, "#7A8B99"), (True, ACCENT)):
         rows = quadrants[(quadrants["quadrant"] == "strategic") == strategic]
         fig.add_scatter(
             x=rows["supply_risk"], y=rows["profit_impact"], mode="markers+text",
@@ -95,14 +103,14 @@ def lead_time_lines(history: dict, names: dict[str, str]) -> go.Figure:
         row = normal.loc[first]
         low = row["lead_time_before"] - row["lead_time_before_sd"]
         high = row["lead_time_before"] + row["lead_time_before_sd"]
-        fig.add_hrect(y0=low, y1=high, fillcolor="#C5CDD4", opacity=0.35, line_width=0,
+        fig.add_hrect(y0=low, y1=high, fillcolor=BAND, opacity=0.6, line_width=0,
                       annotation_text=f"Normal range, {names[first]}: {low:.0f} to {high:.0f} days",
                       annotation_position="outside bottom left",
                       annotation_font_size=12)  # fmt: skip
-    for (lifnr, name), color in zip(names.items(), SERIES, strict=False):
+    for (lifnr, name), color in zip(names.items(), [ACCENT, *GRAYS], strict=False):
         rows = frame[frame["LIFNR"] == lifnr]
         fig.add_scatter(x=rows["month"], y=rows["lead_time"], name=name, mode="lines+markers",
-                        line={"color": color, "width": 3 if lifnr == first else 2},
+                        line={"color": color, "width": 2.6 if lifnr == first else 2},
                         hovertemplate="%{x|%b %Y}: %{y:.1f} days<extra>"
                         + name + "</extra>")  # fmt: skip
     fig.update_yaxes(title="Lead time (days)", rangemode="tozero")
@@ -113,10 +121,10 @@ def lead_time_lines(history: dict, names: dict[str, str]) -> go.Figure:
 def on_time_lines(history: dict, names: dict[str, str], limit: float) -> go.Figure:
     frame = history["on_time"]
     fig = go.Figure()
-    for (lifnr, name), color in zip(names.items(), SERIES, strict=False):
+    for (lifnr, name), color in zip(names.items(), [ACCENT, *GRAYS], strict=False):
         rows = frame[frame["LIFNR"] == lifnr]
         fig.add_scatter(x=rows["month"], y=rows["on_time"], name=name, mode="lines+markers",
-                        line={"color": color, "width": 3 if lifnr == next(iter(names)) else 2},
+                        line={"color": color, "width": 2.6 if lifnr == next(iter(names)) else 2},
                         customdata=rows["received_lines"],
                         hovertemplate="%{x|%b %Y}: %{y:.1%} of %{customdata} lines<extra>"
                         + name + "</extra>")  # fmt: skip

@@ -3,14 +3,23 @@
 import streamlit as st
 
 from engine.config import param
-from ui import charts, data, drawers, parts, queries, text
+from ui import charts, data, drawers, parts, queries, sentences, text
 from ui.filters import filter_bar
 from ui.weights import are_custom, weight_sliders
 
 
+def _write_brief(first) -> None:
+    """The page's primary button: a brief for the supplier to talk to first."""
+    if first is not None and st.button(
+        f"Write a brief for {text.short_name(first['vendor_name'])}", key="brief_first",
+        type="primary", icon=":material/arrow_forward:", icon_position="right",
+    ):  # fmt: skip
+        st.session_state["drawer"] = ("brief", first["LIFNR"])
+
+
 def page() -> None:
-    parts.title_row("Suppliers", "Who should we talk to first, and what is the approach?")
-    kpis = st.container()
+    buttons = parts.title_row("Suppliers", "Who should we talk to first, and what is the approach?")
+    said, kpis = st.container(), st.container()
     filters = filter_bar(
         "Filters choose the suppliers. Spend and scores here always cover 12 months"
     )
@@ -18,9 +27,13 @@ def page() -> None:
     table = st.container()
     result = data.load(queries.suppliers, filters, weight_sliders())
     ranked = result["ranked"]
+    with buttons:
+        _write_brief(ranked.iloc[0] if len(ranked) else None)
+    with said:
+        parts.say(*sentences.suppliers(ranked))
     with kpis:
         _kpis(result)
-    heading.markdown("#### Negotiation priority")
+    heading.markdown("### Negotiation priority")
     if are_custom():
         heading.caption(
             ":material/tune: With your own weights. The Analyst page uses the default weights."
@@ -76,9 +89,9 @@ def _kpis(result: dict) -> None:
 def _ranking(ranked) -> None:
     target = param("negotiation_priority", "otif_target")
     shown = ranked.assign(
-        contract=ranked["contract_status"].map(text.CONTRACTS),
+        contract=parts.as_chips(ranked["contract_status"].map(text.CONTRACTS)),
         price_trend_12m=ranked["price_trend_12m"] * 100,
-        otif=ranked["otif"].map(text.otif),
+        otif=parts.as_chips(ranked["otif"].map(text.otif)),
     )
     parts.table(
         shown,
@@ -95,15 +108,17 @@ def _ranking(ranked) -> None:
             "annual_spend": parts.money_column(
                 "Spend, 12 months", help=parts.definition("spend"), width=112
             ),
-            "contract": st.column_config.TextColumn(
-                "Contract", help=parts.definition("contract_status"), width=105
+            "contract": parts.chips_column(
+                "Contract", list(text.CONTRACTS.values()),
+                help=parts.definition("contract_status"), width=105,
             ),
             "price_trend_12m": st.column_config.NumberColumn(
                 "Price change", format="%+.1f%%", help=parts.definition("price_trend_12m"),
                 width=85,
             ),
-            "otif": st.column_config.TextColumn(
-                "OTIF", help=f"{parts.definition('otif')} Low: below {target:.0%}.", width=100
+            "otif": parts.chips_column(
+                "OTIF", [text.otif(v) for v in ranked["otif"]],
+                help=f"{parts.definition('otif')} Low: below {target:.0%}.", width=100,
             ),
         },
         key="priority",
@@ -116,7 +131,7 @@ def _ranking(ranked) -> None:
 
 
 def _kraljic(quadrants) -> None:
-    st.markdown("#### Approach by category")
+    st.markdown("### Approach by category")
     strategic = quadrants[quadrants["quadrant"] == "strategic"]["category_name"].tolist()
     left, right = st.columns([1.1, 1])
     with left:
