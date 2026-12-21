@@ -271,6 +271,11 @@ def supply_risk(con, filters: Filters) -> dict:
     }
 
 
+def orders_with_details(con) -> list[str]:
+    """Production orders the order drawer can open: those starting in the next 30 days."""
+    return risk.risk_summary(con)["AUFNR"].tolist()
+
+
 def order_detail(con, aufnr: str) -> dict:
     """One at risk production order: header, short parts with evidence, PO lines on the way."""
     details = risk.production_order_risk(con)

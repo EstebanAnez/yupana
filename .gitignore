@@ -10,3 +10,6 @@ data/raw/
 CLAUDE.local.md
 .claude/settings.local.json
 START_HERE.local.md
+
+# Thumbs up and down from the Analyst page, local only
+eval/feedback.jsonl

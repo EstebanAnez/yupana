@@ -26,6 +26,13 @@ st.navigation(
             help="What will break next month, and why?",
         ),
         st.Page(
+            "views/analyst.py",
+            title="Analyst",
+            icon=":material/chat:",
+            url_path="analyst",
+            help="Ask a question in plain English",
+        ),
+        st.Page(
             "views/spend.py",
             title="Spend and savings",
             icon=":material/payments:",

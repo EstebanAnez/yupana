@@ -47,18 +47,23 @@ def note(words: str) -> dict:
     return {"delta": words, "delta_color": "off", "delta_arrow": "off"}
 
 
-def how_calculated(metrics: dict[str, str]) -> None:
-    """Trust footer: definition from metrics.yaml and the SQL for each metric name."""
+def definition_list(metrics: dict[str, str]) -> None:
+    """Definition from metrics.yaml for each metric name, with its SQL when there is one."""
     document = definitions()
+    for name, sql in metrics.items():
+        entry = document["metrics"].get(name) or document["data_quality_checks"][name]
+        st.markdown(f"**{name}** · {entry['description']}")
+        detail = entry.get("formula") or entry.get("rule")
+        if detail:
+            st.caption(detail)
+        if sql:
+            st.code(sql, language="sql", height=180)
+
+
+def how_calculated(metrics: dict[str, str]) -> None:
+    """Trust footer under every computed figure that matters."""
     with st.expander("How this was calculated", icon=":material/function:"):
-        for name, sql in metrics.items():
-            entry = document["metrics"].get(name) or document["data_quality_checks"][name]
-            st.markdown(f"**{name}** · {entry['description']}")
-            detail = entry.get("formula") or entry.get("rule")
-            if detail:
-                st.caption(detail)
-            if sql:
-                st.code(sql, language="sql", height=180)
+        definition_list(metrics)
 
 
 # -------------------------------------------------------------------- tables
