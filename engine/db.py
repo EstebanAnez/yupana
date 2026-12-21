@@ -1,0 +1,109 @@
+"""DuckDB access: raw views as generated, clean_* views for metrics, and a read only connection."""
+
+import hashlib
+import os
+from pathlib import Path
+
+import duckdb
+
+from data.gen import RAW_DIR
+from engine import quality
+from engine.config import param
+
+RAW_TABLES = (
+    "LFA1 T024 MARA T023T EKKO EKPO EINA_EINE EKET EKBE MARD AFKO RESB QALS STD_COST PRICE_EVENTS"
+).split()
+
+# Tables whose LIFNR must point at the golden record after duplicates are merged.
+VENDOR_TABLES = ("EKKO", "EINA_EINE", "QALS", "PRICE_EVENTS")
+
+
+def clean_view_sql() -> dict[str, str]:
+    """Clean views keep every row. A flagged value is blanked and marked, never dropped."""
+    views = {
+        "clean_vendors": """
+            SELECT LFA1.* FROM LFA1 JOIN dq_vendor_map m USING (LIFNR)
+            WHERE LFA1.LIFNR = m.golden_LIFNR
+        """,
+        "clean_EKPO": """
+            SELECT p.* REPLACE (CASE WHEN e.EBELN IS NULL THEN p.NETPR END AS NETPR),
+                e.EBELN IS NOT NULL AS price_unit_error
+            FROM EKPO p LEFT JOIN dq_price_unit_error e
+                ON e.EBELN = p.EBELN AND e.EBELP = p.EBELP
+        """,
+        "clean_EKBE": """
+            SELECT r.* REPLACE (CASE WHEN r.BUDAT >= k.BEDAT THEN r.BUDAT END AS BUDAT),
+                r.BUDAT < k.BEDAT AS gr_before_po
+            FROM EKBE r JOIN EKKO k USING (EBELN)
+        """,
+    }
+    for table in RAW_TABLES:
+        if table in VENDOR_TABLES:
+            views[f"clean_{table}"] = f"""
+                SELECT t.* REPLACE (m.golden_LIFNR AS LIFNR)
+                FROM {table} t JOIN dq_vendor_map m ON m.LIFNR = t.LIFNR
+            """
+        elif table != "LFA1" and f"clean_{table}" not in views:
+            views[f"clean_{table}"] = f"SELECT * FROM {table}"
+    views["po_lines"] = """
+        SELECT p.EBELN, p.EBELP, k.LIFNR, k.EKGRP, k.BEDAT, p.MATNR, p.MATKL, p.MENGE,
+            p.NETPR / p.PEINH AS price, p.NETPR * p.MENGE / p.PEINH AS spend,
+            p.KONNR, p.INFNR, p.price_unit_error
+        FROM clean_EKPO p JOIN clean_EKKO k USING (EBELN) WHERE k.BSTYP = 'F'
+    """
+    # on_time, lead_time and days_late are NULL when a date is missing or not trustworthy.
+    views["delivery_lines"] = f"""
+        WITH receipts AS (
+            SELECT EBELN, EBELP, sum(MENGE) AS received_qty,
+                CASE WHEN NOT bool_or(gr_before_po) THEN max(BUDAT) END AS BUDAT
+            FROM clean_EKBE WHERE VGABE = '1' GROUP BY EBELN, EBELP
+        ), promises AS (
+            SELECT EBELN, EBELP, max(EINDT) AS EINDT FROM clean_EKET GROUP BY EBELN, EBELP
+        )
+        SELECT l.EBELN, l.EBELP, l.LIFNR, l.EKGRP, l.MATNR, l.MATKL, l.BEDAT, s.EINDT, r.BUDAT,
+            l.MENGE, r.received_qty,
+            r.BUDAT <= s.EINDT AS on_time,
+            r.received_qty >= {param("in_full", "min_received_share")} * l.MENGE AS in_full,
+            r.BUDAT - l.BEDAT AS lead_time,
+            r.BUDAT - s.EINDT AS days_late
+        FROM po_lines l JOIN receipts r USING (EBELN, EBELP)
+        LEFT JOIN promises s USING (EBELN, EBELP)
+    """
+    return views
+
+
+def build(raw_dir: Path = RAW_DIR) -> Path:
+    """Create the DuckDB file that holds the views and return its path.
+
+    The file has no data, only views over the parquet files, so new data needs no rebuild. The name
+    carries a hash of the definitions: a change makes a new file instead of touching one that a
+    running app has open (Windows would refuse that).
+    """
+    raw_dir = Path(raw_dir).resolve()
+    if not (raw_dir / "_meta.parquet").exists():
+        raise FileNotFoundError(f"No data in {raw_dir}. Run: uv run python -m data.gen")
+    statements = [
+        f"CREATE VIEW {t} AS SELECT * FROM read_parquet('{(raw_dir / t).as_posix()}.parquet')"
+        for t in (*RAW_TABLES, "_meta")
+    ]
+    statements.append("CREATE MACRO as_of() AS (SELECT as_of FROM _meta)")
+    for name, sql in {**quality.view_sql(), **clean_view_sql()}.items():
+        statements.append(f"CREATE VIEW {name} AS {sql}")
+    script = ";\n".join(statements)
+    digest = hashlib.sha256((duckdb.__version__ + script).encode()).hexdigest()[:12]
+    path = raw_dir / f"yupana_{digest}.duckdb"
+    if not path.exists():
+        draft = path.with_suffix(f".{os.getpid()}.tmp")
+        with duckdb.connect(str(draft)) as con:
+            con.execute(f"BEGIN;\n{script};\nCOMMIT")  # one write instead of one per view
+        os.replace(draft, path)
+    return path
+
+
+def connect(raw_dir: Path = RAW_DIR) -> duckdb.DuckDBPyConnection:
+    """Read only connection. It can read the generated parquet files and nothing else on disk."""
+    con = duckdb.connect(str(build(raw_dir)), read_only=True)
+    con.execute("SET allowed_directories = [$dir]", {"dir": Path(raw_dir).resolve().as_posix()})
+    con.execute("SET enable_external_access = false")
+    con.execute("SET lock_configuration = true")
+    return con
