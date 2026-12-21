@@ -1,5 +1,46 @@
 # Progress
 
+## Summary of the Dec 21 batch: screenshots, Google Sheets, deployment
+
+**Phases H, I and J are done and pushed.** 581 tests pass (`bash scripts/check.sh`), on Python 3.14 and on 3.12, the version Community Cloud uses by default. Unlike B to G, these three phases were not reviewed by a separate reviewer agent. No live model calls were made; the published scores are unchanged.
+
+**Run it**
+
+```bash
+uv sync
+uv run streamlit run app.py   # generates the data on first start if there is none
+```
+
+To get the README numbers locally, set `YUPANA_AS_OF=2026-12-20` in .env, or run `uv run python -m data.gen --as-of 2026-12-20` first.
+
+**Needs you**
+
+1. Google Sheets: follow [SHEETS_SETUP.md](SHEETS_SETUP.md) (service account, key file, a Sheet shared with it, `SHEETS_SPREADSHEET_ID` in .env). Then run `uv run python -m sheets.export` and `uv run python -m sheets.verify`. The export has only run against a fake Google client in tests, never against real Google, so the first real run is the real test of it.
+2. Deploy: follow [DEPLOY.md](DEPLOY.md) (about 10 minutes). Put `YUPANA_AS_OF = "2026-12-20"` in the app's secrets, or the deployed numbers will differ from the README.
+3. Anyone with the deployed link can ask the Analyst on your key. Set a spending limit at the provider, or deploy without the key.
+
+**Blocked:** nothing. I never opened .env or credentials/, so nothing has been tried with your real keys.
+
+**Not mine, left alone:** `assets/`, `docs/BRAND.md`, `docs/UI_DESIGN.md` and `docs/design/` appeared in the folder during the batch. They are not committed and I did not touch them.
+
+**H. Screenshots and UI review** (ce7a148). `scripts/screenshots.py` starts the app headless on its own data and takes 7 full page pictures at 1440 px: the five pages, the Supply risk drawer, and an Analyst answer from a stored plan (no key). They are in the README. Reviewed against UI.md section by section and the section 0 frustrations; fixed:
+
+- The Deploy button and developer menu were shown to visitors.
+- Long names were cut off in tables: products and parts are now shown short (full names in the drawers).
+- Suppliers were marked "At risk" with no reason in view (one at 94.6% on time). The table now says why.
+- OTIF under 90% had no icon and word. It now reads "🔴 Low 83.8%".
+- Sparklines dipped at the end, because the current month is partial. They now show whole months only.
+- The median line in the Kraljic chart struck through supplier labels.
+- The line under each title was a pale caption; it is now body text in gray.
+
+Seen and left: Data health shows about 5 rows of its first table above the fold at 900 px; the Analyst's Evidence column is clipped inside its cell (full text on hover); the page title scrolls away (the sidebar keeps the page name).
+
+**I. Google Sheets workbook** (f941b43), per SPEC section 4a. Live XLOOKUP, SUMIFS and COUNTIFS formulas on the Scorecard, real pivot tables, the Open_PO_Exceptions FILTER tracker, the Data_Health fix list with status dropdowns, and a Check tab that compares each formula with the engine (`sheets.verify` fails on any FALSE). A refresh keeps people's Owner, Status and Notes. Tests run the real formulas through a small evaluator in a fake client, so the Check tab is shown to match. "Send to Sheets" sits next to Download CSV on every table, and says plainly what is missing when Sheets is not set up. Setup steps: [SHEETS_SETUP.md](SHEETS_SETUP.md).
+
+**J. Deployment** (c506142). Community Cloud installs from the committed `uv.lock` (it reads that before requirements.txt or pyproject.toml), so no extra file. Every setting is read from the app's secrets first, then .env. The app generates its data once on first start, a few seconds. Steps: [DEPLOY.md](DEPLOY.md).
+
+Decisions 53 to 69 in [DECISIONS.md](DECISIONS.md) cover this batch.
+
 ## Summary of the overnight run (Dec 20 to 21, 2026)
 
 **Phases B to G are done.** Each was compared with SPEC.md and UI.md by a separate reviewer, and what mattered was fixed. 550 tests pass (`bash scripts/check.sh`).
@@ -14,7 +55,7 @@ uv run streamlit run app.py
 
 **Needs you**
 
-1. The screenshot spots in README.md are empty.
+1. ~~The screenshot spots in README.md are empty.~~ Done in Phase H.
 
 **Blocked:** nothing.
 
@@ -76,8 +117,11 @@ Real API calls: 5 overnight, 81 for the live evaluation, 17 for the held out que
 | E. Scores and Suppliers | done, reviewed | 444 pass | 2a7d1bc, 6483aac, 3d5cc4a |
 | F. Negotiation brief | done, reviewed | 510 pass | c07ad53, d4d40ab, 4c859d4 |
 | G. README draft | done, reviewed | 526 pass | 72716c7, ff83f10 |
+| H. Screenshots and UI review | done | 556 pass | ce7a148 |
+| I. Google Sheets workbook | done, tested against a fake client only | 575 pass | f941b43 |
+| J. Deployment ready | done, not yet deployed | 581 pass | c506142 |
 
-Not started: Google Sheets export, deployment, late delivery model.
+Not started: late delivery model (an optional "Could" item).
 
 ## Log
 
