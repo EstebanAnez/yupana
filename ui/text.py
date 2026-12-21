@@ -15,6 +15,20 @@ REASONS = {
 OTHER_REASON = "🟠 Not enough on order"  # short, but nothing is wrong with the supplier
 COVERED = "🟢 Covered"
 CONTRACTS = {"none": "🟠 No contract", "expiring": "🟠 Expiring", "active": "🟢 Active"}
+FACTORS = {
+    "annual_spend": "Spend",
+    "contract_gap_or_expiring": "Contract gap or expiring",
+    "price_trend_12m": "Price increase",
+    "price_spread": "Price spread",
+    "poor_otif": "Poor delivery",
+    "high_defect_ppm": "Defects",
+}
+QUADRANTS = {
+    "strategic": "Strategic: partner",
+    "leverage": "Leverage: compete",
+    "bottleneck": "Bottleneck: secure supply",
+    "non_critical": "Non critical: automate",
+}
 CHECKS = {
     "duplicate_vendor": "Duplicate supplier",
     "price_unit_error": "Price unit error",

@@ -9,6 +9,7 @@ import streamlit as st
 
 from engine.config import param
 from ui import charts, data, parts, queries, text
+from ui.weights import current_weights
 
 STEADY = 0.05  # smaller changes are called steady in chart titles
 TREND_NOTE = (
@@ -199,7 +200,7 @@ def _supplier(lifnr: str, tab: str = "Delivery") -> None:
         ]
     )
     names = {lifnr: vendor["NAME1"]}
-    tabs = st.tabs(["Delivery", "Quality", "Prices", "PO lines"], default=tab)
+    tabs = st.tabs(["Delivery", "Quality", "Prices", "Priority", "PO lines"], default=tab)
     with tabs[0]:
         _supplier_delivery(profile, names)
     with tabs[1]:
@@ -207,6 +208,8 @@ def _supplier(lifnr: str, tab: str = "Delivery") -> None:
     with tabs[2]:
         _supplier_prices(profile)
     with tabs[3]:
+        _supplier_priority(lifnr)
+    with tabs[4]:
         _supplier_lines(profile)
 
 
@@ -272,6 +275,28 @@ def _supplier_prices(profile: dict) -> None:
     title = f"Prices changed {_signed(profile['price_trend'])} over 12 months"
     charts.draw(charts.price_index(prices), title, key="drawer_prices", height=340)
     parts.how_calculated({"price_trend_12m": prices.attrs.get("sql", "")})
+
+
+def _supplier_priority(lifnr: str) -> None:
+    """How the negotiation score adds up, factor by factor."""
+    ranked = data.load(queries.negotiation, current_weights())
+    row = ranked[ranked["LIFNR"] == lifnr]
+    if row.empty:
+        st.info("Nothing was bought from this supplier in the last 12 months, so it has no score.")
+        return
+    row = row.iloc[0]
+    st.markdown(f"**{row['score']:.1f} of 100 points**, #{row['rank']} of {len(ranked)} suppliers")
+    st.dataframe(
+        pd.DataFrame(
+            [(text.FACTORS[name], words, points) for name, words, points in row["factors"]],
+            columns=["Factor", "This supplier", "Points"],
+        ),
+        column_config={"Points": st.column_config.NumberColumn(format="%.1f")},
+        hide_index=True,
+        row_height=parts.ROW_HEIGHT,
+    )
+    st.caption("Points compare this supplier with all others: the highest value gets full weight.")
+    parts.how_calculated({"negotiation_priority": ranked.attrs.get("sql", "")})
 
 
 def _supplier_lines(profile: dict) -> None:

@@ -39,5 +39,12 @@ st.navigation(
             url_path="spend",
             help="Where does the money go?",
         ),
+        st.Page(
+            "views/suppliers.py",
+            title="Suppliers",
+            icon=":material/handshake:",
+            url_path="suppliers",
+            help="Who should we talk to first?",
+        ),
     ]
 ).run()

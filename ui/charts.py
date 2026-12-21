@@ -31,6 +31,41 @@ def limit_line(fig: go.Figure, value: float, label: str, color: str = NEUTRAL, *
     )  # fmt: skip
 
 
+def kraljic(quadrants: pd.DataFrame, names: dict[str, str]) -> go.Figure:
+    """Spend share against supply risk, split at the medians into four named corners."""
+    split = quadrants.iloc[0]
+    x, y = split["supply_risk_median"], split["profit_impact_median"]
+    fig = go.Figure()
+    for strategic, color in ((False, GRAYS[0]), (True, ACCENT)):
+        rows = quadrants[(quadrants["quadrant"] == "strategic") == strategic]
+        fig.add_scatter(
+            x=rows["supply_risk"], y=rows["profit_impact"], mode="markers+text",
+            text=rows["category_name"].str.split(" ").str[0], textposition="top center",
+            marker={"size": 13, "color": color}, showlegend=False, cliponaxis=False,
+            customdata=rows[["category_name", "vendors", "approach"]],
+            hovertemplate="%{customdata[0]}<br>%{y:.1%} of spend, supply risk %{x:.2f}"
+            "<br>%{customdata[1]} suppliers<br>Approach: %{customdata[2]}<extra></extra>",
+        )  # fmt: skip
+    line = {"dash": "dash", "width": 1, "color": NEUTRAL}
+    fig.add_vline(x=x, line=line)
+    fig.add_hline(y=y, line=line)
+    corners = {
+        "strategic": (1, 1),
+        "leverage": (0, 1),
+        "bottleneck": (1, 0),
+        "non_critical": (0, 0),
+    }
+    for quadrant, (right, top) in corners.items():
+        fig.add_annotation(
+            text=f"<b>{names[quadrant]}</b>", xref="paper", yref="paper", x=right, y=top,
+            xanchor="right" if right else "left", yanchor="top" if top else "bottom",
+            showarrow=False, font={"size": 13, "color": NEUTRAL},
+        )  # fmt: skip
+    fig.update_xaxes(title="Supply risk (0 low, 1 high)", range=[-0.05, 1.05])
+    fig.update_yaxes(title="Share of spend", tickformat=".0%", rangemode="tozero")
+    return fig
+
+
 def records_by_buyer(counts: pd.DataFrame, names: dict[str, str]) -> go.Figure:
     fig = go.Figure()
     for column, color in zip(counts, SERIES, strict=False):

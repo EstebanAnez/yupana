@@ -4,7 +4,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from data import gen
-from engine import metrics, quality, risk
+from engine import metrics, quality, risk, scores
 from tests.conftest import DATES
 from ui import queries, text
 from ui.drawers import order_chain
@@ -140,6 +140,36 @@ def test_every_supplier_opens(con):
 # -------------------------------------------------------------------- the app itself
 
 
+DEFAULT = tuple(scores.default_weights().items())
+
+
+def test_suppliers_are_ranked_with_reasons_in_words(con):
+    page = queries.suppliers(con, Filters(), DEFAULT)
+    engine = scores.negotiation_priority(con)
+    assert page["ranked"]["LIFNR"].tolist() == engine["LIFNR"].tolist()
+    first = page["ranked"].iloc[0]
+    assert "No agreement" in first["reasons"] and "by spend" in first["reasons"]
+    assert sum(points for _, _, points in first["factors"]) == pytest.approx(first["score"])
+    without = engine[(engine["contract_status"] == "none") & ~engine["has_info_record"]]
+    count, spend = page["no_agreement"]
+    assert count == len(without) and spend == pytest.approx(without["annual_spend"].sum())
+
+
+def test_filters_choose_suppliers_but_never_change_a_score(con):
+    everyone = queries.suppliers(con, Filters(), DEFAULT)["ranked"].set_index("LIFNR")
+    sensors = queries.suppliers(con, SENSORS, DEFAULT)["ranked"].set_index("LIFNR")
+    assert 0 < len(sensors) < len(everyone)
+    assert (sensors["score"] == everyone.loc[sensors.index, "score"]).all()
+    assert (sensors["rank"] == everyone.loc[sensors.index, "rank"]).all()
+    assert queries.suppliers(con, NOTHING, DEFAULT)["ranked"].empty
+
+
+def test_every_factor_has_words_for_every_supplier(con):
+    for factors in queries.negotiation(con, DEFAULT)["factors"]:
+        for name, words, _ in factors:
+            assert name in text.FACTORS and words and "nan" not in words
+
+
 @pytest.fixture(scope="module")
 def app_data(tmp_path_factory):
     folder = tmp_path_factory.mktemp("app")
@@ -187,6 +217,14 @@ def show(app, page: str = "data_health"):
                 ("Cost avoidance", text.money(metrics.cost_avoidance(con)["cost_avoidance"][0])),
             ],
         ),
+        (
+            "suppliers",
+            lambda con: [
+                ("Talk to first", scores.negotiation_priority(con)["vendor_name"][0].split()[0]),
+                ("Contracts ending in 90 days", "2"),
+                ("Strategic categories", "3 of 12"),
+            ],
+        ),
     ],
 )
 def test_page_shows_the_engine_numbers(app, con, page, kpis):
@@ -212,7 +250,7 @@ def test_page_says_why_it_is_empty(app, page, words):
     assert words in [i.value for i in app.info]
 
 
-@pytest.mark.parametrize("page", ["data_health", "supply_risk", "spend"])
+@pytest.mark.parametrize("page", ["data_health", "supply_risk", "spend", "suppliers"])
 def test_page_works_for_three_months_of_one_category(app, page):
     app.session_state["category"] = ["HARN"]
     app.session_state["period"] = 3
@@ -266,3 +304,28 @@ def test_drawers_open_one_after_the_other(app, con):
     next(b for b in app.button if b.label.startswith("Open supplier")).click().run()
     assert not app.exception
     assert any("12 month spend" in m.value for m in app.markdown)
+
+
+def test_a_weight_slider_changes_the_ranking_and_reset_brings_it_back(app, con):
+    def first():
+        return next(m.value for m in app.metric if m.label == "Talk to first")
+
+    show(app, "suppliers")
+    top = text.short_name(scores.negotiation_priority(con)["vendor_name"][0])
+    assert first() == top
+    for name in scores.default_weights():
+        app.slider(key=f"weight_{name}").set_value(100 if name == "high_defect_ppm" else 0)
+    app.run()
+    worst = metrics.defect_ppm(con, by="vendor").nlargest(1, "defect_ppm")["vendor_name"].iloc[0]
+    assert first() == text.short_name(worst) != top
+    next(b for b in app.button if b.label == "Reset weights").click().run()
+    assert first() == top and not app.exception
+
+
+def test_the_priority_tab_explains_the_score(app, con):
+    show(app, "suppliers")
+    top = scores.negotiation_priority(con).iloc[0]
+    app.session_state["drawer"] = ("supplier", top["LIFNR"], "Priority")
+    app.run()
+    assert not app.exception
+    assert any(f"{top['score']:.1f} of 100 points" in m.value for m in app.markdown)
