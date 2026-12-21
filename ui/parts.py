@@ -170,6 +170,20 @@ def date_column(label: str, help: str | None = None, **kwargs):
     return st.column_config.DateColumn(label, format="MMM D, YYYY", help=help, **kwargs)
 
 
+def column(unit: str, label: str, **kwargs):
+    """The column format for a unit, for tables whose columns are not known in advance."""
+    if unit == "usd":
+        return money_column(label, **kwargs)
+    if unit == "percent":
+        return percent_column(label, **kwargs)
+    if unit == "date":
+        return date_column(label, **kwargs)
+    formats = {"price": "$%,.4f", "count": "%,d", "ppm": "%,d"}
+    if unit in ("days", "points", "number", *formats):
+        return st.column_config.NumberColumn(label, format=formats.get(unit, "%,.1f"), **kwargs)
+    return st.column_config.TextColumn(label, **kwargs)
+
+
 def chips_column(label: str, chips: Sequence[str], help: str | None = None, **kwargs):
     """Colored chips. The icon at the start of each word decides its color."""
     colors = ["red" if c.startswith("🔴") else "orange" if c.startswith("🟠") else "green"

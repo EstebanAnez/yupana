@@ -7,6 +7,7 @@ inside a drawer can point to another record the same way, so one drawer leads to
 import pandas as pd
 import streamlit as st
 
+from ai import brief, llm
 from engine.config import param
 from ui import charts, data, parts, queries, text
 from ui.weights import current_weights
@@ -26,6 +27,7 @@ def show() -> None:
     title, body = {
         "order": ("Production order", _order),
         "supplier": ("Supplier", _supplier),
+        "brief": ("Negotiation brief", _brief),
         "record": ("Flagged record", _record),
     }[kind]
     st.dialog(title, position="right", width=640)(body)(*arguments)
@@ -199,6 +201,7 @@ def _supplier(lifnr: str, tab: str = "Delivery") -> None:
             ("Orders at risk", text.count(len(profile["at_risk_orders"]), "order")),
         ]
     )
+    _brief_button(lifnr)
     names = {lifnr: vendor["NAME1"]}
     tabs = st.tabs(["Delivery", "Quality", "Prices", "Priority", "PO lines"], default=tab)
     with tabs[0]:
@@ -314,6 +317,85 @@ def _supplier_lines(profile: dict) -> None:
         key="supplier_lines",
         total=f"latest {len(lines)} PO lines, {text.money(lines['spend'].sum())}",
     )
+
+
+# -------------------------------------------------------------------- negotiation brief
+
+
+def _model() -> tuple[llm.LLM | None, str]:
+    try:
+        return llm.from_env(), ""
+    except llm.NoKey as error:
+        return None, str(error)
+
+
+def _brief_button(lifnr: str) -> None:
+    written = lifnr in st.session_state.get("briefs", {})
+    problem = "" if written else _model()[1]
+    if st.button(
+        "Open brief" if written else "Write brief",
+        icon=":material/edit_document:",
+        type="primary",
+        disabled=bool(problem),
+        help=problem or "One page for the next talk. Every number links to its source.",
+    ):
+        _go("brief", lifnr)
+
+
+def _brief(lifnr: str) -> None:
+    """The brief with its footnotes. Without a brief that passes the check, only the facts."""
+    briefs = st.session_state.setdefault("briefs", {})
+    found = data.load(queries.brief_facts, lifnr)
+    st.markdown(f"### {data.load(queries.options)['vendor'][lifnr]}")
+    if lifnr not in briefs:
+        model, problem = _model()
+        if model is None:
+            st.info(problem, icon=":material/key_off:")
+            return
+        place = st.empty()
+        with place.status("Writing the brief…") as status:
+            briefs[lifnr] = brief.write(found, model, lambda step: status.update(label=f"{step}…"))
+        place.empty()
+    result = briefs[lifnr]
+    if result.brief is None:
+        st.info(text.md(result.message), icon=":material/info:")
+    else:
+        for name in brief.Brief.model_fields:
+            points = "\n".join(f"- {_cite(point)}" for point in getattr(result.brief, name))
+            st.markdown(f"**{name.replace('_', ' ').capitalize()}**\n{points}")
+        st.caption(
+            "Written by AI from the facts below. Every number was checked against the facts it "
+            "cites. The judgment is for you to check."
+        )
+    with st.container(horizontal=True):
+        if st.button("Back to supplier", icon=":material/arrow_back:"):
+            _go("supplier", lifnr)
+        st.button("Write it again", icon=":material/refresh:", on_click=briefs.pop, args=(lifnr,))
+    _footnotes(result.cited or result.facts, "Sources" if result.brief else "Facts")
+
+
+def _cite(point: str) -> str:
+    return brief.CITATION.sub(r":blue-badge[F\1]", text.md(point))
+
+
+def _footnotes(found: list[brief.Fact], title: str) -> None:
+    """Each cited fact with the rows it was calculated from."""
+    st.markdown(f"#### {title}")
+    for fact in found:
+        with st.expander(text.md(f"**{fact.id}** {fact.text}")):
+            if len(fact.rows):
+                st.dataframe(
+                    fact.rows.assign(
+                        **{n: fact.rows[n] * 100 for n, u in fact.units.items() if u == "percent"}
+                    ),
+                    column_config={n: parts.column(u, n) for n, u in fact.units.items()},
+                    hide_index=True,
+                    row_height=parts.ROW_HEIGHT,
+                )
+                if fact.total_rows > len(fact.rows):
+                    st.caption(f"First {len(fact.rows)} of {fact.total_rows} rows")
+            if fact.metric:
+                parts.definition_list({fact.metric: ""})
 
 
 # -------------------------------------------------------------------- flagged record

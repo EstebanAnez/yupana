@@ -116,7 +116,8 @@ def test_rows_open_drawers_and_show_their_total(app, one_world):
     ask(app, AT_RISK)
     rows = app.session_state["chat"][0].rows
     orders = risk.risk_summary(one_world.con).query("at_risk")
-    assert f"Total Value at risk {text.money(orders['value_at_risk'].sum())}" in words(app)
+    total = text.md(f"**Total** · Value at risk {text.money(orders['value_at_risk'].sum())}")
+    assert total in words(app)
     assert set(app.dataframe[0].value["open"]) == {"Open"} and len(rows) == len(orders)
 
 
@@ -126,6 +127,39 @@ def test_a_row_opens_the_same_drawer_as_the_other_pages(app):
     app.session_state["drawer"] = ("order", order)
     app.run()
     assert not app.exception and "Why this order is at risk" in words(app)
+
+
+def open_supplier(app, con):
+    vendor = risk.production_order_risk(con)["LIFNR"].mode()[0]
+    app.session_state["drawer"] = ("supplier", vendor)
+    app.run()
+    return vendor
+
+
+def button(app, label: str):
+    return next(b for b in app.button if b.label == label)
+
+
+def test_write_brief_opens_a_brief_with_its_sources(app, one_world):
+    vendor = open_supplier(app, one_world.con)
+    button(app, "Write brief").click().run()
+    assert not app.exception
+    shown = words(app)
+    assert "Walk away position" in shown and "Talking points" in shown
+    result = app.session_state["briefs"][vendor]
+    assert result.brief and len(app.expander) == len(result.cited)
+    button(app, "Back to supplier").click().run()
+    assert button(app, "Open brief") and not app.exception
+
+
+def test_without_a_key_the_brief_button_says_why(app, one_world, monkeypatch):
+    def no_key():
+        raise llm.NoKey("The AI analyst needs ANTHROPIC_API_KEY in the .env file.")
+
+    monkeypatch.setattr(llm, "from_env", no_key)
+    open_supplier(app, one_world.con)
+    assert button(app, "Write brief").disabled
+    assert "ANTHROPIC_API_KEY" in button(app, "Write brief").help
 
 
 def test_without_a_key_the_page_explains_and_does_not_break(app, monkeypatch):

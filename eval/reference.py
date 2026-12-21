@@ -4,6 +4,9 @@ The offline evaluation and the tests use it to check the whole path (guard, chec
 grading) without an API call. It says nothing about how well a real model does: that needs --live.
 """
 
+import json
+
+from ai.brief import Brief
 from ai.llm import FakeLLM
 from ai.plan import Column, Explanation, Headline, Plan
 
@@ -334,6 +337,22 @@ PLANS: dict[str, Plan] = {
 ALSO = {"Which production orders next month are at risk, and why?": AT_RISK}
 
 
+def brief_from(facts: list[dict]) -> Brief:
+    """A brief that only repeats facts: dull, but every number is right."""
+
+    def points(*topics):
+        return [f"{f['fact']} [{f['id']}]" for f in facts if f["topic"] in topics]
+
+    return Brief(
+        situation=points("supplier", "spend"),
+        leverage_points=points("price", "savings", "category"),
+        risks=points("alternatives", "orders at risk", "quality"),
+        suggested_asks=points("contract"),
+        walk_away_position=points("alternatives")[:1] or points("contract")[:1],
+        talking_points=points("delivery") or points("contract")[:1],
+    )
+
+
 def fake_llm(questions: list[dict]) -> FakeLLM:
     """Replies to each known question with its plan, and explains without any number."""
     plans = {q["text"]: PLANS[q["id"]] for q in questions} | ALSO
@@ -341,6 +360,8 @@ def fake_llm(questions: list[dict]) -> FakeLLM:
     def reply(system, messages, schema):
         if schema is Explanation:
             return Explanation(text="The table shows the answer. Open a row to see what is behind.")
+        if schema is Brief:
+            return brief_from(json.loads(messages[0]["content"].partition("\n")[2]))
         for message in reversed(messages):
             if message["role"] == "user" and message["content"] in plans:
                 return plans[message["content"]].model_copy(deep=True)

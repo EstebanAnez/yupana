@@ -53,23 +53,6 @@ def _interpretation(answer: agent.Answer) -> None:
         st.caption(f"Changed: {' · '.join(answer.changed)}")
 
 
-def _column(name: str, unit: str, label: str, width: int | None):
-    more = {"width": width, "help": text.SAP_FIELDS.get(name)}
-    if unit == "usd":
-        return parts.money_column(label, **more)
-    if unit == "price":
-        return st.column_config.NumberColumn(label, format="$%,.4f", **more)
-    if unit == "percent":
-        return parts.percent_column(label, **more)
-    if unit in ("count", "ppm"):
-        return st.column_config.NumberColumn(label, format="%,d", **more)
-    if unit in ("days", "points", "number"):
-        return st.column_config.NumberColumn(label, format="%,.1f", **more)
-    if unit == "date":
-        return parts.date_column(label, **more)
-    return st.column_config.TextColumn(label, **more)
-
-
 def _widths(rows: pd.DataFrame, labels: dict[str, str]) -> dict[str, int]:
     """Column widths that keep every column on screen: long texts give up room first."""
     longest = {
@@ -125,23 +108,22 @@ def _rows(answer: agent.Answer, key: str) -> None:
             unit = "date"
         elif unit == "percent":
             shown[name] = shown[name] * 100
-        config[name] = _column(name, unit, labels[name], widths.get(name))
+        config[name] = parts.column(
+            unit, labels[name], width=widths.get(name), help=text.SAP_FIELDS.get(name)
+        )
+    totals = [
+        f"{labels[h.column]} {agent.show(agent.headline_value(h, answer.rows), units[h.column])}"
+        for h in answer.plan.headlines[:2]
+        if h.how == "sum" and len(shown) > 1
+    ]
     parts.table(
         shown,
         config,
         key=key,
         targets=_targets(answer.rows),
+        total=" · ".join([*totals, text.count(len(shown), "row")]) if totals else "",
         empty="Nothing in the data matches this question.",
     )
-    if len(shown) > 1:
-        totals = [text.count(len(shown), "row")]
-        for headline in answer.plan.headlines[:2]:
-            if headline.how == "sum":
-                total = agent.headline_value(headline, answer.rows)
-                totals.append(
-                    f"Total {labels[headline.column]} {agent.show(total, units[headline.column])}"
-                )
-        st.caption(" · ".join(totals))
 
 
 def _show(answer: agent.Answer, index: int) -> None:

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from ai import brief
 from engine import metrics, quality, risk, scores
 from engine.config import param
 from engine.sql import query
@@ -439,6 +440,10 @@ def suppliers(con, filters: Filters, weights: Weights) -> dict:
         "quadrants": quadrants,
         "sql": {"negotiation_priority": sql, "kraljic_quadrant": quadrants.attrs["sql"]},
     }
+
+
+def brief_facts(con, lifnr: str) -> list[brief.Fact]:
+    return brief.facts(con, lifnr)
 
 
 def supplier_profile(con, lifnr: str) -> dict:
