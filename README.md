@@ -1,0 +1,151 @@
+# Yupana
+
+**Ask your SAP data a question, and check the answer before you trust it.**
+
+Yupana is a supply chain analyst for SAP style data: procurement, logistics, production and quality. It checks the data first, finds the production orders that are about to miss a part, traces why, and helps the buyer act. Every number comes from SQL or Python, never from the language model.
+
+A [yupana](https://en.wikipedia.org/wiki/Yupana) is the counting board the Incas used for their accounts.
+
+<!-- Screenshot: Supply risk page with the five orders at risk (docs/img/supply_risk.png) -->
+
+> All data is synthetic. Kestrova Motors, its suppliers and its buyers are invented.
+
+## The problem
+
+An analyst at a manufacturer gets questions that cross four departments: "Which builds next month are at risk, and why?" The answer sits in purchase orders, receipts, inspections, stock and production orders. Getting it means days of exports, and the first number is often wrong because the same supplier exists twice or a price was keyed per 100 pieces.
+
+A chatbot on top of the database makes this worse. It answers quickly and nobody can tell whether "on time" meant what the business means by it.
+
+## What it does
+
+| Page | The question it answers |
+|---|---|
+| **Data health** | Can I trust these numbers? Four checks, the spend they touch, and a fix list |
+| **Supply risk** | Which builds in the next 30 days will miss a part, and why? |
+| **Analyst** | Any question in plain English, with its rows, SQL and definitions |
+| **Spend and savings** | Where does the money go, and are the savings real? |
+| **Suppliers** | Who should we talk to first, and what do we say? |
+
+What it finds in the demo data (as of Dec 20, 2026):
+
+- **5 of 68 production orders are at risk, worth $11.9M.** The trail leads to a sensor supplier whose deliveries fell from 95% to 70% on time while its lead time rose from 69 to 89 days, without a contract. Two of the orders also wait for harnesses from a supplier with rising defects.
+- **One supplier is entered twice.** Its records rank 11th and 13th by spend. Merged, it is number 4 with $45.0M.
+- **12 purchase order lines have a price that is about 100 times too high.** They show $4.47M of spend. At normal prices it is $44.8K.
+- **Buyers report savings of two kinds.** $4.57M are real price cuts. $8.29M are announced increases that were negotiated down. Yupana never adds the two together.
+
+<!-- Screenshot: Data health page (docs/img/data_health.png) -->
+<!-- Screenshot: Analyst answering the demo question (docs/img/analyst.png) -->
+<!-- Screenshot: negotiation brief with its sources (docs/img/brief.png) -->
+
+## Why you can trust an answer
+
+The language model plans, writes one SQL query and explains the result. Python decides whether the answer may be shown.
+
+1. **Definitions first.** [data/metrics.yaml](data/metrics.yaml) defines every metric once. The pages, the SQL and the model all use it. If a question names something that is not defined there, the analyst asks instead of guessing.
+2. **A guard on the SQL.** Only one `SELECT` over known tables gets through, and the database is opened read only as well.
+3. **Checks on the plan.** The query must read the metric from its own table, over the period the answer states. It may not count an order twice, type a number into the result, or add hard savings to cost avoidance. A plan that fails goes back with the reason, at most twice.
+4. **Checks on the words.** If the explanation has a number that is not in the result, it is written again or dropped.
+5. **The same idea for the negotiation brief.** Python writes numbered facts, the model writes the brief from them and cites them. Every point must cite a fact, and every number must stand in a fact it cites. Each citation opens the rows behind it.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    gen["data/gen.py<br/>synthetic SAP tables"] --> raw["Raw views<br/>errors included"]
+    raw --> quality["engine/quality.py<br/>four data checks"]
+    quality --> clean["Clean views<br/>duplicates merged, bad fields blank"]
+    yaml["data/metrics.yaml<br/>definitions"] --> engine
+    clean --> engine["engine/<br/>metrics, risk, scores"]
+    engine --> tables["Ready made metric tables"]
+    engine --> pages["Streamlit pages"]
+    quality --> pages
+    yaml --> analyst["ai/agent.py<br/>analyst"]
+    tables --> analyst
+    engine --> brief["ai/brief.py<br/>negotiation brief"]
+    analyst --> pages
+    brief --> pages
+```
+
+| Folder | What is in it |
+|---|---|
+| `data/` | The generator and the metric definitions |
+| `engine/` | DuckDB views, data checks, metrics, order risk, scores |
+| `ai/` | Provider wrapper, SQL guard, plan checks, analyst, brief |
+| `ui/`, `views/` | Shared page parts and the five pages |
+| `eval/` | 30 questions, expected answers from the engine, the grader |
+
+Built with DuckDB, pandas, Streamlit, Plotly, sqlglot and Pydantic. The model can come from Anthropic or OpenAI; the provider is one setting.
+
+## Data
+
+The generator writes two years of history for one plant: 15 tables with SAP names (`EKKO`, `EKPO`, `EKBE`, `RESB`, `QALS` and others), about 6,500 purchase order lines, 58 suppliers after merging and 8 buyers. The seed is fixed, so everyone gets the same data for the same date.
+
+Eight stories are planted in it, such as the late sensor supplier and the duplicate record. Tests make sure that the engine finds each of them, on four different dates.
+
+There are two sets of views:
+
+- **Raw** views hold the tables as they come, errors included. The Data health page reads them, and the analyst only for questions about data errors.
+- **Clean** views merge duplicate suppliers and leave a wrong price or date empty, with a flag beside it. No row is dropped, and nothing is corrected silently. All metrics read these.
+
+## Metrics
+
+A few of the definitions. The full list is in [data/metrics.yaml](data/metrics.yaml).
+
+| Metric | Definition |
+|---|---|
+| Order at risk | A production order in the next 30 days that stock and open purchase orders do not cover, with the supplier's usual delay added |
+| Hard savings | Money saved against the last price paid for the same part and supplier |
+| Cost avoidance | An announced increase that was negotiated down. Always shown apart from hard savings |
+| OTIF | Lines received by the promised date with at least 98% of the quantity |
+| Quality drift | A monthly defect share above the upper limit of the supplier's own control chart |
+| Negotiation priority | 0 to 100 points from spend, contract gap, price increase, price spread, delivery and defects. The weights can be changed |
+
+## Evaluation
+
+[eval/questions.yaml](eval/questions.yaml) holds 30 questions. The expected answers are calculated by the engine, never typed. Each question is asked twice: with the metric definitions, and with the raw SAP tables only.
+
+| Run | With metrics.yaml | SAP tables only |
+|---|---|---|
+| Offline, with hand written plans instead of a model | 30 of 30 | 2 of 30 |
+| With a real model | not run yet | not run yet |
+
+The offline run tests the way from plan to grade, not a model. The hand written plans use the metric tables, so they have to fail when those are gone. The run with a real model is what will show how much the definitions help.
+
+## Run it
+
+You need [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone https://github.com/EstebanAnez/yupana.git
+cd yupana
+uv sync
+uv run python -m data.gen
+uv run streamlit run app.py
+```
+
+Everything except the Analyst and the brief works without a key. For those two, copy `.env.example` to `.env` and fill in the provider, two model names and the key.
+
+```bash
+bash scripts/check.sh                 # lint and all tests, no network needed
+uv run python -m eval.run             # offline evaluation, no key needed
+uv run python -m eval.run --live      # real model, 60 to 180 calls, costs money
+```
+
+To pin the date of the data, set `YUPANA_AS_OF`, for example `YUPANA_AS_OF=2026-12-20`, before you generate it.
+
+## Limits
+
+- The data is synthetic. Real SAP data has more tables, plants, currencies and kinds of errors.
+- The checks prove that a number comes from the right metric and rows. They cannot prove that the model understood the question, so every answer says how it was read.
+- In a brief, the numbers are checked against their sources. The judgment around them is not.
+- Order risk is a rule, not a forecast. It uses each supplier's average delay in the last 90 days.
+- Owner and status notes in the tables last for one browser session.
+
+## How it was built
+
+Built solo for ForgeHacks December 2026 with an AI coding agent, in this order: definitions, data with planted stories, engine, pages, analyst, evaluation, brief.
+
+- **The specification came first.** [docs/SPEC.md](docs/SPEC.md), [docs/UI.md](docs/UI.md) and the metric definitions were written before the code.
+- **Tests guard the stories.** If a change makes one of the eight planted stories disappear, the build fails.
+- **Every phase had a separate review.** A second agent compared the finished code with the specification, without changing it. The findings were fixed with tests. Examples: an order value that could be counted twice, a grader that failed right answers, and a filter that blamed the wrong supplier.
+- **Choices are written down.** [docs/DECISIONS.md](docs/DECISIONS.md) lists each one with its alternatives, and [docs/PROGRESS.md](docs/PROGRESS.md) is the build log.
