@@ -38,7 +38,7 @@ The careful colleague who checks before speaking.
 | Risk headline | 5 of 68 production orders are at risk: $11.9M. Main cause: Orisento's on time rate fell from 95% to 70%. | AI has identified critical supply chain threats. |
 | Analyst can't answer | I can't answer that from this data. The closest check is "receipts before PO". Run it? | Sorry, something went wrong. |
 | Empty state | No open exceptions. Last checked 9:42 AM. | All good here! |
-| Export done | Workbook ready: 9 tabs, live formulas. The Check tab matches the app. | Your amazing report has been generated! |
+| Export done | Workbook ready: 11 tabs, live formulas. The Check tab matches the app. | Your amazing report has been generated! |
 | Error | Couldn't reach Google Sheets. Your data is safe. Try again or download the .xlsx. | Error 500. |
 
 ## Color

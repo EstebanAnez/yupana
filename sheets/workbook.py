@@ -427,3 +427,44 @@ def readme(as_of: date, score: float, refreshed: datetime) -> Tab:
         ["Check", "Each Scorecard number next to Yupana's value. All must be TRUE."],
     ]  # fmt: skip
     return Tab("README", rows)
+
+
+# -------------------------------------------------------------------- the whole workbook
+
+
+@dataclass
+class Workbook:
+    """Every tab with its rows, plus the frames the pivot tables and the tracker read."""
+
+    tabs: dict[str, Tab]
+    lines: pd.DataFrame  # Raw_PO_Lines
+    tracked: pd.DataFrame  # the rows of Open_PO_Exceptions, in FILTER order
+    ids: list[str]  # suppliers, as the Scorecard lists them
+
+
+def build(con, now: datetime, fixes_kept: dict | None = None, tracker_kept: dict | None = None):
+    """The one builder behind Google Sheets and the .xlsx download. `*_kept` are what people typed
+    in Owner, Status and Notes, by record key, which a refresh keeps."""
+    fixes_kept, tracker_kept = fixes_kept or {}, tracker_kept or {}
+    lines, vendors = po_lines(con), suppliers(con)
+    fixes = fix_list(con)
+    for index, key in enumerate(fixes["key"]):
+        if key in fixes_kept:
+            fixes.loc[index, PEOPLE] = fixes_kept[key]
+    tracked = exceptions(lines)
+    people = [tracker_kept.get(key, ["", TRACKER_STATUSES[0], ""]) for key in tracked["key"]]
+    as_of = con.execute("SELECT as_of()").fetchall()[0][0]
+    score = quality.data_health_score(con)["score"]
+    ids = vendors["LIFNR"].tolist()
+    tabs = [
+        readme(as_of, score, now),
+        data_tab("Suppliers", vendors, SUPPLIER_COLUMNS),
+        data_tab("Raw_PO_Lines", lines, PO_COLUMNS, "key"),
+        data_tab("Raw_Receipts", receipts(con), RECEIPT_COLUMNS, "key"),
+        data_tab("Raw_Inspections", inspections(con), INSPECTION_COLUMNS),
+        data_tab("Data_Health", fixes, FIX_COLUMNS, "key"),
+        scorecard(ids),
+        check(ids, engine_values(con)),
+        exceptions_tab(people),
+    ]
+    return Workbook({tab.title: tab for tab in tabs}, lines, tracked, ids)

@@ -1,12 +1,38 @@
 """Send to Sheets from the pages: run one action and say plainly what happened."""
 
+import functools
 from collections.abc import Callable
 
 import streamlit as st
 
+from data import gen
+from engine import db
 from sheets import client as sheets_client
-from sheets import export, verify
-from ui import brand
+from sheets import export, verify, xlsx
+from ui import brand, data
+
+XLSX_NAME = "kestrova-supply-chain.xlsx"
+XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+@functools.lru_cache(maxsize=1)
+def _xlsx_for(version: int) -> bytes:
+    """Built once per data version, on its own read only connection: it runs on its own thread."""
+    con = db.connect(gen.RAW_DIR)
+    try:
+        return xlsx.write(con)
+    finally:
+        con.close()
+
+
+def _xlsx() -> bytes:
+    return _xlsx_for(data.version())
+
+
+def download(key: str) -> None:
+    """The same workbook as an .xlsx file. It is built when clicked, not when the page draws."""
+    st.download_button("Download .xlsx", _xlsx, file_name=XLSX_NAME, mime=XLSX_TYPE, key=key,
+                       icon=":material/download:", on_click="ignore")  # fmt: skip
 
 
 @st.cache_resource(show_spinner=False)
@@ -15,12 +41,17 @@ def _created() -> dict:
     return {}
 
 
-def run(action: Callable):
-    """`action(client, spreadsheet_id, share_with)` writes and returns the workbook, or None."""
+def run(action: Callable, offer_xlsx: bool = False):
+    """`action(client, spreadsheet_id, share_with)` writes and returns the workbook, or None.
+
+    With `offer_xlsx`, a failure also offers the same workbook as an .xlsx download.
+    """
     try:
         client = sheets_client.connect()
     except sheets_client.NotSetUp as missing:
         st.info(str(missing), icon=":material/cloud_off:")
+        if offer_xlsx:
+            download("xlsx_not_set_up")
         return None
     found = sheets_client.settings()
     made = _created()
@@ -28,7 +59,10 @@ def run(action: Callable):
         with st.spinner("Writing to Google Sheets…"):
             book = action(client, found.spreadsheet_id or made.get("id", ""), found.share_email)
     except Exception as error:  # Google's errors come in many types; all get a plain message
-        st.warning(sheets_client.plain(error), icon=":material/error:")
+        instead = "the .xlsx" if offer_xlsx else "the CSV"
+        st.warning(sheets_client.plain(error, instead), icon=":material/error:")
+        if offer_xlsx:
+            download("xlsx_after_error")
         return None
     if not found.spreadsheet_id:
         made["id"] = book.id
@@ -51,7 +85,7 @@ def send_workbook(con) -> None:
         counts["read back"] = verify.tally(book)  # reading the Check tab can fail like writing
         return book
 
-    book = run(build)
+    book = run(build, offer_xlsx=True)
     if book is not None:
         _ready(book.url, *counts["read back"])
 
@@ -69,4 +103,6 @@ def _ready(url: str, matching: int, total: int) -> None:
     st.html(f'<div class="yp-panel" style="font-size:15px">{badge}&nbsp; {brand.e(words)}</div>')
     if not passed:
         st.caption("Run `uv run python -m sheets.verify` to list each total that differs.")
-    st.link_button("Open in Google Sheets", url, type="primary", icon=":material/open_in_new:")
+    with st.container(horizontal=True):
+        st.link_button("Open in Google Sheets", url, type="primary", icon=":material/open_in_new:")
+        download("xlsx_ready")

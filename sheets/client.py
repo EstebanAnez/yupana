@@ -28,7 +28,7 @@ def settings() -> Settings:
     return Settings(config.get("SHEETS_SPREADSHEET_ID"), config.get("SHEETS_SHARE_EMAIL"))
 
 
-def plain(error: Exception) -> str:
+def plain(error: Exception, instead: str = "the CSV") -> str:
     """What went wrong with Google, in words a user can act on. No response body, no secrets."""
     words = str(error)
     if "storageQuotaExceeded" in words or "storage quota" in words.lower():
@@ -46,7 +46,7 @@ def plain(error: Exception) -> str:
     code = status or "no code"
     return (
         f"Couldn't reach Google Sheets ({type(error).__name__}, {code}). Your data is safe. "
-        "Try again, or download the CSV."
+        f"Try again, or download {instead}."
     )
 
 

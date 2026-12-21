@@ -13,7 +13,7 @@ from datetime import datetime
 
 import pandas as pd
 
-from engine import db, quality
+from engine import db
 from sheets import workbook as wb
 from sheets.client import connect, settings
 from sheets.workbook import Tab
@@ -118,30 +118,18 @@ def export(
     book = open_workbook(client, spreadsheet_id, share_with)
     tabs = Tabs(book)
     fresh = tabs.get("Check") is None
-    fixes_kept, tracker_kept = tabs.people("Data_Health"), tabs.people("Open_PO_Exceptions")
-
-    lines, vendors = wb.po_lines(con), wb.suppliers(con)
-    fixes = wb.fix_list(con)
-    for index, key in enumerate(fixes["key"]):
-        if key in fixes_kept:
-            fixes.loc[index, wb.PEOPLE] = fixes_kept[key]
-    tracked = wb.exceptions(lines)
-    people = [tracker_kept.get(key, ["", wb.TRACKER_STATUSES[0], ""]) for key in tracked["key"]]
-
-    as_of = con.execute("SELECT as_of()").fetchall()[0][0]
-    score = quality.data_health_score(con)["score"]
-    ids = vendors["LIFNR"].tolist()
+    built = wb.build(
+        con, now or datetime.now(), tabs.people("Data_Health"), tabs.people("Open_PO_Exceptions")
+    )
+    ids = built.ids
     # Data first: the formula tabs refer to it.
-    tabs.write(wb.readme(as_of, score, now or datetime.now()))
-    tabs.write(wb.data_tab("Suppliers", vendors, wb.SUPPLIER_COLUMNS))
-    tabs.write(wb.data_tab("Raw_PO_Lines", lines, wb.PO_COLUMNS, "key"))
-    tabs.write(wb.data_tab("Raw_Receipts", wb.receipts(con), wb.RECEIPT_COLUMNS, "key"))
-    tabs.write(wb.data_tab("Raw_Inspections", wb.inspections(con), wb.INSPECTION_COLUMNS))
-    tabs.write(wb.data_tab("Data_Health", fixes, wb.FIX_COLUMNS, "key"))
+    for title in ("README", "Suppliers", "Raw_PO_Lines", "Raw_Receipts", "Raw_Inspections",
+                  "Data_Health"):  # fmt: skip
+        tabs.write(built.tabs[title])
     if fresh or tabs.scorecard_vendors() != ids:
-        tabs.write(wb.scorecard(ids))
-    tabs.write(wb.check(ids, wb.engine_values(con)))
-    tabs.write(wb.exceptions_tab(people))
+        tabs.write(built.tabs["Scorecard"])
+    tabs.write(built.tabs["Check"])
+    tabs.write(built.tabs["Open_PO_Exceptions"])
     for title in ("Spend_by_Buyer", "Spend_by_Category"):
         tabs.sheet(title, 30, 4)
     if fresh:

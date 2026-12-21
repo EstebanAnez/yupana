@@ -20,6 +20,7 @@ dependencies = [
     "scikit-learn>=1.10",
     "gspread>=6.2",
     "google-auth>=2.60",
+    "openpyxl==3.1.5",
 ]
 
 [dependency-groups]

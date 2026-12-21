@@ -457,6 +457,7 @@ def test_the_workbook_dialog_shows_its_tabs_and_the_check_read_back(app, monkeyp
     compared = sum(1 for row in book.worksheet("Check").get_all_values()[3:] if row[0])
     assert f"Check tab: {compared} of {compared} totals match the app" in shown
     assert "Verified" in shown
+    assert "Download .xlsx" in [b.label for b in app.get("download_button")]
 
 
 def test_a_failed_read_back_of_the_check_tab_is_a_calm_warning(app, monkeypatch):
@@ -476,3 +477,12 @@ def test_a_failed_read_back_of_the_check_tab_is_a_calm_warning(app, monkeypatch)
     show(app)
     next(b for b in app.button if b.label == "Send fix list to Sheets").click().run()
     assert not app.exception and "Couldn't reach Google Sheets" in app.warning[0].value
+    assert "download the .xlsx" in app.warning[0].value
+    assert "Download .xlsx" in [b.label for b in app.get("download_button")]
+
+
+def test_without_google_sheets_the_workbook_is_offered_as_xlsx(app):
+    show(app)
+    next(b for b in app.button if b.label == "Send fix list to Sheets").click().run()
+    assert not app.exception and "not set up" in app.info[0].value
+    assert "Download .xlsx" in [b.label for b in app.get("download_button")]
