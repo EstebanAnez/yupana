@@ -127,12 +127,12 @@ PLANS: dict[str, Plan] = {
             SELECT buyer_name, sum(cost_avoidance) AS cost_avoidance FROM avoidance_lines
             WHERE {ORDERED} GROUP BY buyer_name
         )
-        SELECT buyer_name, cost_avoidance, coalesce(hard_savings, 0) AS hard_savings
-        FROM avoided LEFT JOIN hard USING (buyer_name)
-        WHERE cost_avoidance > 4 * coalesce(hard_savings, 0) ORDER BY cost_avoidance DESC""",
+        SELECT buyer_name, cost_avoidance, hard_savings,
+            cost_avoidance / hard_savings AS times_hard_savings
+        FROM avoided JOIN hard USING (buyer_name) ORDER BY times_hard_savings DESC""",
         """buyer_name:Buyer:text | cost_avoidance:Cost avoidance:usd
-        | hard_savings:Hard savings:usd""",
-        "Mostly cost avoidance:buyer_name:first | Cost avoidance:cost_avoidance:first",
+        | hard_savings:Hard savings:usd | times_hard_savings:Times hard savings:points""",
+        "Most avoidance for its savings:buyer_name:first | Cost avoidance:cost_avoidance:first",
         by="buyer",
     ),
     "q08": plan(
@@ -166,10 +166,17 @@ PLANS: dict[str, Plan] = {
         by="supplier",
     ),
     "q11": plan(
-        "production_order_risk",
-        """SELECT DISTINCT p.AUFNR, o.GSTRP, p.vendor_name, p.component, p.on_time
-        FROM order_risk_parts p JOIN order_risk o USING (AUFNR)
-        WHERE p.reasons LIKE '%late_supplier%' ORDER BY o.GSTRP""",
+        "on_time",
+        """SELECT DISTINCT o.AUFNR, o.GSTRP, v.vendor_name, m.MAKTX AS component,
+            v.on_time_recent AS on_time
+        FROM clean_AFKO o JOIN clean_RESB r ON r.AUFNR = o.AUFNR
+        JOIN clean_EKPO p ON p.MATNR = r.MATNR JOIN clean_EKKO k ON k.EBELN = p.EBELN
+        JOIN clean_EKET e ON e.EBELN = p.EBELN AND e.EBELP = p.EBELP
+        JOIN vendor_facts v ON v.LIFNR = k.LIFNR JOIN clean_MARA m ON m.MATNR = r.MATNR
+        WHERE o.GSTRP BETWEEN as_of() AND as_of() + 30 AND e.EINDT > as_of()
+            AND v.on_time_recent < 0.8 AND NOT EXISTS (
+                SELECT 1 FROM clean_EKBE b WHERE b.EBELN = p.EBELN AND b.EBELP = p.EBELP)
+        ORDER BY o.GSTRP""",
         """AUFNR:Order:text | GSTRP:Starts:date | vendor_name:Late supplier:text
         | component:Component:text | on_time:On time:percent""",
         "Orders that depend on late suppliers:AUFNR:count",
@@ -281,11 +288,10 @@ PLANS: dict[str, Plan] = {
     ),
     "q23": plan(
         "maverick_spend",
-        f"""SELECT sum(spend) AS maverick_spend, count(*) AS lines
-        FROM maverick_lines WHERE NOT preferred AND {ORDERED}""",
-        "maverick_spend:Spend:usd | lines:PO lines:count",
-        "Spend that skipped a contract:maverick_spend:first",
-        filters=("non preferred suppliers",),
+        f"""SELECT sum(paid_above_contract) AS paid_above_contract, count(*) AS lines
+        FROM maverick_lines WHERE {ORDERED}""",
+        "paid_above_contract:Paid above contract:usd | lines:PO lines:count",
+        "Paid above contract:paid_above_contract:first",
     ),
     "q24": words(
         "clarify",

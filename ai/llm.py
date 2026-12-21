@@ -5,7 +5,7 @@ Every call asks for one structured reply: a Pydantic model that the provider fil
 
 import os
 from collections.abc import Callable
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 import anthropic
 import openai
@@ -25,6 +25,15 @@ class NoKey(LLMError):
     """No provider is set up on this computer."""
 
 
+class Tokens(NamedTuple):
+    """What one call used. The evaluation estimates its cost from this."""
+
+    model: str
+    new: int  # input that was not in the provider's cache
+    cached: int
+    output: int
+
+
 class LLM(Protocol):
     def ask(
         self, system: str, messages: list[dict], schema: type[BaseModel], smart: bool = False
@@ -35,6 +44,7 @@ class AnthropicLLM:
     def __init__(self, models: dict[str, str], client: anthropic.Anthropic | None = None):
         self.models = models
         self.client = client or anthropic.Anthropic(timeout=TIMEOUT)
+        self.usage: list[Tokens] = []
 
     def ask(self, system, messages, schema, smart=False):
         try:
@@ -48,6 +58,10 @@ class AnthropicLLM:
             )
         except (anthropic.AnthropicError, ValidationError) as error:
             raise _explain(error) from error
+        if used := getattr(reply, "usage", None):
+            cached = used.cache_read_input_tokens or 0
+            new = used.input_tokens + (used.cache_creation_input_tokens or 0)
+            self.usage.append(Tokens(reply.model, new, cached, used.output_tokens))
         if reply.stop_reason == "refusal":
             raise LLMError("The AI model declined this request. Try asking it another way.")
         if reply.parsed_output is None:
@@ -59,6 +73,7 @@ class OpenAILLM:
     def __init__(self, models: dict[str, str], client: openai.OpenAI | None = None):
         self.models = models
         self.client = client or openai.OpenAI(timeout=TIMEOUT)
+        self.usage: list[Tokens] = []
 
     def ask(self, system, messages, schema, smart=False):
         try:
@@ -71,6 +86,10 @@ class OpenAILLM:
             )
         except (openai.OpenAIError, ValidationError) as error:
             raise _explain(error) from error
+        if used := getattr(reply, "usage", None):
+            cached = used.input_tokens_details.cached_tokens
+            new = used.input_tokens - cached
+            self.usage.append(Tokens(reply.model, new, cached, used.output_tokens))
         if reply.output_parsed is None:
             raise LLMError("The AI model gave no usable answer. Try asking it another way.")
         return reply.output_parsed

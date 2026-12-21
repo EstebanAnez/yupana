@@ -15,6 +15,9 @@ defaults:
     last N months: rolling, date > as_of() - INTERVAL N MONTH AND date <= as_of()
     next month: the next 30 days, as in production_order_risk
     right now, recently: the last 90 days, or the last 3 months for defect_p_chart
+  terms:  # words that belong to no single metric
+    open purchase order line: a PO line with a promised date (EINDT) after as_of() and no goods receipt, as in production_order_risk
+    late supplier: on_time share below 80 percent over the last 90 days, as in the late_supplier reason of production_order_risk
   price: "NETPR / PEINH, called price below"
   non_addressable_categories: [MRO, ITSW]
   clean_views: "Every metric reads the clean_* views (engine/db.py). They map duplicate vendors to one golden LIFNR and leave flagged values out by blanking the bad field, not by dropping the row: clean_EKPO.NETPR is NULL when price_unit_error is true, clean_EKBE.BUDAT is NULL when gr_before_po is true. SUM and AVG skip NULL, so each check affects only the metrics in its excluded_from list. Data health reads the raw views."

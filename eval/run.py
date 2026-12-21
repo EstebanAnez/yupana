@@ -1,12 +1,15 @@
 """Asks the analyst all 30 questions, with and without metrics.yaml, and grades the answers.
 
-    uv run python -m eval.run           offline: reference plans, checks the path, not a model
-    uv run python -m eval.run --live    the real model from .env: 60 to 180 API calls, costs money
+    uv run python -m eval.run                        offline: checks the path, not a model
+    uv run python -m eval.run --live                 the real model from .env: costs money
+    uv run python -m eval.run --live --only q07 q11  asks these again, after a fix in the analyst
 
-A live run writes eval/results.md for the README.
+A live run keeps every answer in eval/results.json and writes eval/results.md. Asking again never
+replaces the first result: both are shown.
 """
 
 import argparse
+import json
 import re
 import sys
 import time
@@ -18,10 +21,14 @@ import yaml
 
 from ai import agent, llm
 from engine import db
+from engine.config import definitions
 from eval import reference
 from eval.fill_expected import FILE
 
-RESULTS = Path(__file__).parent / "results.md"
+RESULTS = Path(__file__).parent / "results.json"
+WITH, WITHOUT = "With metrics.yaml", "SAP tables only"
+# USD per million tokens: new input, cached input, output. From the providers' price pages.
+PRICES = {"gpt-5.4-mini": (0.75, 0.075, 4.50)}
 TOLERANCE = 0.005  # an amount rounded for reading, such as $49.2M, is still right
 SHARE_TOLERANCE = 0.0005  # shares show one decimal: 96.5% is right for 0.9654, 96.9% is not
 
@@ -42,7 +49,7 @@ def grade(expected: dict | str, answer: agent.Answer) -> bool:
     rows = answer.rows
     if rows.empty or not any(expected.values()):  # on January 2 "this year" may still be empty
         return rows.empty and not any(expected.values())
-    if "why" in expected and not _says_why(rows, expected["why"]):
+    if "reasons" in expected and not _has_reasons(rows, expected["reasons"]):
         return False
     if "first" in expected:
         return bool(set(_texts(rows.iloc[0])) & {_text(name) for name in expected["first"]})
@@ -128,12 +135,18 @@ def _has_ranking(rows: pd.DataFrame, wanted: list[list[str]]) -> bool:
     return all(set(_texts(row)) & {_text(name) for name in names} for (_, row), names in pairs)
 
 
-def _says_why(rows: pd.DataFrame, wanted: dict[str, list[str]]) -> bool:
-    """The rows of every order name a missing part, its supplier or a reason."""
+def _has_reasons(rows: pd.DataFrame, wanted: dict[str, list[str]]) -> bool:
+    """The rows of every order name all of its reasons and no other one."""
+    known = definitions()["metrics"]["production_order_risk"]["reasons"]
     lines = [" ".join(_texts(row)).replace("_", " ") for _, row in rows.iterrows()]
     return all(
-        any(_text(word) in line for line in lines if _text(name) in line for word in words)
-        for name, words in wanted.items()
+        {
+            reason
+            for reason in known
+            if any(_text(name) in line and reason.replace("_", " ") in line for line in lines)
+        }
+        == set(reasons)
+        for name, reasons in wanted.items()
     )
 
 
@@ -157,7 +170,7 @@ def _has_table(rows: pd.DataFrame, wanted: dict[str, float]) -> bool:
 
 
 def run(con, model: llm.LLM, questions: list[dict], with_definitions: bool, workers: int = 4):
-    """One row per question: graded result, kind of answer, tries and seconds."""
+    """One row per question: the graded result and enough of the answer to see what went wrong."""
 
     def one(question: dict) -> dict:
         start = time.perf_counter()
@@ -178,39 +191,112 @@ def run(con, model: llm.LLM, questions: list[dict], with_definitions: bool, work
             "correct": correct,
             "kind": answer.kind,
             "tries": answer.attempts,
-            "seconds": time.perf_counter() - start,
+            "seconds": round(time.perf_counter() - start, 1),
             "no_reply": answer.kind == "failed" and answer.plan is None,  # not the model's fault
             "problem": answer.message if answer.kind == "failed" else "",
+            "sent_back": answer.problems,
+            "message": answer.message,
+            "headlines": answer.headlines,
+            "sql": answer.sql or (answer.plan.sql if answer.plan else ""),
+            "rows": answer.rows.head(20).astype(str).to_dict("records"),
         }
 
     with ThreadPoolExecutor(workers) as pool:
         return pd.DataFrame(pool.map(one, questions))
 
 
-def report(results: dict[str, pd.DataFrame], model: str, as_of) -> str:
-    """The table for the README."""
+def run_live(con, model: llm.LLM, questions: list[dict], with_definitions: bool) -> pd.DataFrame:
+    """Like run, but a question that got no reply, such as from a busy provider, is asked again."""
+    rows = run(con, model, questions, with_definitions)
+    for _ in range(2):
+        missing = set(rows.loc[rows["no_reply"], "id"])
+        if not missing or len(missing) == len(rows):  # all of them: a wrong key or model name
+            break
+        time.sleep(30)
+        again = run(con, model, [q for q in questions if q["id"] in missing], with_definitions, 1)
+        rows = pd.concat([rows[~rows["id"].isin(missing)], again]).sort_values("id")
+    return rows.reset_index(drop=True)
+
+
+def cost(usage: list[llm.Tokens]) -> dict:
+    """Tokens of all calls and what they cost at list prices, or None for an unknown model."""
+    total = {"calls": len(usage), "new": 0, "cached": 0, "output": 0, "usd": 0.0}
+    for used in usage:
+        total["new"] += used.new
+        total["cached"] += used.cached
+        total["output"] += used.output
+        # A reply names the dated version of a model: gpt-5.4-mini-2026-03-17.
+        name = re.sub(r"-20\d\d-?\d\d-?\d\d$", "", used.model)
+        if name not in PRICES:
+            total["usd"] = None
+        elif total["usd"] is not None:
+            amounts = zip((used.new, used.cached, used.output), PRICES[name], strict=True)
+            total["usd"] += sum(tokens * price / 1e6 for tokens, price in amounts)
+    return total
+
+
+def report(saved: dict) -> str:
+    """The results as Markdown, from what a run saved."""
+    runs, again = saved["runs"], saved.get("again", {})
     lines = [
-        f"30 questions, data as of {as_of}, model {model}.",
+        f"30 questions, data as of {saved['as_of']}, model {saved['model']}.",
         "",
-        "| Analyst | Correct | Accuracy | Average tries | Median seconds |",
-        "|---|---|---|---|---|",
+        "| Analyst | Correct | Accuracy | Average tries | Median seconds | Cost |",
+        "|---|---|---|---|---|---|",
     ]
-    for name, rows in results.items():
-        lines.append(
+
+    def line(name: str, rows: pd.DataFrame, spent: dict | None) -> str:
+        price = f"${spent['usd']:.2f}" if spent and spent["usd"] is not None else "–"
+        return (
             f"| {name} | {rows['correct'].sum()} of {len(rows)} | {rows['correct'].mean():.0%} "
-            f"| {rows['tries'].mean():.1f} | {rows['seconds'].median():.1f} |"
+            f"| {rows['tries'].mean():.1f} | {rows['seconds'].median():.1f} | {price} |"
         )
-    lines += ["", f"| Question | {' | '.join(results)} |", f"|---|{'---|' * len(results)}"]
-    for index, question in enumerate(next(iter(results.values()))["question"]):
-        marks = " | ".join("✓" if r["correct"].iloc[index] else "✗" for r in results.values())
-        lines.append(f"| {question} | {marks} |")
+
+    marks = {}
+    for name, rows in runs.items():
+        lines.append(line(name, pd.DataFrame(rows), saved["cost"].get(name)))
+        marks[name] = {row["id"]: "✓" if row["correct"] else "✗" for row in rows}
+    if again:
+        fixed = pd.DataFrame([again.get(row["id"], row) for row in runs[WITH]])
+        title = f"{WITH}, after fixes ({len(again)} questions asked again)"
+        lines.append(line(title, fixed, saved["cost"].get("again")))
+        for key, row in again.items():
+            marks[WITH][key] += ", then " + ("✓" if row["correct"] else "✗")
+    lines += ["", f"| | Question | {' | '.join(runs)} |", f"|---|---|{'---|' * len(runs)}"]
+    for row in next(iter(runs.values())):
+        cells = " | ".join(marks[name][row["id"]] for name in runs)
+        lines.append(f"| {row['id']} | {row['question']} | {cells} |")
     return "\n".join(lines) + "\n"
+
+
+def _live(con, questions: list[dict], as_of, only: list[str]) -> dict:
+    try:
+        model = llm.from_env()
+    except llm.NoKey as error:
+        raise SystemExit(str(error)) from error
+    if only:
+        saved = json.loads(RESULTS.read_text(encoding="utf-8"))
+        rows = run_live(con, model, [q for q in questions if q["id"] in only], True)
+        saved["again"] = saved.get("again", {}) | {r["id"]: r for r in rows.to_dict("records")}
+        before = saved["cost"].get("again")
+        spent = cost(model.usage)
+        if before:
+            spent = {k: None if None in (v, before[k]) else v + before[k] for k, v in spent.items()}
+        saved["cost"]["again"] = spent
+        return saved
+    saved = {"model": model.models["fast"], "as_of": str(as_of), "runs": {}, "cost": {}}
+    for name in (WITH, WITHOUT):
+        first = len(model.usage)
+        saved["runs"][name] = run_live(con, model, questions, name == WITH).to_dict("records")
+        saved["cost"][name] = cost(model.usage[first:])
+    return saved
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--live", action="store_true", help="use the real model (costs money)")
-    live = parser.parse_args().live
+    parser.add_argument("--only", nargs="+", default=[], metavar="ID", help="ask these again")
+    options = parser.parse_args()
     document, con = load(), db.connect()
     as_of = con.execute("SELECT as_of()").fetchall()[0][0]
     if document.get("as_of") != as_of:
@@ -220,34 +306,36 @@ def main() -> None:
             "answers with uv run python -m eval.fill_expected"
         )
     questions = document["questions"]
-    if live:
-        try:
-            model = llm.from_env()
-        except llm.NoKey as error:
-            raise SystemExit(str(error)) from error
-        name = model.models["fast"]
+    if options.live:
+        saved = _live(con, questions, as_of, options.only)
     else:
-        model, name = reference.fake_llm(questions), "none, reference plans"
-    results = {
-        "With metrics.yaml": run(con, model, questions, True),
-        "SAP tables only": run(con, model, questions, False),
-    }
-    text = report(results, name, as_of)
+        model = reference.fake_llm(questions)
+        saved = {"model": "none, reference plans", "as_of": str(as_of), "cost": {}, "runs": {
+            name: run(con, model, questions, name == WITH).to_dict("records")
+            for name in (WITH, WITHOUT)
+        }}  # fmt: skip
+    text = report(saved)
     sys.stdout.reconfigure(encoding="utf-8")  # Windows cannot print ✓ into a file otherwise
     print(text)
-    for title, rows in results.items():
-        wrong = rows[~rows["correct"]]
-        print(f"{title}, not correct: {', '.join(wrong['id'] + ' ' + wrong['kind']) or 'none'}")
-        for row in rows[rows["no_reply"]].itertuples():
-            print(f"  {row.id} got no reply: {row.problem}")
-    if any(rows["no_reply"].any() for rows in results.values()):
-        print("Not saved: some questions got no reply, so the accuracy says nothing. Run it again.")
-    elif live:
-        RESULTS.write_text(text, encoding="utf-8", newline="\n")
-        print(f"Saved {RESULTS}")
-    else:
+    asked = {**saved["runs"], "Asked again": list(saved.get("again", {}).values())}
+    for title, rows in asked.items():
+        wrong = [f"{row['id']} {row['kind']}" for row in rows if not row["correct"]]
+        print(f"{title}, not correct: {', '.join(wrong) or 'none'}")
+        for row in rows:
+            if row["no_reply"]:
+                print(f"  {row['id']} got no reply: {row['problem']}")
+    if not options.live:
         print("Offline run: it checks the path from plan to grade and says nothing about a model.")
         print("Without metrics.yaml the reference plans have to fail: their tables are not there.")
+    elif any(row["no_reply"] for rows in asked.values() for row in rows):
+        spare = RESULTS.with_suffix(".incomplete.json")
+        spare.write_text(json.dumps(saved, indent=1, default=str), encoding="utf-8")
+        print(f"Some questions got no reply, so this is no result. The answers are in {spare}")
+    else:
+        kept = json.dumps(saved, indent=1, ensure_ascii=False, default=str)
+        RESULTS.write_text(kept + "\n", encoding="utf-8", newline="\n")
+        RESULTS.with_suffix(".md").write_text(text, encoding="utf-8", newline="\n")
+        print(f"Saved {RESULTS} and results.md. Cost: {saved['cost']}")
 
 
 if __name__ == "__main__":

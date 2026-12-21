@@ -122,7 +122,7 @@ def test_rows_open_drawers_and_show_their_total(app, one_world):
 
 
 def test_a_row_opens_the_same_drawer_as_the_other_pages(app):
-    ask(app, "Which production orders starting in the next 30 days are at risk, and why?")
+    ask(app, AT_RISK)
     order = app.session_state["chat"][0].rows["AUFNR"].iloc[0]
     app.session_state["drawer"] = ("order", order)
     app.run()

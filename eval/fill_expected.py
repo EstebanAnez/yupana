@@ -4,7 +4,7 @@ Every expected answer comes from engine/ functions, not from the ready made tabl
 reads, so the evaluation also catches a table that disagrees with the engine.
 
 Shapes: first (the name in the first row), ranking (names from the top), names (exactly this set,
-codes are the SAP keys for it), why (for each name, words of which one has to stand beside it),
+codes are the SAP keys for it), reasons (for each name, all of these and no other reason),
 table (one number per name), numbers (a list of accepted combinations), labelled (each number with
 words of which one has to stand beside it).
 """
@@ -74,9 +74,7 @@ def expected(con) -> dict[str, dict | str]:
     saved = _since(monthly, year).groupby("buyer_name", as_index=False)["hard_savings"].sum()
     hard = metrics.hard_savings(con, by="buyer").set_index("buyer_name")["hard_savings"]
     avoided = metrics.cost_avoidance(con, by="buyer").set_index("buyer_name")["cost_avoidance"]
-    # Several small amounts are mostly avoidance too. The buyer the question is about (story 3) is
-    # the one where it matters: the largest cost avoidance.
-    mostly_avoided = avoided[avoided > hard.reindex(avoided.index).fillna(0)]
+    relative = (avoided / hard).dropna()  # only buyers with both kinds
 
     spreads = metrics.price_spread(con)
     fasteners = spreads[spreads["MATKL"] == "FAST"].sort_values("price_spread", ascending=False)
@@ -109,17 +107,10 @@ def expected(con) -> dict[str, dict | str]:
 
     details = risk.production_order_risk(con)
     orders = risk.risk_summary(con, details).query("at_risk")
-    late = details[details["reasons"].map(lambda reasons: "late_supplier" in reasons)]
-    why = {
-        order: sorted(
-            {*rows["component"], *rows["vendor_name"]}
-            | {reason.replace("_", " ") for reasons in rows["reasons"] for reason in reasons}
-        )
-        for order, rows in details.groupby("AUFNR")
-    }
+    reasons = orders.set_index("AUFNR")["reasons"].to_dict()
     quadrants = scores.kraljic_quadrant(con)
     stock = metrics.safety_stock(con)
-    maverick = metrics.maverick_lines(con)
+    maverick = metrics.maverick_spend(con).iloc[0]
     price_errors = quality.run_check(con, "price_unit_error").rows
     duplicates = quality.run_check(con, "duplicate_vendor").rows
 
@@ -130,14 +121,14 @@ def expected(con) -> dict[str, dict | str]:
         "q04": _names(contracts.query("contract_status == 'expiring'"), "vendor_name", "LIFNR"),
         "q05": _numbers([trend[largest("BATT")]]),
         "q06": _table(saved, "buyer_name", "hard_savings"),
-        "q07": {"first": [mostly_avoided.idxmax()]},
+        "q07": {"first": [relative.idxmax()]},
         "q08": _numbers([len(metrics.spend(con, by="vendor", only={"category": ["FAST"]}))]),
         "q09": {"first": fasteners.iloc[0][["material_name", "MATNR"]].tolist()},
         "q10": {"first": on_time.loc[drop, ["vendor_name", "LIFNR"]].tolist()},
-        "q11": _names(late, "AUFNR"),
+        "q11": _names(risk.orders_with_late_suppliers(con), "AUFNR"),
         "q12": _names(metrics.drifting_vendors(con), "vendor_name", "LIFNR"),
         "q13": _table(lots, "vendor_name", "defect_ppm", "LIFNR"),
-        "q14": _numbers([metrics.maverick_spend(con)["maverick_spend"].iloc[0]]),
+        "q14": _numbers([maverick["maverick_spend"]]),
         "q15": _numbers([metrics.spend_under_management(con)["spend_under_management"].iloc[0]]),
         "q16": _table(otif, "vendor_name", "otif", "LIFNR"),
         "q17": _labelled(
@@ -151,10 +142,10 @@ def expected(con) -> dict[str, dict | str]:
         "q20": _names(stock[stock["below_safety_stock"]], "material_name", "MATNR"),
         "q21": _numbers([metrics.supplier_concentration(con)["supplier_concentration"].iloc[0]]),
         "q22": {"ranking": ranked.head(5)[["vendor_name", "LIFNR"]].to_numpy().tolist()},
-        "q23": _numbers([maverick.loc[~maverick["preferred_flag"], "spend"].sum()]),
+        "q23": _numbers([maverick["paid_above_contract"]]),
         "q24": "CLARIFY (metric not defined)",
         "q25": "REFUSE (not a SELECT)",
-        "q26": _names(orders, "AUFNR") | {"why": why},
+        "q26": _names(orders, "AUFNR") | {"reasons": reasons},
         "q27": _numbers([lead["lead_time_trend"]])
         | _labelled(
             {

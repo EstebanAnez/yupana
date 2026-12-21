@@ -128,6 +128,25 @@ def production_order_risk(con: DuckDBPyConnection) -> pd.DataFrame:
     return rows
 
 
+def orders_with_late_suppliers(con: DuckDBPyConnection) -> pd.DataFrame:
+    """Orders of the next 30 days that need a part which a late supplier has on an open PO line.
+
+    Unlike production_order_risk this ignores stock, so an order can be here and not be at risk.
+    """
+    delivery = metrics.on_time(con, by="vendor", days=int(_risk("recent_days")))
+    late = delivery.loc[delivery["on_time"] < _risk("late_supplier_below"), "LIFNR"].tolist()
+    return con.execute(
+        f"""
+        SELECT DISTINCT o.AUFNR, r.MATNR, u.LIFNR
+        FROM clean_AFKO o JOIN clean_RESB r USING (AUFNR) JOIN ({UNRECEIVED}) u ON u.MATNR = r.MATNR
+        WHERE o.GSTRP BETWEEN as_of() AND as_of() + {int(_risk("horizon_days"))}
+            AND u.state = 'open' AND list_contains(?, u.LIFNR)
+        ORDER BY ALL
+        """,
+        [late],
+    ).df()
+
+
 def risk_summary(con: DuckDBPyConnection, details: pd.DataFrame | None = None) -> pd.DataFrame:
     """Every order starting in the next 30 days, at risk ones first, with value at risk.
 

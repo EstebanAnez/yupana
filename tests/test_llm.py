@@ -62,6 +62,26 @@ def test_openai_gets_the_same_request_in_its_own_words():
     assert sent["instructions"] == "the system prompt" and sent["input"] == ASKED[1]
 
 
+def test_both_providers_report_tokens_the_same_way():
+    """Anthropic counts cached input apart, OpenAI inside the input."""
+    used = SimpleNamespace(
+        input_tokens=100, cache_read_input_tokens=900, cache_creation_input_tokens=0,
+        output_tokens=5,
+    )  # fmt: skip
+    reply = SimpleNamespace(
+        stop_reason="end_turn", parsed_output=Reply(text="Hi"), model="m", usage=used
+    )
+    claude = llm.AnthropicLLM(MODELS, client("anthropic", reply)[0])
+    used = SimpleNamespace(
+        input_tokens=1000, input_tokens_details=SimpleNamespace(cached_tokens=900), output_tokens=5
+    )
+    reply = SimpleNamespace(output_parsed=Reply(text="Hi"), model="m", usage=used)
+    gpt = llm.OpenAILLM(MODELS, client("openai", reply)[0])
+    for model in (claude, gpt):
+        model.ask(*ASKED)
+        assert model.usage == [llm.Tokens("m", 100, 900, 5)]
+
+
 def test_a_refusal_is_a_calm_error():
     fake, _ = client("anthropic", SimpleNamespace(stop_reason="refusal", parsed_output=None))
     with pytest.raises(llm.LLMError, match="declined"):

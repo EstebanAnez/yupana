@@ -6,10 +6,10 @@ import yaml
 
 from ai import agent
 from ai.agent import Answer
-from ai.llm import FakeLLM, LLMError
+from ai.llm import FakeLLM, LLMError, Tokens
 from eval import reference
 from eval.fill_expected import FILE, expected, fill
-from eval.run import grade, load, report, run
+from eval.run import WITH, WITHOUT, cost, grade, load, report, run
 from tests.conftest import DATES, make_world
 
 QUESTIONS = load()["questions"]
@@ -45,8 +45,24 @@ def test_the_reference_plans_agree_with_the_engine(world):
 def test_without_definitions_the_metric_tables_are_gone(one_world):
     results = run(one_world.con, reference.fake_llm(QUESTIONS), QUESTIONS, False, workers=1)
     assert results.query("correct")["id"].tolist() == ["q24", "q25"]
-    text = report({"With": results, "Without": results}, "none", DATES[0])
-    assert "2 of 30 | 7%" in text and text.count("✓") == 4
+    rows = results.to_dict("records")
+    saved = {"model": "none", "as_of": DATES[0], "runs": {WITH: rows, WITHOUT: rows}, "cost": {}}
+    assert report(saved).count("2 of 30 | 7%") == 2 and report(saved).count("✓") == 4
+    # Asking one again adds a line and leaves the first result as it was.
+    text = report(saved | {"again": {"q01": rows[0] | {"correct": True}}})
+    assert text.count("2 of 30 | 7%") == 2 and "3 of 30 | 10%" in text and "✗, then ✓" in text
+
+
+def test_the_cost_of_a_run():
+    calls = [Tokens("gpt-5.4-mini-2026-03-17", 1_000_000, 2_000_000, 100_000)] * 2
+    assert cost(calls)["usd"] == pytest.approx(2 * (0.75 + 0.15 + 0.45))
+    assert cost(calls)["cached"] == 4_000_000 and cost(calls)["calls"] == 2
+    assert cost([*calls, Tokens("unknown", 1, 1, 1)])["usd"] is None
+
+
+def test_the_reworded_questions_ask_for_different_things(answers):
+    assert answers["q11"]["names"] != answers["q26"]["names"]
+    assert answers["q14"] != answers["q23"]
 
 
 def test_one_broken_question_does_not_lose_the_others(one_world):
@@ -90,7 +106,7 @@ NAMES = {"names": ["Ann Co.", "Bob Inc."], "codes": ["1", "2"]}
 TABLE = {"table": {"Ann": 1234.5, "Bob": 0.25}}
 RANKING = {"ranking": [["Ann", "1"], ["Bob", "2"], ["Cat", "3"], ["Dan", "4"]]}
 LABELLED = {"labelled": {"asia|asian": 67.53, "domestic|us": 19.44}}
-WHY = {"names": ["7", "8"], "why": {"7": ["late supplier", "Radar"], "8": ["Radar"]}}
+WHY = {"names": ["7", "8"], "reasons": {"7": ["late_supplier", "no_contract"], "8": []}}
 RIGHT = [
     (NAMES, answer({"supplier": ["bob inc.", "ANN CO."]})),
     (NAMES, answer({"LIFNR": ["2", "1"], "spend": [5, 6]})),
@@ -111,7 +127,8 @@ RIGHT = [
     (RANKING, answer({"code": ["1", "2", "3", "4", "9"], "n": list("abcde")})),
     (LABELLED, answer({"asia_lead_time": [67.5], "us": [19.4]})),
     (LABELLED, answer({"region": ["domestic", "Asia"], "days": [19.4, 67.5]})),
-    (WHY, answer({"order": ["7", "8"], "reasons": ["late_supplier, no_contract", "Radar"]})),
+    (WHY, answer({"order": ["7", "8"], "reasons": ["late_supplier, no_contract", ""]})),
+    (WHY, answer({"order": ["7", "7", "8"], "r": ["Late supplier", "no contract", "Radar"]})),
     ({"numbers": [[1.0, 2.0], [7.0]]}, answer({"a": [7], "b": [3]})),
     (TABLE, answer({"n": ["Bob", "Ann"], "v": [0.25, 1236]})),
     ("CLARIFY (why)", answer({"x": []}, kind="clarify")),
@@ -127,7 +144,8 @@ WRONG = [
     (LABELLED, answer({"region": ["Asia", "domestic"], "days": [19.4, 67.5]})),
     (LABELLED, answer({"a": [67.5], "b": [19.4]})),
     (WHY, answer({"order": ["7", "8"]})),
-    (WHY, answer({"order": ["7", "8"], "reasons": ["Radar", ""]})),
+    (WHY, answer({"order": ["7", "8"], "reasons": ["late_supplier", ""]})),
+    (WHY, answer({"order": ["7", "8"], "r": ["late_supplier, no_contract", "quality_drift"]})),
     (NAMES, answer({"supplier": ["Ann Co."]})),
     (NAMES, answer({"supplier": ["Ann Co.", "Bob Inc.", "Cat"]})),
     ({"first": ["Ann"]}, answer({"n": ["Bob", "Ann"]})),
