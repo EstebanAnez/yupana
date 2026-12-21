@@ -23,7 +23,7 @@ GRAY = "#C5CDD4"
 SANS, HEADING, MONO = "Inter", "'Space Grotesk'", "'JetBrains Mono'"
 
 CSS = f"""
-.stMainBlockContainer {{padding: 2.5rem 1rem 3rem}}
+.stMainBlockContainer {{padding: 2.2rem 1rem 3rem}}
 [data-testid="stMetricValue"] {{font-family: {HEADING}, sans-serif; font-weight: 600}}
 .yp-mono {{font-family: {MONO}, monospace; font-size: 12px; color: #6A6D70}}
 .yp-health {{border: 1px solid {INDIGO_100}; border-radius: 10px; padding: 12px 14px;
@@ -34,6 +34,46 @@ CSS = f"""
 .yp-bar > div {{height: 100%; border-radius: 3px; background: {INDIGO}}}
 .yp-tag {{display: inline-block; margin-top: 6px; padding: 1px 9px; border-radius: 9px;
   background: {INDIGO_50}; border: 1px solid {INDIGO_100}; font-size: 12px}}
+.yp-steps {{display: flex; align-items: center; gap: 10px; font-size: 11.5px; font-weight: 600;
+  letter-spacing: .09em; text-transform: uppercase; color: {NIGHT}}}
+.yp-steps i {{display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  margin-right: 3px}}
+.yp-say {{display: flex; gap: 18px; align-items: flex-start; background: {CREAM};
+  border-radius: 14px; padding: 18px 24px}}
+.yp-say img {{width: 34px; height: 34px; margin-top: 3px; flex: none}}
+.yp-say-text {{font-family: {HEADING}, sans-serif; font-size: 21px; line-height: 28px;
+  font-weight: 500; color: {NIGHT}}}
+.yp-say-text strong {{color: {INDIGO}; font-weight: 700}}
+.yp-sources {{display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 8px;
+  font-family: {MONO}, monospace; font-size: 12.5px; color: #4A4D50}}
+.yp-chip {{display: inline-flex; align-items: center; gap: 6px; padding: 1px 10px;
+  border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap;
+  vertical-align: middle}}
+.yp-chip::before {{content: ""; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--dot)}}
+.yp-verified {{display: inline-flex; align-items: center; gap: 6px; padding: 2px 12px 2px 5px;
+  border-radius: 999px; background: {GOLD}; color: {NIGHT}; font-size: 13px; font-weight: 600;
+  font-family: {SANS}, sans-serif; white-space: nowrap; vertical-align: middle}}
+.yp-counters {{display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0}}
+.yp-counters i {{display: inline-block; width: 11px; height: 11px; border-radius: 50%}}
+.yp-card-name {{font-weight: 600; font-size: 15px; line-height: 20px}}
+.yp-card-top {{display: flex; justify-content: space-between; align-items: flex-start; gap: 8px}}
+.yp-card-count {{font-family: {HEADING}, sans-serif; font-size: 22px; font-weight: 600;
+  margin-top: 8px}}
+.yp-card-why {{font-size: 13px; color: #4A4D50; line-height: 18px}}
+.yp-loader {{display: flex; align-items: center; gap: 14px; color: #4A4D50}}
+.yp-loader b {{color: {NIGHT}; font-weight: 500}}
+.yp-merge {{display: flex; align-items: center; gap: 22px}}
+.yp-merge svg {{flex: none}}
+.yp-bubble {{margin-left: auto; width: fit-content; max-width: 75%; background: {INDIGO};
+  color: #FFFFFF; border-radius: 14px 14px 4px 14px; padding: 10px 18px; font-size: 15px}}
+.yp-tabs {{margin: 2px 0 6px}}
+.yp-tabs div {{display: flex; justify-content: space-between; gap: 18px; padding: 7px 0;
+  border-bottom: 1px solid {INDIGO_100}; font-size: 13.5px}}
+.yp-tabs div span:first-child {{font-family: {MONO}, monospace}}
+.yp-tabs div span:last-child {{color: #4A4D50; text-align: right}}
+.yp-state {{display: flex; gap: 14px; align-items: flex-start}}
+.yp-state img {{width: 30px; height: 30px; flex: none}}
 """
 
 
@@ -64,3 +104,163 @@ def mark_counters() -> list[tuple[float, float, float]]:
     """The six counters of the mark (cx, cy, r), read from the brand file: the answer is last."""
     found = re.findall(r'<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"', MARK.read_text("utf-8"))
     return [(float(x), float(y), float(r)) for x, y, r in found]
+
+
+# -------------------------------------------------------------------- pieces
+
+SEVERITY = {  # the fixed words of BRAND.md, Voice 7: (word, text color, dot, fill)
+    "at_risk": ("At risk", "#BB0000", "#BB0000", "#FBE9E9"),
+    "needs_review": ("Needs review", NIGHT, "#E9730C", "#FDF1E6"),
+    "ok": ("OK", "#107E3E", "#107E3E", "#E7F2EB"),
+    "no_data": ("No data", "#55585B", "#6A6D70", "#EEEFF0"),
+}
+STEPS = ("Check", "Find", "Explain", "Hand off")
+CHECK_ICON = (
+    '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">'
+    f'<circle cx="8" cy="8" r="8" fill="{NIGHT}"/>'
+    f'<path d="M4.6 8.2l2.2 2.2 4.6-4.7" stroke="{GOLD}" stroke-width="1.8" fill="none" '
+    'stroke-linecap="round" stroke-linejoin="round"/></svg>'
+)
+
+
+def _bold(sentence: str) -> str:
+    """Escape a sentence and turn **key numbers** into <strong>."""
+    parts = e(sentence).split("**")
+    return "".join(f"<strong>{p}</strong>" if i % 2 else p for i, p in enumerate(parts))
+
+
+def mark(lit: int = 6, gold: bool = True, size: int = 34) -> str:
+    """The mark as counters: the first `lit` in Indigo, the rest pale; the answer gold if `gold`."""
+    counters = mark_counters()
+    dots = []
+    for index, (x, y, r) in enumerate(counters):
+        answer = index == len(counters) - 1
+        on = index < lit
+        color = (
+            (GOLD_ON_LIGHT if gold else INDIGO) if answer and on else INDIGO if on else INDIGO_100
+        )
+        dots.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{color}"/>')
+    return (
+        f'<svg width="{size}" height="{size}" viewBox="0 0 48 48" role="img" aria-label="Yupana">'
+        + "".join(dots)
+        + "</svg>"
+    )
+
+
+def say(sentence: str, sources: list[str], badge: str = "") -> str:
+    """The analyst sentence: Cream panel, mark, the sentence with **key numbers**, sources in mono.
+
+    `badge` is an already checked badge (checks_passed() or verified()), or nothing.
+    """
+    line = " · ".join(e(s) for s in sources if s)
+    return (
+        f'<div class="yp-say">{mark()}<div><div class="yp-say-text">{_bold(sentence)}</div>'
+        f'<div class="yp-sources"><span>{line}</span>{badge}</div></div></div>'
+    )
+
+
+def chip(kind: str, label: str = "") -> str:
+    """A status chip with its colored dot. The word is fixed unless a reason is named."""
+    word, color, dot, fill = SEVERITY[kind]
+    return (
+        f'<span class="yp-chip" style="color:{color};background:{fill};--dot:{dot}">'
+        f"{e(label or word)}</span>"
+    )
+
+
+def verified(passed: bool, detail: str = "") -> str:
+    """The gold Verified badge, only when its check really passed; otherwise nothing at all."""
+    if passed is not True:
+        return ""
+    words = "Verified" + (f" · {e(detail)}" if detail else "")
+    return f'<span class="yp-verified">{CHECK_ICON}{words}</span>'
+
+
+def checks_passed(passed: bool) -> str:
+    """The gold "Checks passed" badge under a page sentence, only when every check passed."""
+    if passed is not True:
+        return ""
+    return f'<span class="yp-verified">{CHECK_ICON}Checks passed</span>'
+
+
+def steps(current: int) -> str:
+    """Eyebrow: four dots and "STEP 2 OF 4 · FIND". Done steps Indigo 400, the current Indigo."""
+    colors = [INDIGO_400 if n < current else INDIGO if n == current else INDIGO_200
+              for n in range(1, len(STEPS) + 1)]  # fmt: skip
+    dots = "".join(f'<i style="background:{color}"></i>' for color in colors)
+    return (
+        f'<div class="yp-steps"><span>{dots}</span>'
+        f"<span>Step {current} of {len(STEPS)} · {STEPS[current - 1]}</span></div>"
+    )
+
+
+def counters(
+    flagged: int, total: int | None = None, kind: str = "needs_review", most: int = 25
+) -> str:
+    """A strip of counters: one per flagged record, at most `most`; the rest of `total` pale."""
+    total = flagged if total is None else max(total, flagged)
+    shown = min(total, most)
+    on = min(flagged, shown)
+    color = SEVERITY[kind][2]
+    dots = [f'<i style="background:{color}"></i>'] * on + [
+        f'<i style="background:{INDIGO_100}"></i>'
+    ] * (shown - on)
+    return f'<div class="yp-counters" title="{flagged:,} of {total:,}">{"".join(dots)}</div>'
+
+
+def check_card(name: str, flagged: int, noun: str, stake: str, why: str, scale: int) -> str:
+    """One data quality check: name, chip, count, dollars, a strip of counters and why it matters.
+
+    `scale` is the largest count of the four checks, so the strips compare at a glance.
+    """
+    kind = "needs_review" if flagged else "ok"
+    count = f"{flagged:,} {noun if flagged == 1 else noun + 's'}"
+    return (
+        f'<div class="yp-card-top"><span class="yp-card-name">{e(name)}</span>{chip(kind)}</div>'
+        f'<div class="yp-card-count">{e(count)}</div><div>{e(stake)}</div>'
+        f"{counters(flagged, scale, kind)}"
+        f'<div class="yp-card-why">{e(why)}</div>'
+    )
+
+
+def loader(step: int, of: int, words: str) -> str:
+    """The counting loader: counters light up one by one, the gold one last, with real words."""
+    lit = round(6 * step / of) if of else 0
+    return f'<div class="yp-loader">{mark(lit, gold=step >= of)}<span>{_bold(words)}</span></div>'
+
+
+def merge_story(before: list[int], after: int, sentence: str) -> str:
+    """Two gray counters (the duplicate's ranks) join into one Indigo counter (the merged rank)."""
+    top, bottom = (before + before)[:2]
+    svg = (
+        '<svg width="200" height="70" viewBox="0 0 200 70" aria-hidden="true">'
+        f'<path d="M14 18 C 90 18, 110 35, 172 35 M14 52 C 90 52, 110 35, 172 35" '
+        f'stroke="{INDIGO_200}" stroke-width="2.4" fill="none"/>'
+        f'<circle cx="14" cy="18" r="7" fill="{INDIGO_200}"/>'
+        f'<circle cx="14" cy="52" r="7" fill="{INDIGO_200}"/>'
+        f'<text x="28" y="12" font-size="11" fill="#55585B">#{top}</text>'
+        f'<text x="28" y="66" font-size="11" fill="#55585B">#{bottom}</text>'
+        f'<circle cx="174" cy="35" r="14" fill="{INDIGO}"/>'
+        f'<text x="174" y="39.5" font-size="12" font-weight="700" fill="#FFFFFF" '
+        f'text-anchor="middle">#{after}</text></svg>'
+    )
+    return f'<div class="yp-merge">{svg}<div>{_bold(sentence)}</div></div>'
+
+
+def bubble(question: str) -> str:
+    """The visitor's question, as an Indigo bubble on the right."""
+    return f'<div class="yp-bubble">{e(question)}</div>'
+
+
+def tab_list(tabs: list[tuple[str, str]]) -> str:
+    """Workbook tabs, one line each: name in mono, what it holds on the right."""
+    lines = "".join(f"<div><span>{e(n)}</span><span>{e(w)}</span></div>" for n, w in tabs)
+    return f'<div class="yp-tabs">{lines}</div>'
+
+
+def state(title: str, words: str) -> str:
+    """A first run, empty or limit state: the mark, a bold first line, one more line."""
+    return (
+        f'<div class="yp-state">{mark()}<div><strong>{e(title)}</strong><br>'
+        f"<span>{_bold(words)}</span></div></div>"
+    )

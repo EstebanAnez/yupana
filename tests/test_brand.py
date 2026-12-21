@@ -12,3 +12,44 @@ def test_the_health_card_shows_the_score_it_is_given():
 def test_the_mark_is_read_from_the_brand_file():
     counters = brand.mark_counters()
     assert len(counters) == 6 and counters[-1][2] > counters[0][2]  # the answer is the big one
+
+
+def test_each_piece_has_its_class():
+    assert 'class="yp-say"' in brand.say("**5 of 68 orders** are at risk.", ["AFKO", "RESB"])
+    assert "<strong>5 of 68 orders</strong>" in brand.say("**5 of 68 orders** are at risk.", [])
+    assert "AFKO · RESB" in brand.say("x", ["AFKO", "RESB"])
+    assert 'class="yp-chip"' in brand.chip("needs_review")
+    assert "Step 2 of 4 · Find" in brand.steps(2) and brand.steps(2).count("<i ") == 4
+    assert brand.counters(3, 10).count("<i ") == 10
+    assert brand.counters(40).count("<i ") == 25  # one counter per record, at most 25
+    assert 'class="yp-loader"' in brand.loader(3, 5, "Counting… reading EKET")
+    assert "#11" in brand.merge_story([11, 13], 4, "x") and "#4" in brand.merge_story(
+        [11, 13], 4, ""
+    )
+    assert 'class="yp-bubble"' in brand.bubble("Which orders?")
+    assert 'class="yp-tabs"' in brand.tab_list([("README", "How to use this workbook")])
+
+
+def test_text_is_escaped():
+    assert "<script>" not in brand.say("<script>alert(1)</script>", ["<b>"])
+    assert "<img" not in brand.chip("ok", "<img src=x>")
+
+
+def test_severity_words_are_fixed():
+    words = {kind: brand.chip(kind) for kind in ("at_risk", "needs_review", "ok", "no_data")}
+    for kind, word in [("at_risk", "At risk"), ("needs_review", "Needs review"), ("ok", "OK"),
+                       ("no_data", "No data")]:  # fmt: skip
+        assert f">{word}</span>" in words[kind]
+    card = brand.check_card("Price unit error", 12, "line", "$4.47M as keyed", "Why.", 25)
+    assert "Needs review" in card and "At risk" not in card
+    assert ">OK</span>" in brand.check_card("Receipt before PO", 0, "line", "$0", "Why.", 25)
+
+
+def test_gold_only_when_the_check_passed():
+    assert brand.verified(True, "matches Supply risk").count("Verified · matches Supply risk") == 1
+    for failed in (False, None, 0, 1, "yes"):
+        assert brand.verified(failed, "matches Supply risk") == ""
+        assert brand.checks_passed(failed) == ""
+    assert "Checks passed" in brand.checks_passed(True)
+    assert brand.GOLD_ON_LIGHT not in brand.loader(4, 5, "")  # the answer counter waits for the end
+    assert brand.GOLD_ON_LIGHT in brand.loader(5, 5, "")
