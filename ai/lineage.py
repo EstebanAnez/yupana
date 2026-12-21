@@ -58,7 +58,7 @@ class Lineage:
         return found
 
     def _output(self, query, renamed: list[str], name: str, seen: frozenset) -> Origins:
-        selects = _branches(query)
+        selects = branches(query)
         names = [n.lower() for n in renamed] or [
             e.alias_or_name.lower() for e in selects[0].selects
         ]
@@ -71,11 +71,11 @@ class Lineage:
         return frozenset(found)
 
 
-def _branches(query: exp.Query) -> list[exp.Select]:
+def branches(query: exp.Query) -> list[exp.Select]:
     """The SELECTs of a UNION, or the query itself."""
     query = query.unnest()
     if isinstance(query, exp.SetOperation):
-        return [*_branches(query.left), *_branches(query.right)]
+        return [*branches(query.left), *branches(query.right)]
     return [query]
 
 

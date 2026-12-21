@@ -3,7 +3,8 @@
 import pandas as pd
 import pytest
 
-from ai import agent, grounding
+from ai import agent, grounding, guard
+from ai.joins import KEYS
 from ai.llm import FakeLLM, LLMError
 from ai.plan import Column, Explanation, Headline, Plan
 from engine import metrics, risk
@@ -104,6 +105,12 @@ def test_every_metric_has_a_ready_made_table():
 # -------------------------------------------------------------------- plans that are sent back
 
 RISK = {"metrics": ["production_order_risk"], "period": "next 30 days"}
+RECEIVED = "WHERE received_on > as_of() - INTERVAL 12 MONTH"
+OTIF = {
+    "columns": [("otif", "percent")],
+    "headline": Headline(label="OTIF", column="otif", how="first"),
+    "metrics": ["otif"],
+}
 BAD_PLANS = {
     "broken sql": (plan("SELECT FROM WHERE"), "could not be read"),
     "unknown column": (
@@ -366,6 +373,81 @@ BAD_PLANS = {
         ),
         "always covers the last 12 months",
     ),
+    "last quarter counted from today": (
+        plan(
+            "SELECT sum(spend) AS spend FROM spend_lines WHERE BEDAT > as_of() - INTERVAL 3 MONTH",
+            period="last quarter",
+        ),
+        "calendar period",
+    ),
+    "this year called 12 months": (
+        plan(
+            "SELECT sum(spend) AS spend FROM spend_lines WHERE BEDAT >= date_trunc('year', as_of())"
+        ),
+        'says "last 12 months"',
+    ),
+    "unknown deliveries as late": (
+        plan(
+            f"SELECT count(*) FILTER (WHERE otif) / count(*) AS otif FROM receipt_lines {RECEIVED}",
+            **OTIF,
+        ),
+        "NULL when a date is not known",
+    ),
+    "unknown deliveries as late in a CASE": (
+        plan(
+            f"""SELECT avg(CASE WHEN otif THEN 1.0 ELSE 0.0 END) AS otif
+            FROM receipt_lines {RECEIVED}""",
+            **OTIF,
+        ),
+        "NULL when a date is not known",
+    ),
+    "order value counted twice through a CTE": (
+        plan(
+            """WITH risky AS (SELECT p.AUFNR, p.vendor_name, o.value_at_risk
+                FROM order_risk_parts p JOIN order_risk o ON o.AUFNR = p.AUFNR)
+            SELECT vendor_name, sum(value_at_risk) AS value_at_risk FROM risky
+            GROUP BY vendor_name""",
+            [("vendor_name", "text"), ("value_at_risk", "usd")],
+            Headline(label="Value at risk", column="value_at_risk", how="sum"),
+            **RISK,
+        ),
+        "count twice",
+    ),
+    "spend of late orders over half a key": (
+        plan(
+            f"""SELECT sum(CASE WHEN NOT r.on_time THEN s.spend END) AS spend FROM spend_lines s
+            JOIN receipt_lines r ON r.EBELN = s.EBELN WHERE s.{YEAR}
+            AND r.received_on > as_of() - INTERVAL 12 MONTH""",
+            metrics=["spend", "on_time"],
+        ),
+        "count twice",
+    ),
+    "supplier totals repeated by lines": (
+        plan(
+            f"""SELECT sum(v.spend_12m) AS spend FROM vendor_facts v
+            JOIN spend_lines s ON s.LIFNR = v.LIFNR WHERE s.{YEAR}"""
+        ),
+        "count twice",
+    ),
+    "price changes averaged": (
+        plan(
+            "SELECT avg(price_trend_12m) AS change FROM price_trends WHERE LIFNR = '100864'",
+            [("change", "percent")],
+            Headline(label="Price change", column="change", how="first"),
+            metrics=["price_trend_12m"],
+        ),
+        "weighted by spend",
+    ),
+    "stake per supplier over two checks": (
+        plan(
+            "SELECT vendor_name, sum(spend_at_stake) AS stake FROM flagged_records GROUP BY 1",
+            [("vendor_name", "text"), ("stake", "usd")],
+            Headline(label="Largest", column="stake", how="first"),
+            metrics=["price_unit_error", "missing_schedule_line"],
+            period="today",
+        ),
+        "count twice",
+    ),
     "stake of all checks called one": (
         plan(
             "SELECT sum(spend_at_stake) AS stake FROM flagged_records",
@@ -476,11 +558,62 @@ FINE_PLANS = {
         "WHERE BEDAT >= date_trunc('quarter', as_of())",
         period="this quarter",
     ),
+    "both savings per buyer with gaps as 0": plan(
+        f"""SELECT buyer_name, sum(h) AS hard, sum(a) AS avoided FROM (
+            SELECT buyer_name, hard_savings AS h, 0 AS a FROM savings_lines WHERE {YEAR}
+            UNION ALL SELECT buyer_name, 0, cost_avoidance FROM avoidance_lines WHERE {YEAR}) t
+        GROUP BY buyer_name ORDER BY hard DESC""",
+        [("buyer_name", "text"), ("hard", "usd"), ("avoided", "usd")],
+        Headline(label="Most hard savings", column="buyer_name", how="first"),
+        metrics=["hard_savings", "cost_avoidance"],
+    ),
+    "each order once": plan(
+        """SELECT DISTINCT o.AUFNR, o.GSTRP, o.value_at_risk FROM order_risk o
+        JOIN order_risk_parts p ON p.AUFNR = o.AUFNR WHERE p.reasons ILIKE '%late_supplier%'""",
+        [("AUFNR", "text"), ("GSTRP", "date"), ("value_at_risk", "usd")],
+        Headline(label="Value at risk", column="value_at_risk", how="sum"),
+        **RISK,
+    ),
+    "spend of late lines over the whole key": plan(
+        """SELECT sum(s.spend) AS spend FROM spend_lines s
+        JOIN receipt_lines r ON r.EBELN = s.EBELN AND r.EBELP = s.EBELP
+        WHERE NOT r.on_time AND s.BEDAT > as_of() - INTERVAL 12 MONTH
+        AND r.received_on > as_of() - INTERVAL 12 MONTH""",
+        metrics=["spend", "on_time"],
+    ),
+    "stake per check with group by all": plan(
+        "SELECT check_name, sum(spend_at_stake) AS stake FROM flagged_records GROUP BY ALL",
+        [("check_name", "text"), ("stake", "usd")],
+        Headline(label="Checks", column="check_name", how="count"),
+        metrics=["price_unit_error", "missing_schedule_line"],
+        period="today",
+    ),
+    "quarter as a text called a date": plan(
+        f"""SELECT 'Q' || quarter(BEDAT) || ' ' || year(BEDAT) AS quarter, sum(spend) AS spend
+        FROM spend_lines WHERE {YEAR} GROUP BY ALL""",
+        [("quarter", "date"), ("spend", "usd")],
+        Headline(label="Quarter", column="quarter", how="first"),
+    ),
+    "months from the first of a month": plan(
+        "SELECT sum(spend) AS spend FROM spend_lines "
+        "WHERE BEDAT >= date_trunc('month', as_of()) - INTERVAL 11 MONTH",
+    ),
     "days instead of months": plan(
         "SELECT sum(spend) AS spend FROM spend_lines WHERE BEDAT > as_of() - 90",
         period="last 3 months",
     ),
 }  # fmt: skip
+
+
+def test_the_keys_in_the_join_check_are_keys(con):
+    known = {name.lower() for name in guard.METRIC | guard.CLEAN | guard.RAW}
+    for table, key in KEYS.items():
+        assert table in known
+        distinct = f"SELECT DISTINCT {', '.join(sorted(key)) or '1'} FROM {table}"
+        rows, different = con.execute(
+            f"SELECT (SELECT count(*) FROM {table}), (SELECT count(*) FROM ({distinct}))"
+        ).fetchone()
+        assert rows == different, table
 
 
 def test_a_list_of_master_data_states_no_period(con):

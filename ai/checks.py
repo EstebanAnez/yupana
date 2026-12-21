@@ -12,7 +12,8 @@ from sqlglot import exp
 from sqlglot.errors import SqlglotError
 
 from ai import grounding, guard
-from ai.lineage import Lineage
+from ai.joins import repeats
+from ai.lineage import Lineage, branches
 from ai.plan import NoRows, Plan, Problem, UnknownMetric, units
 from engine.config import METRICS_FILE, definitions, param
 from engine.metric_tables import TABLES
@@ -54,9 +55,10 @@ SAFE_PLACES = (exp.Predicate, exp.Interval, exp.Where, exp.Join, exp.Order, exp.
 def _constants(tree: exp.Query, lineage: Lineage) -> None:
     """A result must come from the data, so a number typed into a result column is refused.
 
-    Allowed: 0 and 1 beside a column, 1e6 for defects per million, dividing by the number of months
-    or days that the query filters on, decimals of round(), and numbers in conditions. A text label
-    may name a period or the top 20 percent.
+    Allowed: 0 and 1 beside a column, 0 in one part of a UNION where another part has a column, 1e6
+    for defects per million, dividing by the number of months or days that the query filters on,
+    decimals of round(), and numbers in conditions. A text label may name a period or the top 20
+    percent.
     """
     literals = list(tree.find_all(exp.Literal))
     in_conditions = {
@@ -81,12 +83,26 @@ def _constants(tree: exp.Query, lineage: Lineage) -> None:
             beside = column.find(exp.Column, exp.AggFunc) is not None
             defects = value == 1e6 and any("reject" in name for _, name in lineage.of(column))
             divides = isinstance(literal.parent, exp.Div) and value in in_conditions
-            typed = not ((beside and value in (0, 1)) or defects or divides)
+            gap = value == 0 and _fills_a_gap(column, select)
+            typed = not ((beside and value in (0, 1)) or defects or divides or gap)
         if typed:
             raise Problem(
                 f"Do not type {literal.name} into a result column. Every number has to come from "
                 "the data. Keep shares as fractions and money in dollars."
             )
+
+
+def _fills_a_gap(column: exp.Expression, select: exp.Select) -> bool:
+    """SELECT hard_savings, 0 ... UNION ALL SELECT 0, cost_avoidance ...: the 0 adds nothing."""
+    whole = select
+    while isinstance(whole.parent, exp.SetOperation):
+        whole = whole.parent
+    place = next(i for i, one in enumerate(select.selects) if one is column)
+    return any(
+        place < len(other.selects) and other.selects[place].find(exp.Column) is not None
+        for other in branches(whole)
+        if other is not select
+    )
 
 
 def claims(words: str, plain: Iterable[float] = ()) -> list[str]:
@@ -224,6 +240,7 @@ def _metrics(plan: Plan, checked: guard.Checked, lineage: Lineage) -> None:
             if len(offers) > 1:
                 raise Problem(f"The SQL reads {table}, so list its metric: {', '.join(offers)}.")
             plan.metrics.append(offers[0])
+    _known_deliveries(checked.tree, lineage)
     measured = [c.name for c in plan.columns if c.unit not in PLAIN_UNITS]
     if measured and not plan.metrics:
         raise Problem(f"List the metrics.yaml key behind {', '.join(measured)} in metrics.")
@@ -234,9 +251,40 @@ def _metrics(plan: Plan, checked: guard.Checked, lineage: Lineage) -> None:
         raise Problem(f"{min(raw)} holds known errors. Use {clean} or a ready made table.")
 
 
+def _known_deliveries(tree: exp.Query, lineage: Lineage) -> None:
+    """on_time and otif are empty when a date is missing. Such a line is no late delivery."""
+    for column in tree.find_all(exp.Column):
+        flags = {("receipt_lines", name) for name in ("on_time", "in_full", "otif")}
+        select = column.find_ancestor(exp.Select)
+        if select is None or not lineage.of(column) & flags:
+            continue
+        where = select.args.get("where")
+        if where and column.name.lower() in {c.name.lower() for c in where.find_all(exp.Column)}:
+            continue
+        parents = _between(column, select)
+        mean = next((i for i, one in enumerate(parents) if isinstance(one, exp.Avg)), None)
+        filled = mean is not None and any(
+            isinstance(one, exp.Coalesce) or (isinstance(one, exp.Case) and one.args.get("default"))
+            for one in parents[:mean]
+        )
+        divided = any(
+            isinstance(one, exp.Div)
+            and any(c.this is None or c.this.is_star or isinstance(c.this, exp.Literal)
+                    for c in one.right.find_all(exp.Count))
+            for one in parents
+        )  # fmt: skip
+        if filled or divided:
+            name = column.name
+            raise Problem(
+                f"{name} is NULL when a date is not known, and such a line must not count as a "
+                f"failure. Write avg({name}::INT)."
+            )
+
+
 # -------------------------------------------------------------------- periods
 
 ALL_DATA = re.compile(r"\ball (the )?(data|time|history|years)\b|\b(full|whole) history\b")
+CALENDAR_PARTS = (exp.DateTrunc, exp.TimestampTrunc, exp.Year, exp.Quarter, exp.Extract)
 COMPARISONS = (exp.GT, exp.GTE, exp.LT, exp.LTE, exp.EQ, exp.Between, exp.In)
 DATES = {name: entry.date for name, entry in TABLES.items() if entry.date} | {
     "po_lines": "BEDAT",
@@ -244,16 +292,17 @@ DATES = {name: entry.date for name, entry in TABLES.items() if entry.date} | {
 }
 DATE_COLUMNS = {"bedat", "budat", "received_on", "eindt", "month", "kdate", "kdatb", "gstrp",
                 "bdter", "recent", "contract_end", "days_left"}  # fmt: skip
-DAYS = {"day": 1, "week": 7, "month": 30, "quarter": 91, "year": 365}
+LOOKUPS = {"clean_vendors", "clean_T024", "clean_T023T", "clean_MARA"}  # without any dates
+DAYS = {"day": 1, "week": 7, "month": 30.4, "quarter": 91, "year": 365}
 
 
 CALENDAR = re.compile(
-    r"\b(this|last) (calendar )?(quarter|year|month|week)\b|\b20\d\d\b|\byear to date\b|\bytd\b"
-    r"|\bq[1-4]\b"
+    r"\b(this|last|previous|current) (full )?(calendar )?(quarter|year|month|week)\b"
+    r"|\b20\d\d\b|\byear to date\b|\bytd\b|\bq[1-4]\b"
 )
 
 
-def period_days(period: str) -> int | None:
+def period_days(period: str) -> float | None:
     """How long the stated period is. -1 for a calendar period, None when it is open ("today",
     "next 30 days") or compares two periods."""
     words = period.lower()
@@ -283,7 +332,7 @@ def _period_on_tables(plan: Plan, checked: guard.Checked) -> None:
             )
     dated = {column for select in checked.tree.find_all(exp.Select) for column in _filters(select)}
     if period_days(plan.period) and not dated & DATE_COLUMNS and not checked.tables & guard.METRIC:
-        if checked.tables <= LOOKUPS.keys():
+        if checked.tables <= LOOKUPS:
             plan.period = ""  # master data has no dates, so the answer states no period
             return
         raise Problem(f'The SQL has no filter for the period "{plan.period}".')
@@ -292,16 +341,22 @@ def _period_on_tables(plan: Plan, checked: guard.Checked) -> None:
 
 
 def _length_of_period(plan: Plan, tree: exp.Query) -> None:
-    """An answer that says "last 12 months" has to go back 12 months, not 24."""
+    """The dates in the SQL have to fit the period above the answer.
+
+    "last 12 months" goes back 12 months, not 24, and "last quarter" starts where a quarter starts.
+    A year written into the SQL is left alone.
+    """
     stated = period_days(plan.period)
-    if stated is None or stated < 0:
+    if stated is None or (stated < 0 and re.search("month|week", plan.period.lower())):
         return
-    back, fixed = set(), False
+    back, calendar = set(), False
     if any("recent" in _filters(select) for select in tree.find_all(exp.Select)):
         back.add(3 * DAYS["month"])  # defect_months marks its last 3 months
     for condition in tree.find_all(*COMPARISONS):
         if not {c.name.lower() for c in condition.find_all(exp.Column)} & DATE_COLUMNS:
             continue
+        if any(re.search(r"20\d\d", one.name) for one in condition.find_all(exp.Literal)):
+            return
         for interval in condition.find_all(exp.Interval):
             unit = str(interval.args.get("unit") or "").lower().rstrip("s")
             if interval.this is not None and unit in DAYS and interval.this.name.isdigit():
@@ -309,12 +364,17 @@ def _length_of_period(plan: Plan, tree: exp.Query) -> None:
         for minus in condition.find_all(exp.Sub):
             if isinstance(minus.expression, exp.Literal) and minus.expression.name.isdigit():
                 back.add(int(minus.expression.name))
-        fixed |= any(literal.is_string and "-" in literal.name
-                     for literal in condition.find_all(exp.Literal))  # fmt: skip
-        fixed |= (
-            condition.find(exp.DateTrunc, exp.TimestampTrunc, exp.Year, exp.Extract) is not None
-        )
-    if not fixed and not any(abs(days - stated) <= 0.05 * stated for days in back):
+        calendar |= condition.find(*CALENDAR_PARTS) is not None
+    if stated < 0:
+        if not calendar:
+            raise Problem(
+                f'"{plan.period}" is a calendar period, but the SQL counts back from today. Use '
+                "date_trunc('quarter', as_of()) or date_trunc('year', as_of()), as in metrics.yaml."
+            )
+        return
+    # Whole months may start up to a month later: 11 months back from the first of this month.
+    spare = max(0.05 * stated, 31 if calendar else 0)
+    if not any(abs(days - stated) <= spare for days in back):
         raise Problem(
             f'The answer says "{plan.period}", but no date filter in the SQL starts then. Write '
             "date > as_of() - INTERVAL n MONTH, or state the period the SQL covers."
@@ -372,12 +432,6 @@ def _fixed_windows(plan: Plan, checked: guard.Checked, lineage: Lineage) -> None
 
 SAVED = {("savings_lines", "hard_savings"), ("savings_lines", "baseline_price")}
 AVOIDED = {("avoidance_lines", "cost_avoidance"), ("avoidance_lines", "announced_price")}
-# Tables with one row per key: joining them repeats nothing.
-LOOKUPS = {"clean_vendors": "LIFNR", "clean_T024": "EKGRP", "clean_T023T": "MATKL",
-           "clean_MARA": "MATNR"}  # fmt: skip
-ONE_ROW_EACH = {name.lower() for name in LOOKUPS} | {
-    "vendor_facts", "order_risk", "category_facts", "stock_facts", "price_spreads", "data_health",
-}  # fmt: skip
 
 
 def _totals(plan: Plan, checked: guard.Checked, lineage: Lineage) -> None:
@@ -392,55 +446,28 @@ def _totals(plan: Plan, checked: guard.Checked, lineage: Lineage) -> None:
             )
     for average in tree.find_all(exp.Avg):
         for table, column in sorted(lineage.of(average)):
+            if column == "price_trend_12m":
+                raise Problem(
+                    "Price changes have to be weighted by spend. Read vendor_facts for a supplier, "
+                    "or use sum(price_trend_12m * recent_spend) / sum(recent_spend) FROM "
+                    "price_trends."
+                )
             if table == "vendor_facts" and column in RATIOS:
                 raise Problem(
                     f"An average of supplier averages is not the metric. Use {RATIOS[column]}."
                 )
     for total in tree.find_all(exp.Sum):
-        if total.find_ancestor(exp.Select) is not None:
-            _no_repeats(total, total.find_ancestor(exp.Select), lineage)
+        select = total.find_ancestor(exp.Select)
+        if select is not None and (reason := repeats(total, select, lineage, after=False)):
+            raise Problem(reason)
     top = tree.unnest()
     if isinstance(top, exp.Select) and not top.args.get("group"):
-        for headline in plan.headlines:
-            column = next(
-                (c for c in top.selects if c.alias_or_name.lower() == headline.column.lower()), None
-            )
-            if headline.how == "sum" and column is not None and column.find(exp.AggFunc) is None:
-                _no_repeats(column, top, lineage)
+        added = {h.column.lower() for h in plan.headlines if h.how == "sum"}
+        for column in top.selects:
+            if column.alias_or_name.lower() in added and column.find(exp.AggFunc) is None:
+                if reason := repeats(column, top, lineage, after=True):
+                    raise Problem(reason)
     _one_check(plan, tree, lineage, headlines)
-
-
-def _no_repeats(total: exp.Expression, select: exp.Select, lineage: Lineage) -> None:
-    """Refuse a total over a join that can repeat the rows it adds up."""
-    sources = lineage.sources.get(id(select), {})
-    if len(sources) < 2:
-        return
-    many = {name for name, source in sources.items() if not _one_row_each(source)}
-    columns = list(total.find_all(exp.Column))
-    if not many or not columns:
-        return
-    if any(not column.table for column in columns):
-        raise Problem("With a join, write the table name before every column that is added up.")
-    if many - {column.table.lower() for column in columns}:
-        raise Problem(
-            "This join can repeat rows, so the total would count twice. Add up each table in its "
-            "own subquery first, then join. For orders, order_risk alone already lists the value, "
-            "components, suppliers, reasons and evidence."
-        )
-
-
-def _one_row_each(source) -> bool:
-    if isinstance(source, exp.Table):
-        return source.name.lower() in ONE_ROW_EACH
-    query = source.expression
-    if not isinstance(query, exp.Select):
-        return False
-    if query.args.get("group") or query.args.get("distinct"):
-        return True
-    if query.selects and all(column.find(exp.AggFunc) for column in query.selects):
-        return True
-    inner = query.find_all(exp.Table)
-    return not query.args.get("joins") and all(t.name.lower() in ONE_ROW_EACH for t in inner)
 
 
 def _one_check(plan: Plan, tree: exp.Query, lineage: Lineage, headlines: list) -> None:
@@ -449,9 +476,7 @@ def _one_check(plan: Plan, tree: exp.Query, lineage: Lineage, headlines: list) -
     sums = [node for node in tree.find_all(exp.Sum) if stake in lineage.of(node)]
     if not sums and not any(stake in origins for origins in headlines):
         return
-    grouped = bool(sums) and all(
-        _names_check(node.find_ancestor(exp.Select).args.get("group")) for node in sums
-    )
+    grouped = bool(sums) and all(_names_check(node.find_ancestor(exp.Select)) for node in sums)
     if grouped and not any(stake in origins for origins in headlines):
         return
     filtered = any("check_name" in _filters(select) for select in tree.find_all(exp.Select))
@@ -463,12 +488,17 @@ def _one_check(plan: Plan, tree: exp.Query, lineage: Lineage, headlines: list) -
         )
 
 
-def _names_check(group: exp.Expression | None) -> bool:
+def _names_check(select: exp.Select) -> bool:
+    """The SELECT has a row per check: GROUP BY check_name, its position, or ALL."""
+    group = select.args.get("group")
     if group is None:
         return False
-    names = {column.name.lower() for column in group.find_all(exp.Column)}
-    position = any(isinstance(key, exp.Literal) for key in group.expressions)
-    return "check_name" in names or position
+    keys = list(select.selects) if group.args.get("all") else []
+    for key in group.expressions:
+        place = int(key.name) - 1 if isinstance(key, exp.Literal) and key.name.isdigit() else -1
+        keys.append(select.selects[place] if 0 <= place < len(select.selects) else key)
+    return any(column.name.lower() == "check_name" for key in keys
+               for column in key.find_all(exp.Column))  # fmt: skip
 
 
 # -------------------------------------------------------------------- the rows
@@ -500,11 +530,21 @@ def after_running(plan: Plan, checked: guard.Checked, rows: pd.DataFrame) -> Non
     _match_names(plan, rows)
     if missing := [name for name in rows if name not in units(plan)]:
         raise Problem(f"Describe every result column under columns. Missing: {', '.join(missing)}.")
+    for column in plan.columns:  # "Q4 2026" is a text, whatever the plan calls it
+        if column.unit != "text" and not _fits(rows.get(column.name), column.unit):
+            column.unit = "text"
     _headlines(plan, checked, rows)
     for name in rows:
         numeric = pd.api.types.is_numeric_dtype(rows[name])
         if units(plan)[name] == "percent" and numeric and rows[name].abs().max() > 20:
             raise Problem(f"Return {name} as a share (0.25), not as a percentage (25).")
+
+
+def _fits(values: pd.Series | None, unit: str) -> bool:
+    if values is None or values.dropna().empty:
+        return True
+    dates = all(hasattr(value, "year") for value in values.dropna())
+    return dates if unit == "date" else dates or pd.api.types.is_numeric_dtype(values)
 
 
 def _match_names(plan: Plan, rows: pd.DataFrame) -> None:
