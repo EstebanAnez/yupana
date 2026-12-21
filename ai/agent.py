@@ -104,12 +104,15 @@ def system_prompt(con, with_definitions: bool = True) -> str:
             "# Ready made tables\n" + "\n\n".join(_describe(con, name) for name in TABLES),
         ]
     else:
-        clean = sorted(guard.CLEAN - {"po_lines", "delivery_lines"})
         sections.append(PLAIN_RULES)
-    sections.append("# Clean tables\n" + "\n".join(f"{t}: {_columns(con, t)}" for t in clean))
+    title, tables = ("Clean tables", clean) if with_definitions else ("SAP tables", guard.RAW)
+    described = "\n".join(f"{name}: {_columns(con, name)}" for name in sorted(tables))
+    sections.append(f"# {title}\n{described}")
     if with_definitions:
         sections.append(f"# Raw SAP tables, only for data errors\n{', '.join(sorted(guard.RAW))}")
-    sections.append("# Names in the data\n" + _names(con))
+    sections.append(
+        "# Names in the data\n" + _names(con, "clean_vendors" if with_definitions else "LFA1")
+    )
     return "\n\n".join(sections)
 
 
@@ -132,7 +135,7 @@ def _describe(con, name: str) -> str:
     )
 
 
-def _names(con) -> str:
+def _names(con, vendors: str) -> str:
     def pairs(sql):
         return ", ".join(f"{code} {name}" for code, name in con.execute(sql).fetchall())
 
@@ -140,7 +143,7 @@ def _names(con) -> str:
         [
             "Categories (MATKL): " + pairs("SELECT MATKL, WGBEZ FROM clean_T023T ORDER BY MATKL"),
             "Buyers (EKGRP): " + pairs("SELECT EKGRP, EKNAM FROM clean_T024 ORDER BY EKGRP"),
-            "Suppliers (LIFNR): " + pairs("SELECT LIFNR, NAME1 FROM clean_vendors ORDER BY LIFNR"),
+            "Suppliers (LIFNR): " + pairs(f"SELECT LIFNR, NAME1 FROM {vendors} ORDER BY LIFNR"),
             "Supplier countries (LAND1): US is domestic, MX is Mexico, all others are Asia",
         ]
     )
@@ -160,8 +163,8 @@ def answer(
 ) -> Answer:
     """Answer one question. `previous` is the answer a follow up builds on.
 
-    `with_definitions=False` hides metrics.yaml and everything built from it: the evaluation uses it
-    to measure what the definitions are worth.
+    `with_definitions=False` leaves only the raw SAP tables, without metrics.yaml and everything
+    built from it: the evaluation uses it to measure what the definitions are worth.
     """
     on_step("Reading definitions")
     system = system_prompt(con, with_definitions)
@@ -218,7 +221,7 @@ def answer(
 
     if isinstance(problem, NoRows):
         result.kind = "answer"
-        result.headlines = []
+        result.headlines, result.rows = [], result.rows.iloc[:0]
         result.explanation = "Nothing in the data matches this. The SQL shows what I looked for."
     elif isinstance(problem, UnknownMetric):
         result.kind, result.sql = "clarify", ""

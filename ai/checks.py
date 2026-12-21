@@ -18,10 +18,11 @@ from engine.metric_tables import TABLES
 MAX_ROWS = 2_000
 MAX_COLUMNS = 10
 PLAIN_UNITS = {"count", "date", "text"}
-HIDDEN = guard.METRIC | guard.RAW | {"po_lines", "delivery_lines"}  # made from metrics.yaml
+HIDDEN = guard.METRIC | guard.CLEAN  # made from metrics.yaml
 
 
 def before_running(plan: Plan, with_definitions: bool) -> guard.Checked:
+    plan.headlines = plan.headlines[:2]  # more than two do not fit above the answer
     checked = guard.check(plan.sql)
     if not checked.tables:
         raise Problem("The SQL reads no table.")

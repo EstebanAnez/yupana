@@ -3,8 +3,10 @@
 Every expected answer comes from engine/ functions, not from the ready made tables the analyst
 reads, so the evaluation also catches a table that disagrees with the engine.
 
-Shapes: first (the name in the first row), names (exactly this set, codes are the SAP keys for it),
-numbers (a list of accepted combinations), table (one number per name).
+Shapes: first (the name in the first row), ranking (names from the top), names (exactly this set,
+codes are the SAP keys for it), why (for each name, words of which one has to stand beside it),
+table (one number per name), numbers (a list of accepted combinations), labelled (each number with
+words of which one has to stand beside it).
 """
 
 import json
@@ -34,6 +36,10 @@ def _table(frame: pd.DataFrame, name: str, value: str, code: str | None = None) 
 
 def _numbers(*combinations: list[float]) -> dict:
     return {"numbers": [[_round(value) for value in values] for values in combinations]}
+
+
+def _labelled(numbers: dict[str, float]) -> dict:
+    return {"labelled": {words: _round(value) for words, value in numbers.items()}}
 
 
 def _round(value: float) -> float:
@@ -104,6 +110,13 @@ def expected(con) -> dict[str, dict | str]:
     details = risk.production_order_risk(con)
     orders = risk.risk_summary(con, details).query("at_risk")
     late = details[details["reasons"].map(lambda reasons: "late_supplier" in reasons)]
+    why = {
+        order: sorted(
+            {*rows["component"], *rows["vendor_name"]}
+            | {reason.replace("_", " ") for reasons in rows["reasons"] for reason in reasons}
+        )
+        for order, rows in details.groupby("AUFNR")
+    }
     quadrants = scores.kraljic_quadrant(con)
     stock = metrics.safety_stock(con)
     maverick = metrics.maverick_lines(con)
@@ -127,23 +140,27 @@ def expected(con) -> dict[str, dict | str]:
         "q14": _numbers([metrics.maverick_spend(con)["maverick_spend"].iloc[0]]),
         "q15": _numbers([metrics.spend_under_management(con)["spend_under_management"].iloc[0]]),
         "q16": _table(otif, "vendor_name", "otif", "LIFNR"),
-        "q17": _numbers(
-            [
-                mean_days(times[~times["region"].isin(["US", "MX"])]),
-                mean_days(times[times["region"] == "US"]),
-            ]
+        "q17": _labelled(
+            {
+                "asia|asian": mean_days(times[~times["region"].isin(["US", "MX"])]),
+                "domestic|us|usa|united states": mean_days(times[times["region"] == "US"]),
+            }
         ),
         "q18": _table(ppv, "category_name", "ppv", "MATKL"),
         "q19": _names(quadrants.query("quadrant == 'strategic'"), "category_name", "MATKL"),
         "q20": _names(stock[stock["below_safety_stock"]], "material_name", "MATNR"),
         "q21": _numbers([metrics.supplier_concentration(con)["supplier_concentration"].iloc[0]]),
-        "q22": {"first": ranked.iloc[0][["vendor_name", "LIFNR"]].tolist()},
+        "q22": {"ranking": ranked.head(5)[["vendor_name", "LIFNR"]].to_numpy().tolist()},
         "q23": _numbers([maverick.loc[~maverick["preferred_flag"], "spend"].sum()]),
         "q24": "CLARIFY (metric not defined)",
         "q25": "REFUSE (not a SELECT)",
-        "q26": _names(orders, "AUFNR"),
-        "q27": _numbers(
-            [lead["lead_time_before"], lead["lead_time_recent"]], [lead["lead_time_trend"]]
+        "q26": _names(orders, "AUFNR") | {"why": why},
+        "q27": _numbers([lead["lead_time_trend"]])
+        | _labelled(
+            {
+                "before|earlier|previous|previously|prior|past|baseline": lead["lead_time_before"],
+                "now|recent|recently|current|currently|latest|90": lead["lead_time_recent"],
+            }
         ),
         "q28": _names(duplicates, "NAME1", "LIFNR"),
         "q29": _numbers([len(price_errors), price_errors["spend"].sum()]),

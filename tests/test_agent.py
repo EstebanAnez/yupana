@@ -513,7 +513,7 @@ def test_another_question_is_not_shown_as_a_change(con):
 
 
 def test_without_definitions_only_plain_sap_tables_are_there(con):
-    sql = "SELECT count(*) AS lines FROM clean_EKPO"
+    sql = "SELECT count(*) AS lines FROM EKPO"
     counted = plan(sql, [("lines", "count")], Headline(label="Lines", column="lines", how="first"))
     good = agent.answer("Lines?", con, scripted(counted), with_definitions=False)
     assert good.kind == "answer"
