@@ -88,7 +88,7 @@ def _aggregate(
 # -------------------------------------------------------------------- spend
 
 
-def _addressable() -> str:
+def addressable_condition() -> str:
     categories = definitions()["defaults"]["non_addressable_categories"]
     return "l.MATKL NOT IN ({})".format(", ".join(f"'{c}'" for c in categories))
 
@@ -99,26 +99,28 @@ def spend(con, by: By = (), months: int | None = 12, only: Only = None) -> pd.Da
 
 
 def addressable_spend(con, by: By = (), months: int | None = 12, only: Only = None) -> pd.DataFrame:
-    where = f"{_window('l.BEDAT', months)} AND {_addressable()}"
+    where = f"{_window('l.BEDAT', months)} AND {addressable_condition()}"
     measures = "sum(l.spend) AS addressable_spend, count(*) AS po_lines"
     return _aggregate(con, "po_lines", measures, by, where=where, only=only)
+
+
+MANAGED_LINES = """(
+    SELECT p.*, p.KONNR IS NOT NULL OR i.INFNR IS NOT NULL AS managed
+    FROM po_lines p LEFT JOIN clean_EINA_EINE i
+        ON i.INFNR = p.INFNR AND p.BEDAT BETWEEN i.valid_from AND i.valid_to
+)"""
 
 
 def spend_under_management(
     con, by: By = (), months: int | None = 12, only: Only = None
 ) -> pd.DataFrame:
-    source = """(
-        SELECT p.*, p.KONNR IS NOT NULL OR i.INFNR IS NOT NULL AS managed
-        FROM po_lines p LEFT JOIN clean_EINA_EINE i
-            ON i.INFNR = p.INFNR AND p.BEDAT BETWEEN i.valid_from AND i.valid_to
-    )"""
     measures = """
         coalesce(sum(l.spend) FILTER (l.managed), 0) / sum(l.spend) AS spend_under_management,
         coalesce(sum(l.spend) FILTER (l.managed), 0) AS managed_spend,
         sum(l.spend) AS addressable_spend
     """
-    where = f"{_window('l.BEDAT', months)} AND {_addressable()}"
-    return _aggregate(con, source, measures, by, where=where, only=only)
+    where = f"{_window('l.BEDAT', months)} AND {addressable_condition()}"
+    return _aggregate(con, MANAGED_LINES, measures, by, where=where, only=only)
 
 
 # PO lines that skipped a contract that was active for the material on the order date.
@@ -209,36 +211,41 @@ def hard_savings(con, by: By = (), months: int | None = 12, only: Only = None) -
     return _aggregate(con, SAVINGS_LINES, measures, by, where=_window("l.BEDAT", months), only=only)
 
 
+AVOIDANCE_LINES = """(
+    WITH notices AS (
+        SELECT *, lead(notice_date) OVER (PARTITION BY LIFNR, MATNR ORDER BY notice_date)
+            AS next_notice
+        FROM clean_PRICE_EVENTS
+    )
+    SELECT p.* REPLACE (n.EKGRP AS EKGRP), n.event_id, n.announced_price, n.negotiated_price
+    FROM po_lines p JOIN notices n ON n.LIFNR = p.LIFNR AND n.MATNR = p.MATNR
+        AND p.BEDAT > n.notice_date AND p.BEDAT <= coalesce(n.next_notice, as_of())
+)"""
+
+
 def cost_avoidance(con, by: By = (), months: int | None = 12, only: Only = None) -> pd.DataFrame:
     """Credited to the buyer on the price notice. Never add this to hard_savings."""
-    source = """(
-        WITH notices AS (
-            SELECT *, lead(notice_date) OVER (PARTITION BY LIFNR, MATNR ORDER BY notice_date)
-                AS next_notice
-            FROM clean_PRICE_EVENTS
-        )
-        SELECT p.* REPLACE (n.EKGRP AS EKGRP), n.event_id, n.announced_price, n.negotiated_price
-        FROM po_lines p JOIN notices n ON n.LIFNR = p.LIFNR AND n.MATNR = p.MATNR
-            AND p.BEDAT > n.notice_date AND p.BEDAT <= coalesce(n.next_notice, as_of())
-    )"""
     measures = """
         coalesce(sum((l.announced_price - l.negotiated_price) * l.MENGE), 0) AS cost_avoidance,
         count(DISTINCT l.event_id) AS notices
     """
-    return _aggregate(con, source, measures, by, where=_window("l.BEDAT", months), only=only)
+    where = _window("l.BEDAT", months)
+    return _aggregate(con, AVOIDANCE_LINES, measures, by, where=where, only=only)
+
+
+PPV_LINES = """(
+    SELECT p.*, s.std_price FROM po_lines p JOIN clean_STD_COST s
+        ON s.MATNR = p.MATNR AND s.year = year(p.BEDAT)
+    WHERE p.price IS NOT NULL
+)"""
 
 
 def ppv(con, by: By = (), months: int | None = 12, only: Only = None) -> pd.DataFrame:
-    source = """(
-        SELECT p.*, s.std_price FROM po_lines p JOIN clean_STD_COST s
-            ON s.MATNR = p.MATNR AND s.year = year(p.BEDAT)
-        WHERE p.price IS NOT NULL
-    )"""
     measures = """
         sum((l.price - l.std_price) * l.MENGE) AS ppv,
         sum((l.price - l.std_price) * l.MENGE) / sum(l.std_price * l.MENGE) AS ppv_share
     """
-    return _aggregate(con, source, measures, by, where=_window("l.BEDAT", months), only=only)
+    return _aggregate(con, PPV_LINES, measures, by, where=_window("l.BEDAT", months), only=only)
 
 
 def price_trend_12m(con, by: str = "material") -> pd.DataFrame:
@@ -418,17 +425,73 @@ def defect_p_chart(con) -> pd.DataFrame:
     )
 
 
+def first_drift_month(con) -> pd.Timestamp:
+    """First day of the last 3 months: this calendar month and the two before."""
+    recent = int(param("defect_p_chart", "drift_months"))
+    sql = f"SELECT (date_trunc('month', as_of()) - INTERVAL {recent - 1} MONTH)::DATE AS month"
+    return pd.Timestamp(query(con, sql)["month"][0])
+
+
 def drifting_vendors(con) -> pd.DataFrame:
     """Vendor months above the p chart upper limit, this calendar month or the two before."""
     chart = defect_p_chart(con)
-    recent = int(param("defect_p_chart", "drift_months"))
-    first = query(
+    recent = chart["month"] >= first_drift_month(con)
+    return chart[chart["drift"] & recent].reset_index(drop=True)
+
+
+# -------------------------------------------------------------------- stock
+
+
+def stock_cover_days(con) -> pd.DataFrame:
+    """One row per part needed in the next 30 days, the shortest cover first."""
+    days = int(param("stock_cover_days", "horizon_days"))
+    return query(
         con,
         f"""
-        SELECT (date_trunc('month', as_of()) - INTERVAL {recent - 1} MONTH)::DATE AS month
+        WITH needs AS (
+            SELECT MATNR, sum(BDMNG) / {days} AS daily_need FROM clean_RESB
+            WHERE BDTER >= as_of() AND BDTER < as_of() + {days} GROUP BY MATNR
+        )
+        SELECT n.MATNR, m.MAKTX AS material_name, m.MATKL, coalesce(s.LABST, 0) AS stock,
+            n.daily_need, coalesce(s.LABST, 0) / n.daily_need AS stock_cover_days
+        FROM needs n JOIN clean_MARA m USING (MATNR) LEFT JOIN clean_MARD s USING (MATNR)
+        ORDER BY stock_cover_days, n.MATNR
     """,
-    )["month"][0]
-    return chart[chart["drift"] & (chart["month"] >= first)].reset_index(drop=True)
+    )
+
+
+def safety_stock(con) -> pd.DataFrame:
+    """One row per part with demand and receipts, the largest shortfall first."""
+    z = param("safety_stock", "z")
+    return query(
+        con,
+        f"""
+        WITH days AS (
+            SELECT unnest(generate_series(as_of() - INTERVAL 12 MONTH + INTERVAL 1 DAY,
+                as_of(), INTERVAL 1 DAY))::DATE AS day
+        ), needs AS (
+            SELECT MATNR, BDTER AS day, sum(BDMNG) AS need FROM clean_RESB
+            WHERE BDTER > as_of() - INTERVAL 12 MONTH AND BDTER <= as_of() GROUP BY ALL
+        ), demand AS (
+            SELECT p.MATNR, avg(coalesce(n.need, 0)) AS mean_demand,
+                stddev_samp(coalesce(n.need, 0)) AS sd_demand
+            FROM (SELECT DISTINCT MATNR FROM needs) p CROSS JOIN days d
+            LEFT JOIN needs n ON n.MATNR = p.MATNR AND n.day = d.day GROUP BY p.MATNR
+        ), lead AS (
+            SELECT MATNR, avg(lead_time) AS mean_lead_time,
+                coalesce(stddev_samp(lead_time), 0) AS sd_lead_time
+            FROM delivery_lines WHERE lead_time IS NOT NULL
+                AND BUDAT > as_of() - INTERVAL 12 MONTH AND BUDAT <= as_of() GROUP BY MATNR
+        )
+        SELECT d.MATNR, m.MAKTX AS material_name, m.MATKL, coalesce(s.LABST, 0) AS stock,
+            {z} * sqrt(mean_lead_time * sd_demand ** 2 + mean_demand ** 2 * sd_lead_time ** 2)
+                AS safety_stock,
+            coalesce(s.LABST, 0) < safety_stock AS below_safety_stock
+        FROM demand d JOIN lead l USING (MATNR) JOIN clean_MARA m USING (MATNR)
+        LEFT JOIN clean_MARD s USING (MATNR)
+        ORDER BY coalesce(s.LABST, 0) - safety_stock, d.MATNR
+    """,
+    )
 
 
 # -------------------------------------------------------------------- contracts

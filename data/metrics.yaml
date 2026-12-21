@@ -149,11 +149,14 @@ metrics:
 
   stock_cover_days:
     description: LABST divided by average daily requirement (RESB.BDMNG over the next 30 days / 30).
+    params: {horizon_days: 30}
     tables: [MARD, RESB]
     unit: days
 
   safety_stock:
     description: z * sqrt(mean_lead_time * sd_daily_demand^2 + mean_daily_demand^2 * sd_lead_time^2), z = 1.65 (95 percent service).
+    params: {z: 1.65}
+    notes: Daily demand is RESB.BDMNG by need date BDTER over the last 12 months, days without demand count as 0. Lead time is every receipt of the material over the last 12 months. A part is below safety stock when LABST is lower.
     tables: [EKKO, EKBE, RESB]
     unit: units
 
@@ -185,11 +188,15 @@ metrics:
       price_spread: 0.10
       poor_otif: 0.10
       high_defect_ppm: 0.05
-    notes: Show each factor's contribution as the reason.
+    notes: Show each factor's contribution as the reason. Percentile rank is the share of the other vendors with a lower value, so the lowest value adds 0. Vendors are those bought from in the last 12 months. contract_gap_or_expiring is 1 when the vendor has neither a contract nor a valid info record (story 1), or its contract is expiring. price_spread for a vendor is the price_spread of its materials weighted by spend, 0 for a material with one source. poor_otif is 1 - otif. A vendor without receipts or inspections gets 0 for that factor.
+    unit: points, 0 to 100
+    grain: vendor
 
   kraljic_quadrant:
     description: Per category. Profit impact = category share of addressable spend. Supply risk = blend of active vendor count (fewer = riskier), single source share, mean lead time, lead time variability. Split each axis at its median.
     values: [strategic, leverage, bottleneck, non_critical]
+    notes: Addressable categories only. A vendor is active if it had a PO in the last 12 months. Single source share is the share of category spend on materials bought from one vendor. The blend is the plain average of the four percentile ranks. Lead time variability is the vendors' lead_time_variability weighted by spend. Above the median counts as high.
+    grain: category
     approach: {strategic: partner, leverage: compete, bottleneck: secure supply, non_critical: automate}
 
 # Data health checks. Run on the raw views before any analysis. Each check returns the flagged rows,

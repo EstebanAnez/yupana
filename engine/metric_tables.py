@@ -1,0 +1,280 @@
+"""Ready made tables for the AI analyst, written once by the metric engine.
+
+The analyst writes plain SELECTs over these tables instead of rebuilding a metric in SQL, so its
+answers always match the pages. `metrics` names the definitions in data/metrics.yaml that a table
+answers; the analyst's checks use it (ai/agent.py).
+"""
+
+from dataclasses import dataclass
+
+import pandas as pd
+from duckdb import DuckDBPyConnection
+
+from engine import metrics, quality, risk, scores
+from engine.config import checks
+
+
+@dataclass(frozen=True)
+class MetricTable:
+    description: str
+    metrics: tuple[str, ...]
+    columns: dict[str, str]  # notes on columns whose name does not say enough
+
+
+TABLES = {
+    "vendor_facts": MetricTable(
+        "One row per supplier with every supplier level metric, as of today. Start here for "
+        "questions that compare or rank suppliers.",
+        ("spend", "contract_status", "price_trend_12m", "on_time", "on_time_trend", "otif",
+         "lead_time", "lead_time_trend", "lead_time_variability", "defect_ppm", "defect_p_chart",
+         "negotiation_priority", "supplier_concentration", "production_order_risk"),
+        {
+            "region": "domestic (US), Mexico or Asia",
+            "category": "material group name; category_code is MATKL. Each supplier has one",
+            "spend_12m": "USD, last 12 months; spend_rank 1 is the largest",
+            "no_agreement": "true when there is neither a contract nor a valid info record",
+            "contract_status": "none, active or expiring (ends within 90 days)",
+            "contract_end": "KDATE of the contract that ends last; days_left until then",
+            "on_time_recent": "share of lines on time, last 90 days; on_time_before is 15 to 6 "
+            "months ago; on_time_change is recent minus before",
+            "lead_time_recent": "mean days, last 90 days; lead_time_before is the 12 months before",
+            "lead_time_trend": "lead_time_recent / lead_time_before - 1",
+            "quality_drift": "true when above the p chart limit in the last 3 months",
+            "orders_at_risk": "production orders at risk in the next 30 days with this supplier",
+            "negotiation_priority": "0 to 100 score; negotiation_rank 1 is first to talk to",
+        },
+    ),
+    "category_facts": MetricTable(
+        "One row per addressable category with its Kraljic quadrant.",
+        ("kraljic_quadrant", "addressable_spend"),
+        {"quadrant": "strategic, leverage, bottleneck or non_critical",
+         "profit_impact": "share of addressable spend"},
+    ),
+    "order_risk": MetricTable(
+        "One row per production order starting in the next 30 days.",
+        ("production_order_risk",),
+        {"at_risk": "true when a component is not covered in time",
+         "reasons": "comma separated: late_supplier, lead_time_rising, quality_drift, no_contract",
+         "value_at_risk": "USD, 0 when not at risk"},
+    ),
+    "order_risk_parts": MetricTable(
+        "Only orders at risk: one row per order, short component and responsible supplier, with "
+        "the numbers behind each reason. Join to order_risk on AUFNR for start date and value.",
+        ("production_order_risk",),
+        {"short_qty": "units missing", "reasons": "reasons that apply to this supplier",
+         "on_time": "share on time, last 90 days"},
+    ),
+    "savings_lines": MetricTable(
+        "PO lines bought below the previous price. Sum hard_savings. All history: filter BEDAT.",
+        ("hard_savings",), {"hard_savings": "USD per line. Never add to cost_avoidance"},
+    ),
+    "avoidance_lines": MetricTable(
+        "PO lines bought after a price increase notice. Sum cost_avoidance. All history: filter "
+        "BEDAT. EKGRP is the buyer who handled the notice.",
+        ("cost_avoidance",), {"cost_avoidance": "USD per line. Never add to hard_savings"},
+    ),
+    "maverick_lines": MetricTable(
+        "PO lines that skipped an active contract. Sum spend for maverick_spend. All history: "
+        "filter BEDAT.",
+        ("maverick_spend",),
+        {"paid_above_contract": "USD per line", "preferred": "false for non preferred suppliers"},
+    ),
+    "managed_lines": MetricTable(
+        "Addressable PO lines (without MRO and ITSW). All history: filter BEDAT.",
+        ("spend_under_management", "addressable_spend"),
+        {"managed": "true when on a contract or a valid info record. "
+         "spend_under_management = sum(spend) FILTER (managed) / sum(spend)"},
+    ),
+    "ppv_lines": MetricTable(
+        "PO lines with their standard cost. Sum ppv. All history: filter BEDAT.",
+        ("ppv",), {"ppv": "USD per line, positive is unfavorable"},
+    ),
+    "price_trends": MetricTable(
+        "One row per supplier and part bought in both periods.",
+        ("price_trend_12m",),
+        {"price_trend_12m": "share, 0.06 is +6 percent",
+         "price_recent": "average of the last 3 months; price_year_ago of the same 3 months a year "
+         "earlier"},
+    ),
+    "price_spreads": MetricTable(
+        "One row per part bought from at least two suppliers in the last 12 months.",
+        ("price_spread",), {"price_spread": "share, 0.35 is 35 percent"},
+    ),
+    "contracts_by_part": MetricTable(
+        "Contract status per supplier and part.", ("contract_status",),
+        {"contract_status": "none, active or expiring", "contract": "EBELN of the contract"},
+    ),
+    "defect_months": MetricTable(
+        "Monthly p chart per supplier.", ("defect_p_chart", "defect_ppm"),
+        {"drift": "true when defect_share is above upper_limit",
+         "recent": "true for the last 3 months. A quality problem right now is drift AND recent"},
+    ),
+    "inspection_lots": MetricTable(
+        "Inspection lots with their receipt date BUDAT.", ("defect_ppm",),
+        {"rejected_qty": "defect_ppm = sum(rejected_qty) / sum(LOSMENGE) * 1e6"},
+    ),
+    "stock_facts": MetricTable(
+        "One row per part with demand.", ("safety_stock", "stock_cover_days"),
+        {"stock_cover_days": "NULL when nothing is needed in the next 30 days"},
+    ),
+    "data_health": MetricTable(
+        "One row: the overall data quality score for PO lines of the last 12 months.",
+        ("data_health_score", "spend_at_stake"),
+        {"score": "share of lines that pass every check"},
+    ),
+    "flagged_records": MetricTable(
+        "One row per record flagged by a data quality check, from the raw data.",
+        tuple(checks()),
+        {"check_name": ", ".join(checks()),
+         "spend_at_stake": "USD as keyed; expected_spend uses the median price for price errors",
+         "EBELN": "NULL for duplicate_vendor, where LIFNR is the record",
+         "golden_LIFNR": "the record to keep, for duplicate_vendor only"},
+    ),
+}  # fmt: skip
+
+
+def create(con: DuckDBPyConnection) -> None:
+    """Write every table into the open DuckDB file."""
+    names = """v.NAME1 AS vendor_name, m.MAKTX AS material_name, c.WGBEZ AS category_name,
+        b.EKNAM AS buyer_name"""
+    joins = """LEFT JOIN clean_vendors v ON v.LIFNR = l.LIFNR
+        LEFT JOIN clean_MARA m ON m.MATNR = l.MATNR
+        LEFT JOIN clean_T023T c ON c.MATKL = l.MATKL LEFT JOIN clean_T024 b ON b.EKGRP = l.EKGRP"""
+    lines = {
+        "savings_lines": (
+            metrics.SAVINGS_LINES,
+            "l.baseline_price, (l.baseline_price - l.price) * l.MENGE AS hard_savings",
+            "true",
+        ),
+        "avoidance_lines": (
+            metrics.AVOIDANCE_LINES,
+            """l.announced_price, l.negotiated_price,
+            (l.announced_price - l.negotiated_price) * l.MENGE AS cost_avoidance""",
+            "true",
+        ),
+        "maverick_lines": (
+            metrics.MAVERICK_LINES,
+            """v.preferred_flag AS preferred, l.contract, l.contract_price,
+            (l.price - l.contract_price) * l.MENGE AS paid_above_contract""",
+            "true",
+        ),
+        "managed_lines": (metrics.MANAGED_LINES, "l.managed", metrics.addressable_condition()),
+        "ppv_lines": (
+            metrics.PPV_LINES,
+            "l.std_price, (l.price - l.std_price) * l.MENGE AS ppv",
+            "true",
+        ),
+    }
+    for name, (source, extra, where) in lines.items():
+        con.execute(f"""
+            CREATE TABLE {name} AS
+            SELECT l.EBELN, l.EBELP, l.BEDAT, l.LIFNR, l.MATNR, l.MATKL, l.EKGRP, {names},
+                l.MENGE, l.price, l.spend, {extra}
+            FROM {source} l {joins} WHERE {where} ORDER BY l.BEDAT, l.EBELN, l.EBELP
+        """)
+    con.execute(f"""
+        CREATE TABLE inspection_lots AS
+        SELECT l.PRUEFLOS, l.EBELN, l.EBELP, l.BUDAT, l.LIFNR, l.MATNR, l.MATKL, l.EKGRP, {names},
+            l.LOSMENGE, l.rejected_qty, l.VCODE
+        FROM {metrics.INSPECTION_LOTS} l {joins}
+    """)
+
+    parts = risk.production_order_risk(con)
+    orders = risk.risk_summary(con, parts)
+    drifting = metrics.drifting_vendors(con)
+    chart = metrics.defect_p_chart(con)
+    chart["recent"] = chart["month"] >= metrics.first_drift_month(con)
+    frames = {
+        "order_risk": orders.assign(
+            reasons=orders["reasons"].map(", ".join),
+            short_components=orders["short_components"].map(", ".join),
+        ),
+        "order_risk_parts": parts.assign(reasons=parts["reasons"].map(", ".join)),
+        "price_trends": metrics.price_trend_12m(con),
+        "price_spreads": metrics.price_spread(con),
+        "contracts_by_part": metrics.contract_status(con, by="material"),
+        "defect_months": chart,
+        "stock_facts": metrics.safety_stock(con).merge(
+            metrics.stock_cover_days(con)[["MATNR", "daily_need", "stock_cover_days"]],
+            on="MATNR",
+            how="left",
+        ),
+        "category_facts": scores.kraljic_quadrant(con),
+        "vendor_facts": vendor_facts(con, parts, drifting),
+        "data_health": _data_health(con),
+        "flagged_records": _flagged_records(con),
+    }
+    for name, frame in frames.items():
+        con.register("frame", frame)
+        con.execute(f"CREATE TABLE {name} AS SELECT * FROM frame")
+        con.unregister("frame")
+
+
+def vendor_facts(con, risky_parts: pd.DataFrame, drifting: pd.DataFrame) -> pd.DataFrame:
+    vendors = con.execute("""
+        SELECT v.LIFNR, v.NAME1 AS vendor_name, v.LAND1 AS country,
+            CASE v.LAND1 WHEN 'US' THEN 'domestic' WHEN 'MX' THEN 'Mexico' ELSE 'Asia' END
+                AS region,
+            v.preferred_flag AS preferred, c.WGBEZ AS category, p.MATKL AS category_code
+        FROM clean_vendors v
+        LEFT JOIN (SELECT LIFNR, mode(MATKL) AS MATKL FROM po_lines GROUP BY LIFNR) p USING (LIFNR)
+        LEFT JOIN clean_T023T c USING (MATKL)
+    """).df()  # fmt: skip
+    ranked = scores.negotiation_priority(con)
+    ranked["negotiation_reasons"] = [
+        ", ".join(scores.top_reasons(row, 3)) for row in ranked.to_dict("records")
+    ]
+    ranked["spend_rank"] = ranked["annual_spend"].rank(ascending=False, method="min")
+    contracts = metrics.contract_status(con)
+    on_time = metrics.on_time_trend(con)
+    on_time["on_time_change"] = on_time["on_time_recent"] - on_time["on_time_before"]
+    lead = metrics.lead_time_trend(con)
+    spread = metrics.lead_time_variability(con)
+    orders = risky_parts.groupby("LIFNR")["AUFNR"].nunique().rename("orders_at_risk")
+    frame = vendors
+    for part in (
+        ranked[["LIFNR", "annual_spend", "spend_rank", "otif", "defect_ppm", "has_info_record",
+                "price_trend_12m", "score", "rank", "negotiation_reasons"]],
+        contracts[["LIFNR", "contract_status", "KDATE", "days_left"]],
+        on_time[["LIFNR", "on_time_before", "on_time_recent", "on_time_change"]],
+        lead[["LIFNR", "lead_time_before", "lead_time_recent", "lead_time_trend"]],
+        spread[["LIFNR", "lead_time", "lead_time_variability"]],
+        orders.reset_index(),
+    ):  # fmt: skip
+        frame = frame.merge(part, on="LIFNR", how="left")
+    frame["no_agreement"] = (frame["contract_status"] == "none") & (
+        frame.pop("has_info_record") != True  # noqa: E712  a vendor without orders has no value
+    )
+    frame["orders_at_risk"] = frame["orders_at_risk"].fillna(0).astype(int)
+    frame["quality_drift"] = frame["LIFNR"].isin(drifting["LIFNR"])
+    return frame.rename(
+        columns={
+            "annual_spend": "spend_12m",
+            "otif": "otif_12m",
+            "defect_ppm": "defect_ppm_12m",
+            "lead_time": "lead_time_12m",
+            "KDATE": "contract_end",
+            "score": "negotiation_priority",
+            "rank": "negotiation_rank",
+        }
+    )
+
+
+def _data_health(con) -> pd.DataFrame:
+    row = {**quality.data_health_score(con), **quality.spend_at_stake(con)}
+    row.pop("sql")
+    return pd.DataFrame([row])
+
+
+def _flagged_records(con) -> pd.DataFrame:
+    columns = {"NAME1": "vendor_name", "MAKTX": "material_name", "spend": "spend_at_stake"}
+    frames = []
+    for name, result in quality.run_all_checks(con).items():
+        rows = result.rows.rename(columns=columns).assign(check_name=name)
+        if "expected_spend" not in rows:
+            rows["expected_spend"] = rows["spend_at_stake"]
+        wanted = ["check_name", "EBELN", "EBELP", "BEDAT", "LIFNR", "vendor_name", "MATNR",
+                  "material_name", "EKGRP", "spend_at_stake", "expected_spend",
+                  "golden_LIFNR"]  # fmt: skip
+        frames.append(rows.reindex(columns=wanted))
+    return pd.concat(frames, ignore_index=True)

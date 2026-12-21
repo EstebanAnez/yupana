@@ -8,8 +8,8 @@ from pathlib import Path
 import duckdb
 
 from data.gen import RAW_DIR
-from engine import quality
-from engine.config import param
+from engine import metric_tables, quality
+from engine.config import definitions, param
 
 RAW_TABLES = (
     "LFA1 T024 MARA T023T EKKO EKPO EINA_EINE EKET EKBE MARD AFKO RESB QALS STD_COST PRICE_EVENTS"
@@ -73,13 +73,15 @@ def clean_view_sql() -> dict[str, str]:
     return views
 
 
-def build(raw_dir: Path = RAW_DIR) -> Path:
+def build(raw_dir: Path = RAW_DIR, answers: bool = True) -> Path:
     """Create the DuckDB file for the current data, if needed, and return its path.
 
     Raw tables are views over the parquet files. The clean views and the checks behind them are
-    stored as computed tables, which makes every query 4 to 8 times faster. The file name carries a
-    hash of the definitions and of the data files, so a change makes a new file instead of touching
-    one that a running app has open (Windows would refuse that).
+    stored as computed tables, which makes every query 4 to 8 times faster. `answers` adds the ready
+    made tables of engine/metric_tables.py that the AI analyst reads.
+
+    The file name carries a hash of the engine code, the definitions and the data files, so a change
+    makes a new file instead of touching one that a running app has open (Windows refuses that).
     """
     raw_dir = Path(raw_dir).resolve()
     if not (raw_dir / "_meta.parquet").exists():
@@ -94,12 +96,16 @@ def build(raw_dir: Path = RAW_DIR) -> Path:
         statements.append(f"CREATE TABLE {name} AS {sql}")
     script = ";\n".join(statements)
     stamps = [(f.stat().st_mtime_ns, f.stat().st_size) for f in files.values()]
-    digest = hashlib.sha256(f"{duckdb.__version__}{stamps}{script}".encode()).hexdigest()[:12]
+    code = [file.read_text(encoding="utf-8") for file in sorted(Path(__file__).parent.glob("*.py"))]
+    key = f"{duckdb.__version__}{answers}{stamps}{script}{definitions()}{code}"
+    digest = hashlib.sha256(key.encode()).hexdigest()[:12]
     path = raw_dir / f"yupana_{digest}.duckdb"
     if not path.exists():
         draft = path.with_suffix(f".{os.getpid()}.tmp")
         with duckdb.connect(str(draft)) as con:
             con.execute(f"BEGIN;\n{script};\nCOMMIT")
+            if answers:
+                metric_tables.create(con)
         os.replace(draft, path)
         for old in raw_dir.glob("yupana_*.duckdb"):
             if old != path:
@@ -108,9 +114,9 @@ def build(raw_dir: Path = RAW_DIR) -> Path:
     return path
 
 
-def connect(raw_dir: Path = RAW_DIR) -> duckdb.DuckDBPyConnection:
+def connect(raw_dir: Path = RAW_DIR, answers: bool = True) -> duckdb.DuckDBPyConnection:
     """Read only connection. It can read the generated parquet files and nothing else on disk."""
-    con = duckdb.connect(str(build(raw_dir)), read_only=True)
+    con = duckdb.connect(str(build(raw_dir, answers)), read_only=True)
     # DuckDB shares one database per file inside a process, so it may be locked down already.
     if con.execute("SELECT current_setting('lock_configuration')").fetchall()[0][0]:
         return con
