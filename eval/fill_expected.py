@@ -125,7 +125,7 @@ def expected(con) -> dict[str, dict | str]:
         "q08": _numbers([len(metrics.spend(con, by="vendor", only={"category": ["FAST"]}))]),
         "q09": {"first": fasteners.iloc[0][["material_name", "MATNR"]].tolist()},
         "q10": {"first": on_time.loc[drop, ["vendor_name", "LIFNR"]].tolist()},
-        "q11": _names(risk.orders_with_late_suppliers(con), "AUFNR"),
+        "q11": _names(risk.open_supply(con).query("late_supplier"), "AUFNR"),
         "q12": _names(metrics.drifting_vendors(con), "vendor_name", "LIFNR"),
         "q13": _table(lots, "vendor_name", "defect_ppm", "LIFNR"),
         "q14": _numbers([maverick["maverick_spend"]]),

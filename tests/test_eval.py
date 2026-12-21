@@ -162,6 +162,15 @@ WRONG = [
 ]
 
 
+def test_a_headline_with_the_number_of_another_row_is_wrong():
+    """The first live run said "Domestic 67.5 days" above a table with the right 19.4."""
+    given = answer({"region": ["Asia", "domestic"], "days": [67.5, 19.4]}, ("days", "first"))
+    given.plan.headlines[0].label = "Asia average lead time"
+    assert grade(LABELLED, given)
+    given.plan.headlines[0].label = "Domestic average lead time"
+    assert not grade(LABELLED, given)
+
+
 @pytest.mark.parametrize(("wanted", "given"), RIGHT)
 def test_right_answers_pass(wanted, given):
     assert grade(wanted, given)

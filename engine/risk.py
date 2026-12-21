@@ -128,23 +128,32 @@ def production_order_risk(con: DuckDBPyConnection) -> pd.DataFrame:
     return rows
 
 
-def orders_with_late_suppliers(con: DuckDBPyConnection) -> pd.DataFrame:
-    """Orders of the next 30 days that need a part which a late supplier has on an open PO line.
+def open_supply(con: DuckDBPyConnection) -> pd.DataFrame:
+    """Orders of the next 30 days with every part and supplier that has an open PO line for it.
 
     Unlike production_order_risk this ignores stock, so an order can be here and not be at risk.
     """
-    delivery = metrics.on_time(con, by="vendor", days=int(_risk("recent_days")))
-    late = delivery.loc[delivery["on_time"] < _risk("late_supplier_below"), "LIFNR"].tolist()
-    return con.execute(
+    rows = con.execute(
         f"""
-        SELECT DISTINCT o.AUFNR, r.MATNR, u.LIFNR
-        FROM clean_AFKO o JOIN clean_RESB r USING (AUFNR) JOIN ({UNRECEIVED}) u ON u.MATNR = r.MATNR
-        WHERE o.GSTRP BETWEEN as_of() AND as_of() + {int(_risk("horizon_days"))}
-            AND u.state = 'open' AND list_contains(?, u.LIFNR)
-        ORDER BY ALL
-        """,
-        [late],
+        WITH supply AS (
+            SELECT MATNR, LIFNR, sum(MENGE)::BIGINT AS open_qty, min(EINDT) AS next_promised
+            FROM ({UNRECEIVED}) WHERE state = 'open' GROUP BY ALL
+        ), needs AS (
+            SELECT DISTINCT o.AUFNR, o.GSTRP, r.MATNR
+            FROM clean_AFKO o JOIN clean_RESB r USING (AUFNR)
+            WHERE o.GSTRP BETWEEN as_of() AND as_of() + {int(_risk("horizon_days"))}
+        )
+        SELECT n.AUFNR, n.GSTRP, n.MATNR, m.MAKTX AS component, u.LIFNR, v.NAME1 AS vendor_name,
+            u.open_qty, u.next_promised
+        FROM needs n JOIN supply u USING (MATNR) JOIN clean_MARA m USING (MATNR)
+        JOIN clean_vendors v ON v.LIFNR = u.LIFNR
+        ORDER BY n.GSTRP, n.AUFNR, n.MATNR, u.LIFNR
+        """
     ).df()
+    delivery = metrics.on_time(con, by="vendor", days=int(_risk("recent_days")))
+    delivery = delivery[["LIFNR", "on_time"]].rename(columns={"on_time": "on_time_recent"})
+    rows = rows.merge(delivery, on="LIFNR", how="left")
+    return rows.assign(late_supplier=rows["on_time_recent"] < _risk("late_supplier_below"))
 
 
 def risk_summary(con: DuckDBPyConnection, details: pd.DataFrame | None = None) -> pd.DataFrame:

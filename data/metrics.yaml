@@ -18,6 +18,7 @@ defaults:
   terms:  # words that belong to no single metric
     open purchase order line: a PO line with a promised date (EINDT) after as_of() and no goods receipt, as in production_order_risk
     late supplier: on_time share below 80 percent over the last 90 days, as in the late_supplier reason of production_order_risk
+    main supplier: the supplier with the most spend in the last 12 months, within the category if the question names one
   price: "NETPR / PEINH, called price below"
   non_addressable_categories: [MRO, ITSW]
   clean_views: "Every metric reads the clean_* views (engine/db.py). They map duplicate vendors to one golden LIFNR and leave flagged values out by blanking the bad field, not by dropping the row: clean_EKPO.NETPR is NULL when price_unit_error is true, clean_EKBE.BUDAT is NULL when gr_before_po is true. SUM and AVG skip NULL, so each check affects only the metrics in its excluded_from list. Data health reads the raw views."
@@ -111,6 +112,7 @@ metrics:
     unit: percent, before and recent
     grain: vendor
     params: {recent_days: 90, before_from_days: 455, before_to_days: 180}
+    notes: Answers which vendor's on time delivery dropped or improved, also over the last 6 months, because the period before ends 6 months ago.
 
   in_full:
     description: A PO line is in full if received quantity is at least 98 percent of ordered quantity.

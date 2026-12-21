@@ -76,3 +76,23 @@ def test_the_health_row_counts_each_line_once(one_world):
     assert row["score"] == pytest.approx(engine["score"])
     twice = one(one_world, "SELECT sum(spend_at_stake) FROM flagged_records")
     assert twice >= row["spend_at_stake"]
+
+
+def test_orders_and_their_open_supply_match_the_sap_tables(one_world):
+    """Written again from the clean tables, so the engine and this query have to agree."""
+    late = """SELECT LIFNR FROM delivery_lines WHERE BUDAT > as_of() - 90 AND on_time IS NOT NULL
+        GROUP BY LIFNR HAVING avg(on_time::INT) < 0.8"""
+    expected = one_world.con.execute(f"""
+        SELECT DISTINCT o.AUFNR, r.MATNR, k.LIFNR, k.LIFNR IN ({late}) AS late_supplier
+        FROM clean_AFKO o JOIN clean_RESB r ON r.AUFNR = o.AUFNR
+        JOIN clean_EKPO p ON p.MATNR = r.MATNR
+        JOIN clean_EKKO k ON k.EBELN = p.EBELN AND k.BSTYP = 'F'
+        JOIN clean_EKET e ON e.EBELN = p.EBELN AND e.EBELP = p.EBELP
+        WHERE o.GSTRP BETWEEN as_of() AND as_of() + 30 AND e.EINDT > as_of() AND NOT EXISTS (
+            SELECT 1 FROM clean_EKBE b WHERE b.EBELN = p.EBELN AND b.EBELP = p.EBELP)
+        ORDER BY ALL""").df()
+    table = one_world.con.execute(
+        "SELECT AUFNR, MATNR, LIFNR, late_supplier FROM order_open_supply ORDER BY ALL"
+    ).df()
+    assert table["late_supplier"].any() and not table["late_supplier"].all()
+    pd.testing.assert_frame_equal(table, expected, check_dtype=False)

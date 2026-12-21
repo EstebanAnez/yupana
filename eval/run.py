@@ -107,24 +107,31 @@ def _has_headlines(answer: agent.Answer, combinations: list[list[float]]) -> boo
 
 
 def _has_labels(answer: agent.Answer, wanted: dict[str, float]) -> bool:
-    """Each number stands beside its own words: in a headline, a column header or its row."""
+    """Each number stands beside its own words: in a headline, a column header or its row.
+
+    A headline with these words and another number is wrong, even if the table is right.
+    """
     labels = {column.name: column.label for column in answer.plan.columns}
-    pairs = _shown(answer)
+    pairs = []
     for row in answer.rows.to_dict("records"):
         name = " ".join(value for value in row.values() if isinstance(value, str))
         pairs += [(f"{name} {column} {labels.get(column, '')}", v) for column, v in row.items()]
-    pairs = [(label.casefold().replace("_", " "), value) for label, value in pairs]
 
-    def beside(words: str) -> list:
+    def beside(words: str, pairs: list) -> list:
         """Numbers whose label has these words and none of the other ones."""
         others = "|".join(other for other in wanted if other != words)
         return [
             value
             for label, value in pairs
+            for label in [label.casefold().replace("_", " ")]
             if re.search(rf"\b({words})\b", label) and not re.search(rf"\b({others})\b", label)
         ]
 
-    return all(any(_same(v, number) for v in beside(words)) for words, number in wanted.items())
+    return all(
+        any(_same(value, number) for value in beside(words, _shown(answer) + pairs))
+        and all(_same(value, number) for value in beside(words, _shown(answer)))
+        for words, number in wanted.items()
+    )
 
 
 def _has_ranking(rows: pd.DataFrame, wanted: list[list[str]]) -> bool:
@@ -266,6 +273,12 @@ def report(saved: dict) -> str:
     for row in next(iter(runs.values())):
         cells = " | ".join(marks[name][row["id"]] for name in runs)
         lines.append(f"| {row['id']} | {row['question']} | {cells} |")
+    if again:
+        lines += [
+            "",
+            "The fixes came from these questions, and only the failed ones were asked again.",
+        ]
+    lines += [f"\n{r['id']}: {r['note']}" for rows in runs.values() for r in rows if r.get("note")]
     return "\n".join(lines) + "\n"
 
 

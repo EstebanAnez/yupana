@@ -94,6 +94,16 @@ TABLES = {
         {"short_qty": "units missing", "reasons": "reasons that apply to this supplier",
          "on_time": "share on time, last 90 days"},
     ),
+    "order_open_supply": MetricTable(
+        "Production orders starting in the next 30 days: one row per order, part it needs and "
+        "supplier with an open purchase order line for that part, whether or not stock covers the "
+        "part. Use it for which orders depend on a supplier.",
+        ("production_order_risk", "on_time"),
+        {"open_qty": "units on open PO lines", "next_promised": "earliest promised date",
+         "on_time_recent": "the supplier's share on time, last 90 days",
+         "late_supplier": "true when on_time_recent is below the limit for a late supplier"},
+        windows={"on_time_recent": 90, "late_supplier": 90},
+    ),
     "savings_lines": MetricTable(
         "PO lines bought below the previous price. Sum hard_savings.",
         ("hard_savings",), {"hard_savings": "USD per line. Never add to cost_avoidance"},
@@ -251,6 +261,7 @@ def create(con: DuckDBPyConnection) -> None:
             evidence=orders["AUFNR"].map(_evidence(con, parts)),
         ),
         "order_risk_parts": parts.assign(reasons=parts["reasons"].map(", ".join)),
+        "order_open_supply": risk.open_supply(con),
         "price_trends": metrics.price_trend_12m(con),
         "price_spreads": _named(metrics.price_spread(con), vendor_names),
         "contracts_by_part": metrics.contract_status(con, by="material"),

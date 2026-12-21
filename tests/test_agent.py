@@ -458,6 +458,42 @@ BAD_PLANS = {
         ),
         "count twice",
     ),
+    "drop between two suppliers called a change": (
+        plan(
+            f"""WITH s AS (SELECT vendor_name, avg(on_time::INT) AS share FROM receipt_lines
+            {RECEIVED} GROUP BY 1) SELECT vendor_name, share - lag(share) OVER (ORDER BY share)
+            AS change FROM s ORDER BY change""",
+            [("vendor_name", "text"), ("change", "percent")],
+            Headline(label="Biggest drop", column="vendor_name", how="first"),
+            metrics=["on_time"],
+        ),
+        "over time",
+    ),
+    "a definition used as a name": (
+        plan(
+            "SELECT AUFNR FROM order_risk WHERE at_risk AND suppliers ILIKE '%late supplier%'",
+            [("AUFNR", "text")],
+            Headline(label="Orders", column="AUFNR", how="count"),
+            **RISK,
+        ),
+        "not a name in the data",
+    ),
+    "two headlines from one row": (
+        plan(
+            f"""SELECT region, avg(lead_time) AS days FROM receipt_lines {RECEIVED}
+            GROUP BY region ORDER BY region""",
+            [("region", "text"), ("days", "days")],
+            metrics=["lead_time"],
+        ).model_copy(
+            update={
+                "headlines": [
+                    Headline(label="Asia", column="days", how="first"),
+                    Headline(label="Domestic", column="days", how="first"),
+                ]
+            }
+        ),
+        "same value",
+    ),
 }
 
 
@@ -588,6 +624,19 @@ FINE_PLANS = {
         metrics=["price_unit_error", "missing_schedule_line"],
         period="today",
     ),
+    "change from month to month": plan(
+        f"""WITH m AS (SELECT date_trunc('month', BEDAT) AS month, sum(spend) AS spend
+        FROM spend_lines WHERE {YEAR} GROUP BY 1)
+        SELECT month, spend - lag(spend) OVER (ORDER BY month) AS spend FROM m""",
+        [("month", "date"), ("spend", "usd")],
+        Headline(label="First month", column="month", how="first"),
+    ),
+    "reasons searched by their name": plan(
+        "SELECT AUFNR FROM order_risk WHERE reasons ILIKE '%late_supplier%'",
+        [("AUFNR", "text")],
+        Headline(label="Orders", column="AUFNR", how="count"),
+        **RISK,
+    ),
     "quarter as a text called a date": plan(
         f"""SELECT 'Q' || quarter(BEDAT) || ' ' || year(BEDAT) AS quarter, sum(spend) AS spend
         FROM spend_lines WHERE {YEAR} GROUP BY ALL""",
@@ -695,6 +744,20 @@ def test_a_known_synonym_is_answered_not_questioned(con, word, name):
     assert result.kind == "answer" and f"means the metric {name}" in result.problems[0]
     result = agent.answer(f"What is our {word}?", con, scripted(unsure))
     assert result.kind == "clarify", "it asks when the LLM still sees no answer"
+
+
+def test_a_defined_term_is_answered_not_questioned(con):
+    unsure = plan(action="clarify", message="Which supplier do you mean?")
+    question = "How much did we buy from our main battery supplier?"
+    result = agent.answer(question, con, scripted(unsure, plan()))
+    assert result.kind == "answer" and '"main supplier" is defined' in result.problems[0]
+
+
+def test_a_question_back_about_a_change_points_to_the_trend(con):
+    unsure = plan(action="clarify", message="What do you mean?")
+    question = "Whose on time delivery dropped the most?"
+    result = agent.answer(question, con, scripted(unsure, plan()))
+    assert "on_time_trend when it asks for a change" in result.problems[0]
 
 
 def test_synonyms_become_the_defined_name(con):

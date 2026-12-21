@@ -15,6 +15,7 @@ KEYS = {
     "price_spreads": {"matnr"}, "price_trends": {"lifnr", "matnr"},
     "contracts_by_part": {"lifnr", "matnr"}, "order_risk": {"aufnr"},
     "order_risk_parts": {"aufnr", "matnr", "lifnr"}, "defect_months": {"lifnr", "month"},
+    "order_open_supply": {"aufnr", "matnr", "lifnr"},
     "inspection_lots": {"prueflos"}, "data_health": set(), "spend_lines": LINE,
     "receipt_lines": LINE, "savings_lines": LINE, "avoidance_lines": LINE, "maverick_lines": LINE,
     "managed_lines": LINE, "ppv_lines": LINE, "po_lines": LINE, "delivery_lines": LINE,

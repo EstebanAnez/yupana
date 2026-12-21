@@ -258,17 +258,26 @@ def _history(previous: Answer | None) -> list[dict]:
 # -------------------------------------------------------------------- questions back and refusals
 
 
+ANSWER_WITH_IT = (
+    "Answer the question with it, unless another word in the question names a measure that is not "
+    "defined."
+)
+
+
 def _check_words(plan: Plan, question: str) -> None:
     """A question that uses a known word for a metric needs an answer, not a clarification."""
     if plan.action != "clarify":
         return
+    known = checks.definitions()["metrics"]
     asked = f" {' '.join(question.lower().replace('?', ' ').replace(',', ' ').split())} "
     for word, name in checks.synonyms().items():
         if f" {word} " in asked:
-            raise Problem(
-                f'"{word}" means the metric {name}. Answer the question with it, unless another '
-                "word in the question names a measure that is not defined."
-            )
+            trend = f"{name}_trend"
+            change = f" ({trend} when it asks for a change)" if trend in known else ""
+            raise Problem(f'"{word}" means the metric {name}{change}. {ANSWER_WITH_IT}')
+    for term, meaning in checks.terms().items():  # "main battery supplier" is a main supplier
+        if all(f" {word}" in asked for word in term.split()):
+            raise Problem(f'"{term}" is defined: {meaning}. {ANSWER_WITH_IT}')
 
 
 def _message(plan: Plan, question: str) -> str:

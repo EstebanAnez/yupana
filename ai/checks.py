@@ -42,6 +42,8 @@ def before_running(plan: Plan, with_definitions: bool) -> guard.Checked:
     _period_on_tables(plan, checked)
     _fixed_windows(plan, checked, lineage)
     _totals(plan, checked, lineage)
+    _changes_over_time(checked.tree, lineage)
+    _terms_as_names(checked.tree, lineage)
     return checked
 
 
@@ -182,6 +184,11 @@ def synonyms() -> dict[str, str]:
     entries = definitions()["metrics"]
     words = {w.lower(): name for name, e in entries.items() for w in e.get("synonyms", [])}
     return {**words, **{name.replace("_", " "): name for name in entries}}
+
+
+def terms() -> dict[str, str]:
+    """Defined words that belong to no single metric, and what they mean."""
+    return definitions()["defaults"]["terms"]
 
 
 def _not_read(name: str, checked: guard.Checked, read: set) -> str:
@@ -428,6 +435,40 @@ def _fixed_windows(plan: Plan, checked: guard.Checked, lineage: Lineage) -> None
         )
 
 
+def _changes_over_time(tree: exp.Query, lineage: Lineage) -> None:
+    """LAG and LEAD compare a row with another one: a change only if the rows follow in time."""
+    for step in tree.find_all(exp.Lag, exp.Lead):
+        window = step.find_ancestor(exp.Window)
+        order = window.args.get("order") if window is not None else None
+        read = {c for one in order.expressions for _, c in lineage.of(one)} if order else set()
+        if not read & (DATE_COLUMNS | {"year"}):
+            raise Problem(
+                "LAG and LEAD compare different rows here, not one thing over time. Order the "
+                "window by a date, or read a ready made change, such as on_time_change."
+            )
+
+
+# -------------------------------------------------------------------- names
+
+NAME_COLUMNS = {"vendor_name", "name1", "suppliers", "material_name", "maktx", "component",
+                "short_components", "product", "buyer_name", "eknam"}  # fmt: skip
+
+
+def _terms_as_names(tree: exp.Query, lineage: Lineage) -> None:
+    """A search for a supplier called "late supplier" finds nothing, which looks like an answer."""
+    defined = {**terms(), **definitions()["metrics"]["production_order_risk"]["reasons"]}
+    defined = {name.replace("_", " "): meaning for name, meaning in defined.items()}
+    for literal in tree.find_all(exp.Literal):
+        words = literal.name.strip("% ").lower().replace("_", " ")
+        compared = literal.find_ancestor(exp.Predicate)
+        if words in defined and compared is not None:
+            if NAME_COLUMNS & {column for _, column in lineage.of(compared)}:
+                raise Problem(
+                    f'"{words}" is a definition, not a name in the data: {defined[words]}. Filter '
+                    "on a column that holds it."
+                )
+
+
 # -------------------------------------------------------------------- totals
 
 SAVED = {("savings_lines", "hard_savings"), ("savings_lines", "baseline_price")}
@@ -559,6 +600,12 @@ def _match_names(plan: Plan, rows: pd.DataFrame) -> None:
 def _headlines(plan: Plan, checked: guard.Checked, rows: pd.DataFrame) -> None:
     if not plan.headlines:
         raise Problem("Add at least one headline.")
+    plan.headlines = [h for i, h in enumerate(plan.headlines) if h not in plan.headlines[:i]]
+    if len({(headline.column, headline.how) for headline in plan.headlines}) < len(plan.headlines):
+        raise Problem(
+            "Both headlines show the same value, because first always reads the first row. Keep "
+            "one, or give each group a column of its own, such as avg(x) FILTER (region = 'Asia')."
+        )
     for headline in plan.headlines[:2]:
         if headline.column not in rows:
             raise Problem(f"The headline column {headline.column} is not in the result.")
