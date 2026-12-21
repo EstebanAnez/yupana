@@ -14,6 +14,11 @@ def page() -> None:
 
     with kpis:
         maverick = text.money(spend["maverick_spend"])
+
+        def sparkline(name: str) -> dict:
+            points = spend["trends"][name]
+            return {"chart_data": points, "chart_type": "line"} if len(points) > 1 else {}
+
         parts.kpi_row(
             [
                 {
@@ -21,25 +26,29 @@ def page() -> None:
                     "value": text.money(spend["spend"]),
                     "help": parts.definition("spend"),
                 }
-                | parts.note(text.count(len(spend["pareto"]), "supplier")),
+                | parts.note(text.count(len(spend["pareto"]), "supplier"))
+                | sparkline("spend"),
                 {
                     "label": "Hard savings",
                     "value": text.money(spend["hard_savings"]),
                     "help": parts.definition("hard_savings"),
                 }
-                | parts.note("Lower prices paid"),
+                | parts.note("Lower prices paid")
+                | sparkline("hard_savings"),
                 {
                     "label": "Cost avoidance",
                     "value": text.money(spend["cost_avoidance"]),
                     "help": parts.definition("cost_avoidance"),
                 }
-                | parts.note("Increases talked down, not savings"),
+                | parts.note("Increases talked down, not savings")
+                | sparkline("cost_avoidance"),
                 {
                     "label": "Spend under management",
                     "value": text.percent(spend["spend_under_management"]),
                     "help": parts.definition("spend_under_management"),
                 }
-                | parts.note(f"{maverick} maverick spend"),
+                | parts.note(f"{maverick} maverick spend")
+                | sparkline("spend_under_management"),
             ]
         )
     if spend["pareto"].empty:
@@ -104,6 +113,8 @@ def _suppliers(spend: dict) -> None:
         f"{focus['supplier_concentration']:.0%} of spend"
     )
     charts.draw(charts.pareto(pareto), title, key="pareto", height=400)
+    if len(pareto) > charts.PARETO_BARS:
+        st.caption(f"The chart shows the top {charts.PARETO_BARS}; the table has every supplier.")
     shown = pareto.assign(
         share=pareto["spend"] / pareto["spend"].sum() * 100,
         cumulative_share=pareto["cumulative_share"] * 100,
@@ -138,7 +149,7 @@ def _savings_title(savings) -> str:
     total = savings["hard_savings"].sum()
     if total <= 0:
         return "No hard savings in this selection"
-    top = savings.head(2)
+    top = savings[savings["hard_savings"] > 0].head(2)
     who = " and ".join(name.split(" ")[0] for name in top["buyer_name"])
     verb = "deliver" if len(top) > 1 else "delivers"
     return f"{who} {verb} {top['hard_savings'].sum() / total:.0%} of hard savings"

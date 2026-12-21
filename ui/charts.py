@@ -8,6 +8,7 @@ from ui.text import ACCENT, AMBER, NEUTRAL, RED
 
 GRAYS = ["#7A8B99", "#A9B4BE", "#5B7A93", "#C5CDD4"]
 SERIES = [ACCENT, *GRAYS]
+PARETO_BARS = 25
 
 
 def draw(fig: go.Figure, title: str, key: str, height: int = 320) -> None:
@@ -101,8 +102,8 @@ def p_chart(chart: pd.DataFrame) -> go.Figure:
     return fig
 
 
-def pareto(curve: pd.DataFrame, top: int = 25) -> go.Figure:
-    shown = curve.head(top)
+def pareto(curve: pd.DataFrame) -> go.Figure:
+    shown = curve.head(PARETO_BARS)
     fig = go.Figure()
     fig.add_bar(x=shown["vendor_name"], y=shown["spend"], name="Spend", marker_color=ACCENT,
                 hovertemplate="%{x}: $%{y:,.0f}<extra></extra>")  # fmt: skip

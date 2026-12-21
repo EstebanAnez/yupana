@@ -4,7 +4,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from data import gen
-from engine import quality
+from engine import metrics, quality, risk
 from tests.conftest import DATES
 from ui import queries, text
 from ui.drawers import order_chain
@@ -43,6 +43,22 @@ def test_filters_shorten_the_fix_list_but_not_the_score(con):
     assert fasteners["score"] == everything["score"]
 
 
+def test_the_duplicate_supplier_stays_under_its_own_category_and_name(con):
+    everything = queries.data_health(con, Filters())["fixes"]
+    duplicates = everything[everything["check"] == "duplicate_vendor"]
+    golden = duplicates["LIFNR"].iloc[0]
+    for filters in (Filters(category=("CAST",)), Filters(vendor=(golden,))):
+        fixes = queries.data_health(con, filters)["fixes"]
+        assert (fixes["check"] == "duplicate_vendor").sum() == 2
+
+
+def test_fix_list_total_counts_each_line_once_like_the_kpi(con):
+    health = queries.data_health(con, Filters())
+    keyed, expected = queries.fix_list_totals(health["fixes"])
+    assert keyed == pytest.approx(health["stake"]["spend_at_stake"])
+    assert expected == pytest.approx(health["stake"]["expected_spend"])
+
+
 @pytest.mark.parametrize("check", sorted(text.CHECKS))
 def test_every_flagged_record_opens(con, check):
     if check == "duplicate_vendor":
@@ -64,7 +80,17 @@ def test_supply_risk(con):
 
 
 def test_supply_risk_follows_the_filters(con):
-    assert len(queries.supply_risk(con, Filters(category=("HARN",)))["orders"]) == 2
+    everything = queries.supply_risk(con, Filters())
+    assert len(everything["covered"]) + 5 == everything["orders_in_horizon"]
+    harness = queries.supply_risk(con, Filters(category=("HARN",)))
+    assert len(harness["orders"]) == 2
+    # A chosen order keeps its whole story: every short part, supplier and reason together.
+    for row in harness["orders"].to_dict("records"):
+        same = everything["orders"].set_index("AUFNR").loc[row["AUFNR"]]
+        assert row["suppliers"] == same["suppliers"] and len(row["suppliers"]) == 2
+        assert row["reasons"] == same["reasons"] and "quality_drift" in row["reasons"]
+        assert len(row["short_components"]) == harness["short_components"] == 2
+    assert len(harness["suppliers_involved"]) == 2
     nothing = queries.supply_risk(con, NOTHING)
     assert nothing["orders"].empty and nothing["value_at_risk"] == 0
 
@@ -85,6 +111,8 @@ def test_spend_and_savings(con):
         assert spend["spend"] == pytest.approx(frame["spend"].sum()), by
     for kind in ("hard_savings", "cost_avoidance"):
         assert spend[kind] == pytest.approx(spend["savings"][kind].sum())
+    months = spend["pareto"]["spend_by_month"].map(len)
+    assert months.nunique() == 1, "months without orders must stay in the sparkline"
     problems = spend["actions"]["problem"].str
     assert problems.contains("No contract").any() and problems.contains("ends in 45 days").any()
 
@@ -135,25 +163,97 @@ def show(app, page: str = "data_health"):
 
 
 @pytest.mark.parametrize(
-    ("page", "first_kpi"),
+    ("page", "kpis"),
     [
-        ("data_health", "Health score"),
-        ("supply_risk", "Orders at risk, next 30 days"),
-        ("spend", "12 month spend"),
+        (
+            "data_health",
+            lambda con: [
+                ("Health score", text.percent(quality.data_health_score(con)["score"])),
+                ("Spend at stake", text.money(quality.spend_at_stake(con)["spend_at_stake"])),
+            ],
+        ),
+        (
+            "supply_risk",
+            lambda con: [
+                ("Orders at risk, next 30 days", "5"),
+                ("Value at risk", text.money(risk.risk_summary(con)["value_at_risk"].sum())),
+            ],
+        ),
+        (
+            "spend",
+            lambda con: [
+                ("12 month spend", text.money(metrics.spend(con)["spend"][0])),
+                ("Hard savings", text.money(metrics.hard_savings(con)["hard_savings"][0])),
+                ("Cost avoidance", text.money(metrics.cost_avoidance(con)["cost_avoidance"][0])),
+            ],
+        ),
     ],
 )
-def test_page_renders(app, page, first_kpi):
+def test_page_shows_the_engine_numbers(app, con, page, kpis):
     show(app, page)
-    assert app.metric[0].label == first_kpi
-    assert len(app.metric) == 4
+    shown = {m.label: m.value for m in app.metric}
+    assert len(shown) == 4
+    for label, value in kpis(con):
+        assert shown[label] == value
 
 
-@pytest.mark.parametrize("page", ["data_health", "supply_risk", "spend"])
-def test_page_survives_a_filter_without_matches(app, page):
+@pytest.mark.parametrize(
+    ("page", "words"),
+    [
+        ("data_health", "No flagged records match these filters."),
+        ("supply_risk", "No orders at risk in the next 30 days for these filters."),
+        ("spend", "No purchase orders match these filters."),
+    ],
+)
+def test_page_says_why_it_is_empty(app, page, words):
     app.session_state["buyer"] = ["N05"]
     app.session_state["category"] = ["SENS"]
     show(app, page)
-    assert any(i.value for i in app.info), "an empty table must say why it is empty"
+    assert words in [i.value for i in app.info]
+
+
+@pytest.mark.parametrize("page", ["data_health", "supply_risk", "spend"])
+def test_page_works_for_three_months_of_one_category(app, page):
+    app.session_state["category"] = ["HARN"]
+    app.session_state["period"] = 3
+    show(app, page)
+
+
+def test_a_status_stays_with_its_record_when_the_list_changes(app, con):
+    show(app, "spend")
+    supplier = queries.spend_and_savings(con, Filters())["actions"]["LIFNR"][0]
+    app.session_state["tracker"] = {f"agreement:{supplier}": {"Status": "Done"}}
+    for months in (12, 6):
+        app.session_state["period"] = months
+        app.run()
+        actions = queries.spend_and_savings(con, Filters(months=months))["actions"]
+        table = next(d.value for d in app.dataframe if "Why it matters" in d.proto.columns)
+        done = [s == "Done" for s in table["Status"]]
+        assert done == [v == supplier for v in actions["LIFNR"]]
+
+
+def test_saved_view_sets_the_filters_and_lets_go_when_one_changes(app):
+    show(app)
+    app.selectbox(key="view").set_value("Sensors, last 6 months").run()
+    assert app.multiselect(key="category").value == ["SENS"]
+    assert app.selectbox(key="period").value == 6
+    app.multiselect(key="category").set_value(["FAST"]).run()
+    assert app.selectbox(key="view").value is None
+    app.button(key="clear_filters").click().run()
+    assert app.multiselect(key="category").value == []
+
+
+def test_supplier_drawer_of_an_uninspected_supplier_has_no_nan(app, con):
+    supplier = (
+        metrics.spend(con, by=["vendor", "category"]).query("MATKL == 'ITSW'")["LIFNR"].iloc[0]
+    )
+    show(app)
+    app.session_state["drawer"] = ("supplier", supplier)
+    app.run()
+    assert not app.exception
+    words = [m.value for m in app.markdown]
+    assert any("Not inspected" in w for w in words)
+    assert not any("nan" in w.lower().split() or "**nan**" in w.lower() for w in words)
 
 
 def test_drawers_open_one_after_the_other(app, con):

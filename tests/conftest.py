@@ -23,6 +23,8 @@ def pytest_collection_modifyitems(items):
         call = getattr(item, "callspec", None)
         if call and "world" in call.params:
             item.add_marker(pytest.mark.xdist_group(str(call.params["world"])))
+        elif "app" in item.fixturenames:
+            item.add_marker(pytest.mark.xdist_group("app"))
         elif "one_world" in item.fixturenames and "tiny" not in item.fixturenames:
             item.add_marker(pytest.mark.xdist_group("one_world"))
 
@@ -92,7 +94,7 @@ def tiny(one_world, tmp_path):
                 con.execute(f"COPY {table} TO '{target}' (FORMAT parquet)")
         meta = pd.DataFrame({"as_of": [TODAY], "seed": [0]})
         meta.to_parquet(tmp_path / "_meta.parquet", index=False)
-        connections.append(db.connect(tmp_path))
+        connections.append(db.connect(tmp_path, answers=False))
         return connections[-1]
 
     yield build

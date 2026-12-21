@@ -95,6 +95,7 @@ def _duplicate_callout(rank) -> None:
 
 
 def _fix_list(fixes) -> None:
+    keyed, expected = queries.fix_list_totals(fixes)
     st.markdown("#### Fix list")
     shown = fixes.assign(check_label=fixes["check"].map(text.CHECKS))
     records = shown[["check", "EBELN", "EBELP"]].to_dict("records")
@@ -130,8 +131,8 @@ def _fix_list(fixes) -> None:
         ],
         statuses=FIX_STATUSES,
         owners=list(fixes["buyer_name"]),
-        total=f"{text.count(len(fixes), 'record')} · {text.money(fixes['spend'].sum())} as keyed · "
-        f"{text.money(fixes['expected_spend'].sum())} expected",
+        total=f"{text.count(len(fixes), 'record')} · {text.money(keyed)} as keyed · "
+        f"{text.money(expected)} expected, each PO line counted once",
         empty="No flagged records match these filters.",
         rows=8,
     )

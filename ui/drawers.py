@@ -10,6 +10,12 @@ import streamlit as st
 from engine.config import param
 from ui import charts, data, parts, queries, text
 
+STEADY = 0.05  # smaller changes are called steady in chart titles
+TREND_NOTE = (
+    "By month of receipt. Titles compare the last 90 days with the 12 months before (lead time) "
+    "and with 15 to 6 months ago (on time)."
+)
+
 
 def show() -> None:
     target = st.session_state.pop("drawer", None)
@@ -118,9 +124,12 @@ def _order(aufnr: str) -> None:
         [
             ("Product", f"{order['product']}, {order['PSMNG']} units"),
             ("Starts", text.day(order["GSTRP"])),
-            ("Value at risk", text.money(order["value_at_risk"])),
+            ("Order value", text.money(order["order_value"])),
         ]
     )
+    if short.empty:
+        st.markdown("🟢 Stock or purchase orders arriving in time cover every component.")
+        return
     st.markdown("#### Why this order is at risk")
     st.graphviz_chart(order_chain(detail), width="stretch")
     st.caption("Red border: at risk. Amber border: watch.")
@@ -185,7 +194,7 @@ def _supplier(lifnr: str, tab: str = "Delivery") -> None:
             ("Contract", text.CONTRACTS[contract["contract_status"]] + ends),
             ("Price change, 12 months", _signed(profile["price_trend"])),
             ("On time and in full", text.percent(profile["otif"])),
-            ("Defects per million", "Not inspected" if ppm is None else f"{ppm:,.0f}"),
+            ("Defects per million", "Not inspected" if pd.isna(ppm) else f"{ppm:,.0f}"),
             ("Orders at risk", text.count(len(profile["at_risk_orders"]), "order")),
         ]
     )
@@ -203,16 +212,22 @@ def _supplier(lifnr: str, tab: str = "Delivery") -> None:
 
 def lead_time_title(name: str, row) -> str:
     before, now = row["lead_time_before"], row["lead_time_recent"]
-    if row["lead_time_trend"] > param("production_order_risk", "lead_time_rising_above"):
-        return f"{name} lead time rose from {before:.0f} to {now:.0f} days"
-    return f"{name} lead time is steady at about {now:.0f} days"
+    if pd.isna(now) or pd.isna(before):
+        return f"{name}: too few deliveries for a lead time trend"
+    if abs(now / before - 1) < STEADY:
+        return f"{name} lead time is steady at about {now:.0f} days"
+    return (
+        f"{name} lead time {'rose' if now > before else 'fell'} from {before:.0f} to {now:.0f} days"
+    )
 
 
 def on_time_title(name: str, row) -> str:
     before, now = row["on_time_before"], row["on_time_recent"]
-    if now < param("production_order_risk", "late_supplier_below"):
-        return f"{name} on time fell from {before:.0%} to {now:.0%}"
-    return f"{name} delivers {now:.0%} on time"
+    if pd.isna(now):
+        return f"{name}: no deliveries in the last 90 days"
+    if pd.isna(before) or abs(now - before) < STEADY:
+        return f"{name} delivers {now:.0%} on time"
+    return f"{name} on time {'rose' if now > before else 'fell'} from {before:.0%} to {now:.0%}"
 
 
 def _supplier_delivery(profile: dict, names: dict) -> None:
@@ -228,6 +243,7 @@ def _supplier_delivery(profile: dict, names: dict) -> None:
         limit = param("production_order_risk", "late_supplier_below")
         fig = charts.on_time_lines(profile["history"], names, limit)
         charts.draw(fig, on_time_title(short, on_time.iloc[0]), key="drawer_on_time", height=270)
+    st.caption(TREND_NOTE)
     parts.how_calculated(
         {"lead_time_trend": lead.attrs["sql"], "on_time_trend": on_time.attrs["sql"]}
     )

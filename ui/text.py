@@ -12,6 +12,8 @@ REASONS = {
     "quality_drift": "🔴 Quality drift",
     "no_contract": "🟠 No contract",
 }
+OTHER_REASON = "🟠 Not enough on order"  # short, but nothing is wrong with the supplier
+COVERED = "🟢 Covered"
 CONTRACTS = {"none": "🟠 No contract", "expiring": "🟠 Expiring", "active": "🟢 Active"}
 CHECKS = {
     "duplicate_vendor": "Duplicate supplier",

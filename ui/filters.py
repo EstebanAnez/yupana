@@ -24,6 +24,11 @@ def _apply_view():
             st.session_state[key] = value
 
 
+def _leave_view():
+    """A filter changed by hand, so the page no longer shows the saved view."""
+    st.session_state["view"] = None
+
+
 def clear():
     st.session_state["view"] = None
     for key, value in EMPTY.items():
@@ -46,12 +51,12 @@ def filter_bar(note: str = "") -> queries.Filters:
         with column:
             picked[key] = st.multiselect(
                 label, list(names), format_func=names.get, key=key, placeholder="All",
-                bind="query-params",
+                bind="query-params", on_change=_leave_view,
             )  # fmt: skip
     with columns[4]:
         months = st.selectbox(
             "Period", list(PERIODS), index=2, format_func=PERIODS.get, key="period",
-            bind="query-params",
+            bind="query-params", on_change=_leave_view,
         )  # fmt: skip
 
     active = [

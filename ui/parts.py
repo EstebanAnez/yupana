@@ -1,5 +1,6 @@
 """Building blocks shared by every page: title row, KPIs, tables, totals and definitions."""
 
+import hashlib
 from collections.abc import Sequence
 
 import pandas as pd
@@ -137,6 +138,8 @@ def table(
         st.dataframe(shown, key=key, **settings)
     else:
         locked = [c for c in shown if c not in ("Owner", "Status")]
+        # Streamlit keeps edits by row number, so a different list of records needs its own editor.
+        key += "_" + hashlib.md5("|".join(records).encode()).hexdigest()[:8]
         st.data_editor(
             shown, key=key, disabled=locked, on_change=_save_edits, args=(key, list(records)),
             **settings,

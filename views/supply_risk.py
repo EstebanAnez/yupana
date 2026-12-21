@@ -1,5 +1,6 @@
 """Supply risk: what will break next month, and why?"""
 
+import pandas as pd
 import streamlit as st
 
 from engine.config import param
@@ -44,17 +45,26 @@ def page() -> None:
                 | parts.note(f"of {risk['active_suppliers']} active suppliers"),
             ]
         )
-    _at_risk_table(orders, days)
+    _orders_table(risk, days)
     _trends(risk, filters)
     _delivery_table(risk["delivery"])
     parts.how_calculated(risk["sql"])
     drawers.show()
 
 
-def _at_risk_table(orders, days: int) -> None:
-    st.markdown("#### Orders at risk")
+def _orders_table(risk: dict, days: int) -> None:
+    orders = risk["orders"]
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.markdown("#### Orders at risk", width="stretch")
+        covered = st.toggle(f"Also show the {len(risk['covered'])} covered orders", key="covered")
+    if covered:
+        orders = pd.concat([orders, risk["covered"]], ignore_index=True)
+    chips = [[text.REASONS[r] for r in reasons] for reasons in orders["reasons"]]
     shown = orders.assign(
-        reasons=[[text.REASONS[r] for r in reasons] for reasons in orders["reasons"]],
+        reasons=[
+            chip or ([text.OTHER_REASON] if at_risk else [text.COVERED])
+            for chip, at_risk in zip(chips, orders["at_risk"], strict=True)
+        ],
         short_components=orders["short_components"].map(", ".join),
         suppliers=[", ".join(map(text.short_name, names)) for names in orders["suppliers"]],
         product=orders["product"].str.removeprefix("Kestrova "),
@@ -71,7 +81,7 @@ def _at_risk_table(orders, days: int) -> None:
             "suppliers": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=112),
             "reasons": parts.chips_column(
                 "Reasons",
-                list(text.REASONS.values()),
+                [*text.REASONS.values(), text.OTHER_REASON, text.COVERED],
                 width=460,
                 help="Every reason that applies to a supplier of a short component",
             ),
@@ -120,10 +130,7 @@ def _trends(risk: dict, filters) -> None:
         title = drawers.on_time_title(short, history["on_time_trend"].loc[first])
         limit = param("production_order_risk", "late_supplier_below")
         charts.draw(charts.on_time_lines(history, chosen, limit), title, key="on_time_trend")
-    st.caption(
-        f"{PERIODS[filters.months]}, by month of receipt. Titles compare the last 90 days with the "
-        "months before."
-    )
+    st.caption(f"{PERIODS[filters.months]}. {drawers.TREND_NOTE}")
 
 
 def _delivery_table(delivery) -> None:

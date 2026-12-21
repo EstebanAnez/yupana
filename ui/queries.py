@@ -54,14 +54,11 @@ def options(con) -> dict:
     }
 
 
-def _part_owner(con) -> pd.DataFrame:
-    """Category and usual buyer of each purchased part."""
+def _owner(con, key: str) -> pd.DataFrame:
+    """Category and usual buyer of each purchased part (MATNR) or supplier (LIFNR)."""
     return query(
         con,
-        """
-        SELECT MATNR, any_value(MATKL) AS MATKL, arg_max(EKGRP, BEDAT) AS EKGRP
-        FROM po_lines GROUP BY MATNR
-        """,
+        f"SELECT {key}, mode(MATKL) AS MATKL, mode(EKGRP) AS EKGRP FROM po_lines GROUP BY {key}",
     )
 
 
@@ -89,13 +86,21 @@ def _issue(check: str, row) -> tuple[str, str]:
 
 def fix_list(con, checks: dict[str, quality.CheckResult]) -> pd.DataFrame:
     """One row per flagged record, largest spend first."""
-    owner = _part_owner(con).set_index("MATNR")
+    parts, vendors = (
+        _owner(con, "MATNR").set_index("MATNR"),
+        _owner(con, "LIFNR").set_index("LIFNR"),
+    )
     buyers = options(con)["buyer"]
+    golden = dict(con.execute("SELECT LIFNR, golden_LIFNR FROM dq_vendor_map").fetchall())
+    duplicates = set(checks["duplicate_vendor"].rows["LIFNR"])
+    year_ago = con.execute("SELECT (as_of() - INTERVAL 12 MONTH)::DATE").fetchall()[0][0]
     rows = []
     for name, result in checks.items():
         for row in result.rows.itertuples():
             issue, fix = _issue(name, row)
             is_vendor = name == "duplicate_vendor"
+            supplier = golden[row.LIFNR]
+            buyer = vendors["EKGRP"].get(supplier) if is_vendor else row.EKGRP
             rows.append(
                 {
                     "check": name,
@@ -104,22 +109,36 @@ def fix_list(con, checks: dict[str, quality.CheckResult]) -> pd.DataFrame:
                     else f"{row.EBELN} / {row.EBELP}",
                     "EBELN": None if is_vendor else row.EBELN,
                     "EBELP": None if is_vendor else int(row.EBELP),
-                    "LIFNR": row.golden_LIFNR if is_vendor else row.LIFNR,
+                    "LIFNR": supplier,
                     "vendor_name": row.NAME1,
                     "MATNR": None if is_vendor else row.MATNR,
                     "material_name": "All parts" if is_vendor else row.MAKTX,
-                    "MATKL": None if is_vendor else owner["MATKL"].get(row.MATNR),
-                    "EKGRP": None if is_vendor else row.EKGRP,
-                    "buyer_name": "" if is_vendor else buyers[row.EKGRP],
+                    "MATKL": vendors["MATKL"].get(supplier)
+                    if is_vendor
+                    else parts["MATKL"].get(row.MATNR),
+                    "EKGRP": buyer,
+                    "buyer_name": buyers.get(buyer, ""),
                     "BEDAT": None if is_vendor else row.BEDAT,
                     "issue": issue,
                     "fix": fix,
                     "spend": float(row.spend),
                     "expected_spend": float(getattr(row, "expected_spend", row.spend)),
+                    # This line is already part of the 12 month spend of a duplicate record.
+                    "in_duplicate": not is_vendor
+                    and row.LIFNR in duplicates
+                    and row.BEDAT.date() > year_ago,
                 }
             )
     frame = pd.DataFrame(rows)
     return frame.sort_values(["spend", "record"], ascending=[False, True], ignore_index=True)
+
+
+def fix_list_totals(fixes: pd.DataFrame) -> tuple[float, float]:
+    """Spend as keyed and at normal prices, each PO line counted once, like spend_at_stake."""
+    once = fixes
+    if (fixes["check"] == "duplicate_vendor").any():
+        once = fixes[~fixes["in_duplicate"]]
+    return float(once["spend"].sum()), float(once["expected_spend"].sum())
 
 
 def data_health(con, filters: Filters) -> dict:
@@ -230,23 +249,25 @@ def supplier_delivery(con, filters: Filters) -> pd.DataFrame:
 
 def supply_risk(con, filters: Filters) -> dict:
     risky = risk.production_order_risk(con)
-    details = risky.merge(_part_owner(con), on="MATNR", how="left")
-    details.attrs["sql"] = risky.attrs["sql"]
-    summary = risk.risk_summary(con, details)
-    kept = filters.keep(details)
+    details = risky.merge(_owner(con, "MATNR"), on="MATNR", how="left")
+    summary = risk.risk_summary(con, risky)
+    # The filters choose the orders. Each chosen order then shows all its parts and reasons.
+    chosen = set(filters.keep(details)["AUFNR"])
+    kept = details[details["AUFNR"].isin(chosen)]
     suppliers = kept.groupby("AUFNR")["vendor_name"].agg(lambda x: sorted(set(x)))
-    orders = summary[summary["AUFNR"].isin(kept["AUFNR"])].copy()
-    orders["suppliers"] = [suppliers[a] for a in orders["AUFNR"]]
+    summary["suppliers"] = [suppliers.get(a, []) for a in summary["AUFNR"]]
+    orders = summary[summary["AUFNR"].isin(chosen)]
     delivery = supplier_delivery(con, filters)
     return {
         "orders": orders.reset_index(drop=True),
+        "covered": summary[~summary["at_risk"]].reset_index(drop=True),
         "orders_in_horizon": len(summary),
         "value_at_risk": float(orders["value_at_risk"].sum()),
         "short_components": kept["MATNR"].nunique(),
         "suppliers_involved": sorted(set(kept["LIFNR"])),
         "active_suppliers": len(delivery),
         "delivery": delivery,
-        "sql": {"production_order_risk": details.attrs["sql"]} | delivery.attrs["sql"],
+        "sql": {"production_order_risk": risky.attrs["sql"]} | delivery.attrs["sql"],
     }
 
 
@@ -324,9 +345,12 @@ def spend_and_savings(con, filters: Filters) -> dict:
     only, months = filters.only, filters.months
     pareto = metrics.pareto_curve(con, months, only)
     trend = metrics.spend(con, by=["vendor", "month"], months=months, only=only)
-    pareto = pareto.merge(
-        trend.groupby("LIFNR")["spend"].agg(list).rename("spend_by_month"), on="LIFNR", how="left"
-    ).merge(metrics.contract_status(con)[["LIFNR", "contract_status"]], on="LIFNR", how="left")
+    # Every month of the window gets a point, also the ones without an order.
+    trend = trend.pivot_table(index="LIFNR", columns="month", values="spend", fill_value=0)
+    trend = pd.Series(trend.to_numpy().tolist(), index=trend.index, name="spend_by_month")
+    pareto = pareto.merge(trend, on="LIFNR", how="left").merge(
+        metrics.contract_status(con)[["LIFNR", "contract_status"]], on="LIFNR", how="left"
+    )
     hard = metrics.hard_savings(con, by="buyer", months=months, only=only)
     avoided = metrics.cost_avoidance(con, by="buyer", months=months, only=only)
     savings = hard[["EKGRP", "buyer_name", "hard_savings"]].merge(
@@ -358,6 +382,12 @@ def spend_and_savings(con, filters: Filters) -> dict:
         },
         "savings": savings.sort_values("hard_savings", ascending=False, ignore_index=True),
         "actions": contract_actions(con, filters),
+        "trends": {
+            name: getattr(metrics, name)(con, by="month", months=months, only=only)[name]
+            .fillna(0)
+            .tolist()
+            for name in ("spend", "hard_savings", "cost_avoidance", "spend_under_management")
+        },
         "sql": {name: frame.attrs.get("sql", "") for name, frame in totals.items()},
     }
 
