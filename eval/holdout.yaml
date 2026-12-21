@@ -1,5 +1,6 @@
 # 10 held out questions, written after the fixes of the first live run (commit cfadaab).
-# Nothing in ai/ or data/metrics.yaml was changed for them, and they are asked live only once.
+# Nothing in ai/ or data/metrics.yaml was changed for them before their one live run (932061a).
+# h09 failed there. It was fixed afterwards and is q31 in questions.yaml. The score stays 9 of 10.
 # expected: filled by the engine (eval/fill_expected.py), never by hand.
 
 as_of: 2026-12-20  # the data these answers belong to

@@ -2219,6 +2219,13 @@
    "cached": 58496,
    "output": 1951,
    "usd": 0.0235467
+  },
+  "added": {
+   "calls": 1,
+   "new": 5781,
+   "cached": 4480,
+   "output": 164,
+   "usd": 0.0054097500000000005
   }
  },
  "again": {
@@ -2553,6 +2560,32 @@
     {
      "asia_average_lead_time": "67.52870090634441",
      "domestic_average_lead_time": "19.437551355792934"
+    }
+   ]
+  }
+ },
+ "added": {
+  "q31": {
+   "id": "q31",
+   "question": "How many purchase order lines from the last 12 months have no promised delivery date?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 2.3,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Lines missing promised date",
+     "23"
+    ]
+   ],
+   "sql": "SELECT\n  COUNT(*) AS missing_schedule_line_count\nFROM flagged_records\nWHERE\n  check_name = 'missing_schedule_line'\n  AND BEDAT > as_of() - INTERVAL '12' MONTH\n  AND BEDAT <= as_of()",
+   "rows": [
+    {
+     "missing_schedule_line_count": "23"
     }
    ]
   }

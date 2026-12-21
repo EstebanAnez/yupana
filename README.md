@@ -82,7 +82,7 @@ flowchart TD
 | `engine/` | DuckDB views, data checks, metrics, order risk, scores |
 | `ai/` | Provider wrapper, SQL guard, plan checks, analyst, brief |
 | `ui/`, `views/` | Shared page parts and the five pages |
-| `eval/` | 30 questions, expected answers from the engine, the grader |
+| `eval/` | 31 regular and 10 held out questions, expected answers from the engine, the grader |
 
 Built with DuckDB, pandas, Streamlit, Plotly, sqlglot and Pydantic. The model can come from Anthropic or OpenAI; the provider is one setting.
 
@@ -112,7 +112,7 @@ A few of the definitions. The full list is in [data/metrics.yaml](data/metrics.y
 
 ## Evaluation
 
-[eval/questions.yaml](eval/questions.yaml) holds 30 questions. The engine calculates the expected answers. Two questions have none: one names an undefined metric and one asks to change data, so the right reply is a question back and a refusal. Each question is asked twice: with the metric definitions, the clean views and the ready made tables built from them, and with the raw SAP tables only.
+[eval/questions.yaml](eval/questions.yaml) holds 31 questions: the 30 of the first run, and q31, added later. The engine calculates the expected answers. Two questions have none: one names an undefined metric and one asks to change data, so the right reply is a question back and a refusal. Each question is asked twice: with the metric definitions, the clean views and the ready made tables built from them, and with the raw SAP tables only.
 
 Live runs on Dec 21, 2026 with gpt-5.4-mini for every question:
 
@@ -125,7 +125,7 @@ Live runs on Dec 21, 2026 with gpt-5.4-mini for every question:
 - **Without definitions**, the model mostly asks back: 19 of its 24 misses are questions such as "what counts as maverick spend?". The other 5 are wrong results that look fine, such as a supplier ranking with a duplicate record left unmerged.
 - **With definitions**, four answers were wrong: one needless question back, one drop calculated between two suppliers instead of over time, one search for a supplier named "late supplier", and one headline with the Asian lead time under the label "Domestic".
 - **After fixing the causes**, those four were asked again and all were right, for $0.02 more. That is no second score: the fixes came from these questions, and the other 26 were not asked again.
-- **The held out questions** ([eval/holdout.yaml](eval/holdout.yaml)) were committed before the model saw them and asked once. Nothing was changed after that. One failed: asked how many order lines have no promised delivery date, the analyst looked in the receipts instead of the data health results, its checks refused the plan three times, and it said that it could not answer. It showed no wrong number. Ten questions are a small sample, and they were written with knowledge of the analyst.
+- **The held out questions** ([eval/holdout.yaml](eval/holdout.yaml)) were committed before the model saw them and asked once, with the analyst unchanged since the fixes. One failed: asked how many order lines have no promised delivery date, the analyst looked in the receipts instead of the data health results, its checks refused the plan three times, and it said that it could not answer. It showed no wrong number. That cause was fixed later, and the question is now q31 of the regular set, where it is right. The 9 of 10 stays, because a question that led to a fix is no longer held out. Ten questions are a small sample, and they were written with knowledge of the analyst.
 
 Every answer with its SQL is in [eval/results.json](eval/results.json) and [eval/holdout_results.json](eval/holdout_results.json), the list per question in [eval/results.md](eval/results.md) and [eval/holdout_results.md](eval/holdout_results.md).
 

@@ -99,7 +99,7 @@ Refresh: re-running the export rewrites only the Raw_* and Data_Health tabs in p
 
 ## 5. Evaluation
 
-eval/questions.yaml holds 30 questions with expected answers computed from the generated data (fill expected values by running the engine, not by hand). eval/run.py asks the AI analyst each question with and without metrics.yaml in context and reports exact match accuracy. Put the result table in the README.
+eval/questions.yaml holds 31 questions with expected answers computed from the generated data (fill expected values by running the engine, not by hand). eval/run.py asks the AI analyst each question with and without metrics.yaml in context and reports exact match accuracy. Put the result table in the README.
 
 ## 6. Architecture
 

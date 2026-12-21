@@ -423,6 +423,8 @@ PLANS: dict[str, Plan] = {
     ),
 }
 
+PLANS["q31"] = PLANS["h09"]  # the same question, see holdout.yaml
+
 ALSO = {"Which production orders next month are at risk, and why?": AT_RISK}
 
 

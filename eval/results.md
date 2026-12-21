@@ -41,4 +41,6 @@
 
 The fixes came from these questions, and only the failed ones were asked again.
 
+Added after the first run, With metrics.yaml: q31 How many purchase order lines from the last 12 months have no promised delivery date? ✓
+
 q17: Marked correct at first. The second headline says Domestic 67.5 days, but domestic is 19.4 days, so the grader now fails such an answer.

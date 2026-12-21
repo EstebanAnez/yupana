@@ -55,6 +55,13 @@ def _since(frame: pd.DataFrame, first, before=None) -> pd.DataFrame:
     return frame[keep & (frame["month"] < before) if before is not None else keep]
 
 
+def _lines_without_date(con) -> dict:
+    """PO lines of the last 12 months without a promised date."""
+    today = pd.Timestamp(con.execute("SELECT as_of()").fetchall()[0][0])
+    ordered = quality.run_check(con, "missing_schedule_line").rows["BEDAT"]
+    return _numbers([(ordered > today - pd.DateOffset(months=12)).sum()])
+
+
 def expected(con) -> dict[str, dict | str]:
     today = pd.Timestamp(con.execute("SELECT as_of()").fetchall()[0][0])
     year = today.to_period("Y").start_time
@@ -159,6 +166,7 @@ def expected(con) -> dict[str, dict | str]:
         "q28": _names(duplicates, "NAME1", "LIFNR"),
         "q29": _numbers([len(price_errors), price_errors["spend"].sum()]),
         "q30": _numbers([quality.data_health_score(con)["score"]]),
+        "q31": _lines_without_date(con),
     }
 
 
@@ -179,7 +187,6 @@ def expected_holdout(con) -> dict[str, dict]:
     defects = metrics.defect_ppm(con, by="category", months=6).nlargest(1, "defect_ppm")
     rejected = metrics.defect_ppm(con, by="vendor").nlargest(1, "rejected_qty")
 
-    unscheduled = quality.run_check(con, "missing_schedule_line").rows["BEDAT"]
     backdated = quality.run_check(con, "gr_before_po").rows
     backdated = backdated.groupby(["NAME1", "LIFNR"], as_index=False).size().nlargest(1, "size")
 
@@ -195,7 +202,7 @@ def expected_holdout(con) -> dict[str, dict]:
         "h06": first(cover, "material_name", "MATNR"),
         "h07": first(defects, "category_name", "MATKL"),
         "h08": first(rejected, "vendor_name", "LIFNR"),
-        "h09": _numbers([(unscheduled > today - pd.DateOffset(months=12)).sum()]),
+        "h09": _lines_without_date(con),
         "h10": first(backdated, "NAME1", "LIFNR"),
     }
 

@@ -1,4 +1,4 @@
-# 30 evaluation questions for the AI analyst.
+# 31 evaluation questions for the AI analyst: 30, and q31, which was h09 of the held out questions.
 # expected: fill by running the engine (eval/fill_expected.py), never by hand.
 # story: which planted story the question checks (see docs/SPEC.md section 2), or null.
 
@@ -34,3 +34,4 @@ questions:
   - {id: q28, text: "Do we have any duplicate suppliers in the vendor master?", story: 8, expected: {"names": ["HALVORSEN CASTWORKS, INC", "Halvorsen Castworks Inc."], "codes": ["100215", "100609"]}}
   - {id: q29, text: "How many PO lines have a price that looks like a price unit error, and how much spend do they touch?", story: 8, expected: {"numbers": [[12.0, 4465154.0]]}}
   - {id: q30, text: "What share of last year's PO lines pass every data quality check?", story: 8, expected: {"numbers": [[0.9654531]]}}
+  - {id: q31, text: "How many purchase order lines from the last 12 months have no promised delivery date?", story: 8, expected: {"numbers": [[23.0]]}}

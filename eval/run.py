@@ -1,4 +1,4 @@
-"""Asks the analyst all 30 questions, with and without metrics.yaml, and grades the answers.
+"""Asks the analyst all questions, with and without metrics.yaml, and grades the answers.
 
     uv run python -m eval.run                        offline: checks the path, not a model
     uv run python -m eval.run --live                 the real model from .env: costs money
@@ -6,7 +6,7 @@
     uv run python -m eval.run --live --holdout       the 10 held out questions, only once
 
 A live run keeps every answer in eval/results.json and writes eval/results.md. Asking again never
-replaces the first result: both are shown.
+replaces the first result: both are shown. A question written after the first run stands apart.
 """
 
 import argparse
@@ -281,6 +281,9 @@ def report(saved: dict) -> str:
             "",
             "The fixes came from these questions, and only the failed ones were asked again.",
         ]
+    for key, row in saved.get("added", {}).items():
+        mark = "✓" if row["correct"] else "✗"
+        lines += ["", f"Added after the first run, {WITH}: {key} {row['question']} {mark}"]
     lines += [f"\n{r['id']}: {r['note']}" for rows in runs.values() for r in rows if r.get("note")]
     return "\n".join(lines) + "\n"
 
@@ -292,13 +295,20 @@ def _live(con, questions: list[dict], as_of, only: list[str], arms: tuple[str, .
         raise SystemExit(str(error)) from error
     if only:
         saved = json.loads(RESULTS.read_text(encoding="utf-8"))
-        rows = run_live(con, model, [q for q in questions if q["id"] in only], True)
-        saved["again"] = saved.get("again", {}) | {r["id"]: r for r in rows.to_dict("records")}
-        before = saved["cost"].get("again")
-        spent = cost(model.usage)
-        if before:
-            spent = {k: None if None in (v, before[k]) else v + before[k] for k, v in spent.items()}
-        saved["cost"]["again"] = spent
+        asked_first = {row["id"] for row in saved["runs"][WITH]}
+        for part, ids in ("again", asked_first & set(only)), ("added", set(only) - asked_first):
+            chosen = [q for q in questions if q["id"] in ids]
+            if not chosen:
+                continue
+            start = len(model.usage)
+            rows = run_live(con, model, chosen, True).to_dict("records")
+            saved[part] = saved.get(part, {}) | {row["id"]: row for row in rows}
+            before, spent = saved["cost"].get(part), cost(model.usage[start:])
+            if before:
+                spent = {
+                    k: None if None in (v, before[k]) else v + before[k] for k, v in spent.items()
+                }
+            saved["cost"][part] = spent
         return saved
     saved = {"model": model.models["fast"], "as_of": str(as_of), "runs": {}, "cost": {}}
     for name in arms:
@@ -341,6 +351,7 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")  # Windows cannot print ✓ into a file otherwise
     print(text)
     asked = {**saved["runs"], "Asked again": list(saved.get("again", {}).values())}
+    asked["Added later"] = list(saved.get("added", {}).values())
     for title, rows in asked.items():
         wrong = [f"{row['id']} {row['kind']}" for row in rows if not row["correct"]]
         print(f"{title}, not correct: {', '.join(wrong) or 'none'}")
