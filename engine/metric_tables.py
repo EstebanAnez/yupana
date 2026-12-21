@@ -47,7 +47,8 @@ TABLES = {
             "orders_at_risk": "production orders at risk in the next 30 days with this supplier",
             "negotiation_priority": "0 to 100 score; negotiation_rank 1 is first to talk to",
         },
-        windows={"spend_12m": 365, "otif_12m": 365, "defect_ppm_12m": 365, "lead_time_12m": 365,
+        windows={"spend_12m": 365, "spend_rank": 365, "top_20_percent": 365,
+                 "otif_12m": 365, "defect_ppm_12m": 365, "lead_time_12m": 365,
                  "lead_time_variability": 365, "price_trend_12m": 365, "on_time_recent": 90,
                  "on_time_change": 90, "lead_time_recent": 90, "lead_time_trend": 90},
     ),
@@ -88,7 +89,7 @@ TABLES = {
     ),
     "order_risk_parts": MetricTable(
         "Only orders at risk: one row per order, short component and responsible supplier, with "
-        "the numbers behind each reason. Join to order_risk on AUFNR for start date and value.",
+        "the numbers behind each reason. For the value of an order read order_risk.",
         ("production_order_risk",),
         {"short_qty": "units missing", "reasons": "reasons that apply to this supplier",
          "on_time": "share on time, last 90 days"},

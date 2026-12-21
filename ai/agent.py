@@ -18,7 +18,7 @@ import pandas as pd
 from ai import checks, grounding, guard
 from ai.llm import LLM, LLMError
 from ai.plan import Explanation, Headline, NoRows, Plan, Problem, UnknownMetric, units
-from engine.config import METRICS_FILE, param
+from engine.config import METRICS_FILE
 from engine.metric_tables import TABLES
 from ui import text
 
@@ -69,6 +69,7 @@ SQL rules:
 - Never add hard_savings and cost_avoidance together. Show them side by side.
 - Never type a number into a result column. To count lines use count(*), because a headline with
   how = count counts different values, and one purchase order has many lines.
+- Give every subquery in FROM a name. Never add up a column after a join that can repeat its rows.
 - Give each column a simple name, and list each one under columns with a plain label and unit.
 
 A question may follow an earlier one. Then keep its metric, filters and period, and change only what
@@ -280,12 +281,7 @@ def _message(plan: Plan, question: str) -> str:
 
 
 def _claims(words: str, question: str) -> list[str]:
-    """Numbers in a text written before any result exists. Only numbers of the question and the
-    definitions may appear, and money and percentages not at all, except the top 20 percent."""
-    known = grounding.digits(question) | grounding.digits(METRICS_FILE.read_text(encoding="utf-8"))
-    return grounding.unsupported(
-        words, values=[param("supplier_concentration", "top_vendor_share")], plain=known
-    )
+    return checks.claims(words, plain=grounding.digits(question))
 
 
 # -------------------------------------------------------------------- running, then checking

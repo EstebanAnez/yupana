@@ -284,6 +284,98 @@ BAD_PLANS = {
         plan(f"SELECT EBELN, spend FROM spend_lines WHERE {YEAR}", [("spend", "usd")]),
         "more than",
     ),
+    "subqueries without a name": (
+        plan(
+            f"""SELECT * FROM (SELECT sum(spend) AS spend FROM spend_lines WHERE {YEAR}),
+            (SELECT sum(ppv) AS ppv FROM ppv_lines WHERE {YEAR})""",
+            [("spend", "usd"), ("ppv", "usd")],
+        ),
+        "its own name",
+    ),
+    "number typed inside round": (
+        plan(f"SELECT round(sum(spend) * 1.1, 2) AS spend FROM spend_lines WHERE {YEAR}"),
+        "Do not type 1.1",
+    ),
+    "number typed beside a filter": (
+        plan(
+            f"SELECT sum(spend * 1.1) FILTER (addressable) AS spend FROM spend_lines WHERE {YEAR}",
+        ),
+        "Do not type 1.1",
+    ),
+    "number typed in a window": (
+        plan(
+            f"""SELECT sum(sum(spend) * 3) OVER () AS spend FROM spend_lines WHERE {YEAR}
+            GROUP BY category_name"""
+        ),
+        "Do not type 3",
+    ),
+    "spend repeated by a join": (
+        plan(
+            f"""SELECT sum(s.spend) AS spend, avg(r.on_time::INT) AS on_time
+            FROM spend_lines s JOIN receipt_lines r ON r.EBELN = s.EBELN
+            WHERE s.{YEAR} AND r.received_on > as_of() - INTERVAL 12 MONTH""",
+            metrics=["spend", "on_time"],
+        ),
+        "count twice",
+    ),
+    "sum without a table name in a join": (
+        plan(
+            f"""SELECT sum(spend) AS spend, avg(r.on_time::INT) AS on_time
+            FROM spend_lines s JOIN receipt_lines r ON r.EBELN = s.EBELN
+            WHERE s.{YEAR} AND r.received_on > as_of() - INTERVAL 12 MONTH""",
+            metrics=["spend", "on_time"],
+        ),
+        "write the table name",
+    ),
+    "all spend called addressable": (plan(metrics=["addressable_spend"]), "use addressable"),
+    "on time called otif": (
+        plan(
+            "SELECT avg(on_time::INT) AS otif FROM receipt_lines "
+            "WHERE received_on > as_of() - INTERVAL 12 MONTH",
+            [("otif", "percent")],
+            Headline(label="OTIF", column="otif", how="first"),
+            metrics=["otif"],
+        ),
+        "does not read otif",
+    ),
+    "average of averages": (
+        plan(
+            "SELECT avg(otif_12m) AS otif FROM vendor_facts",
+            [("otif", "percent")],
+            Headline(label="OTIF", column="otif", how="first"),
+            metrics=["otif"],
+        ),
+        "average of supplier averages",
+    ),
+    "24 months called 12": (
+        plan(
+            "SELECT sum(spend) AS spend FROM spend_lines WHERE BEDAT > as_of() - INTERVAL 24 MONTH"
+        ),
+        'says "last 12 months"',
+    ),
+    "end date only": (
+        plan("SELECT sum(spend) AS spend FROM spend_lines WHERE BEDAT <= as_of()"),
+        'says "last 12 months"',
+    ),
+    "calendar year from a fixed window": (
+        plan(
+            "SELECT vendor_name, spend_12m FROM vendor_facts ORDER BY spend_rank LIMIT 5",
+            [("vendor_name", "text"), ("spend_12m", "usd")],
+            Headline(label="Largest supplier", column="spend_12m", how="first"),
+            period="2026",
+        ),
+        "always covers the last 12 months",
+    ),
+    "stake of all checks called one": (
+        plan(
+            "SELECT sum(spend_at_stake) AS stake FROM flagged_records",
+            [("stake", "usd")],
+            Headline(label="At stake", column="stake", how="first"),
+            metrics=["price_unit_error"],
+            period="today",
+        ),
+        "count twice",
+    ),
 }
 
 
@@ -322,7 +414,91 @@ FINE_PLANS = {
         [("category_name", "text"), ("buyers", "text"), ("span", "days"), ("early", "text"),
          ("spend", "usd")],
     ),
+    "named subqueries": plan(
+        f"""SELECT a.spend, b.ppv FROM (SELECT sum(spend) AS spend FROM spend_lines WHERE {YEAR}) a,
+        (SELECT sum(ppv) AS ppv FROM ppv_lines WHERE {YEAR}) b""",
+        [("spend", "usd"), ("ppv", "usd")],
+    ),
+    "rounded": plan(
+        f"SELECT round(sum(spend), 2)::DECIMAL(18, 2) AS spend FROM spend_lines WHERE {YEAR}"
+    ),
+    "drivers named beside the metric": plan(
+        "SELECT AUFNR, value_at_risk FROM order_risk ORDER BY value_at_risk DESC",
+        [("AUFNR", "text"), ("value_at_risk", "usd")],
+        Headline(label="Value at risk", column="value_at_risk", how="sum"),
+        metrics=["production_order_risk", "on_time_trend", "lead_time_trend"],
+        period="next 30 days",
+    ),
+    "join with one row per supplier": plan(
+        f"""SELECT v.vendor_name, sum(s.spend) AS spend FROM spend_lines s
+        JOIN vendor_facts v ON v.LIFNR = s.LIFNR WHERE s.{YEAR} GROUP BY 1 ORDER BY 2 DESC""",
+        [("vendor_name", "text"), ("spend", "usd")],
+    ),
+    "join of two totals": plan(
+        f"""SELECT s.LIFNR, s.spend, r.otif FROM
+        (SELECT LIFNR, sum(spend) AS spend FROM spend_lines WHERE {YEAR} GROUP BY LIFNR) s
+        JOIN (SELECT LIFNR, avg(otif::INT) AS otif FROM receipt_lines
+              WHERE received_on > as_of() - INTERVAL 12 MONTH GROUP BY LIFNR) r
+        ON r.LIFNR = s.LIFNR""",
+        [("LIFNR", "text"), ("spend", "usd"), ("otif", "percent")],
+        Headline(label="Total spend", column="spend", how="sum"),
+        metrics=["spend", "otif"],
+    ),
+    "label with the defined share": plan(
+        f"""SELECT 'Top 20% of suppliers' AS who, sum(s.spend) FILTER (v.top_20_percent) AS spend
+        FROM spend_lines s JOIN vendor_facts v ON v.LIFNR = s.LIFNR WHERE s.{YEAR}""",
+        [("who", "text"), ("spend", "usd")],
+        Headline(label="Spend with the top 20 percent", column="spend", how="first"),
+        metrics=["spend", "supplier_concentration"],
+    ),
+    "defects per million in two steps": plan(
+        """WITH lots AS (SELECT LIFNR, sum(rejected_qty) AS bad, sum(LOSMENGE) AS checked
+            FROM inspection_lots WHERE BUDAT > as_of() - INTERVAL 12 MONTH GROUP BY LIFNR)
+        SELECT 1e6 * sum(bad) / sum(checked) AS ppm FROM lots""",
+        [("ppm", "ppm")],
+        Headline(label="Defects per million", column="ppm", how="first"),
+        metrics=["defect_ppm"],
+    ),
+    "names in another case": plan(
+        f"SELECT ekgrp, sum(spend) AS spend FROM spend_lines WHERE {YEAR} GROUP BY ekgrp",
+        [("ekgrp", "text"), ("spend", "usd")],
+        Headline(label="Total spend", column="SPEND", how="sum"),
+    ),
+    "stake per check": plan(
+        "SELECT check_name, sum(spend_at_stake) AS stake FROM flagged_records GROUP BY check_name",
+        [("check_name", "text"), ("stake", "usd")],
+        Headline(label="Largest check", column="check_name", how="first"),
+        metrics=["price_unit_error", "missing_schedule_line"],
+        period="today",
+    ),
+    "calendar quarter": plan(
+        "SELECT sum(spend) AS spend FROM spend_lines "
+        "WHERE BEDAT >= date_trunc('quarter', as_of())",
+        period="this quarter",
+    ),
+    "days instead of months": plan(
+        "SELECT sum(spend) AS spend FROM spend_lines WHERE BEDAT > as_of() - 90",
+        period="last 3 months",
+    ),
 }  # fmt: skip
+
+
+def test_a_list_of_master_data_states_no_period(con):
+    names = plan(
+        "SELECT NAME1 FROM clean_vendors ORDER BY NAME1",
+        [("NAME1", "text")],
+        Headline(label="Suppliers", column="NAME1", how="count"),
+        metrics=[],
+    )
+    result = agent.answer("List our suppliers", con, scripted(names))
+    assert result.kind == "answer" and not result.problems and result.plan.period == ""
+
+
+def test_only_metrics_that_the_sql_reads_stand_above_the_answer(con):
+    result = agent.answer(
+        "Orders at risk?", con, scripted(FINE_PLANS["drivers named beside the metric"])
+    )
+    assert result.plan.metrics == ["production_order_risk"]
 
 
 @pytest.mark.parametrize("fine", FINE_PLANS.values(), ids=FINE_PLANS)
