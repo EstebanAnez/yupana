@@ -120,6 +120,8 @@ def _rows(answer: agent.Answer, key: str) -> None:
         shown,
         config,
         key=key,
+        title=answer.question,
+        send_label="Export to Sheets",
         targets=_targets(answer.rows),
         total=" · ".join([*totals, text.count(len(shown), "row")]) if totals else "",
         empty="Nothing in the data matches this question.",

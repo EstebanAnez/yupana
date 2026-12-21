@@ -25,6 +25,7 @@ A chatbot on top of the database makes this worse. It answers quickly and nobody
 | **Analyst** | Any question in plain English, with its rows, SQL and definitions |
 | **Spend and savings** | Where does the money go, and are the savings real? |
 | **Suppliers** | Who should we talk to first, and what do we say? |
+| **Google Sheets workbook** | The same numbers as live formulas a stakeholder can click: a supplier Scorecard (XLOOKUP, SUMIFS, COUNTIFS), two pivot tables, an open PO tracker built with FILTER, the fix list with status dropdowns, and a Check tab that proves the Sheet matches the engine |
 
 What it finds in the demo data (as of Dec 20, 2026):
 
@@ -86,6 +87,8 @@ flowchart TD
     engine --> brief["ai/brief.py<br/>negotiation brief"]
     analyst --> pages
     brief --> pages
+    engine --> sheets["sheets/export.py<br/>Google Sheets workbook"]
+    sheets -. Check tab .-> verify["sheets/verify.py"]
 ```
 
 | Folder | What is in it |
@@ -94,6 +97,7 @@ flowchart TD
 | `engine/` | DuckDB views, data checks, metrics, order risk, scores |
 | `ai/` | Provider wrapper, SQL guard, plan checks, analyst, brief |
 | `ui/`, `views/` | Shared page parts and the five pages |
+| `sheets/` | The Google Sheets workbook: formulas, pivot tables, tracker, Check tab, refresh |
 | `eval/` | 31 regular and 10 held out questions, expected answers from the engine, the grader |
 
 Built with DuckDB, pandas, Streamlit, Plotly, sqlglot and Pydantic. The model can come from Anthropic or OpenAI; the provider is one setting.
@@ -159,6 +163,8 @@ Everything except the Analyst and the brief works without a key. For those two, 
 bash scripts/check.sh                 # lint and all tests, no network needed
 uv run python -m eval.run             # checks the evaluation itself, no key needed
 uv run python -m eval.run --live      # real model, 60 to 180 calls, about $0.15 with gpt-5.4-mini
+uv run python -m sheets.export        # Google Sheets workbook (setup: docs/SHEETS_SETUP.md)
+uv run python -m sheets.verify        # reads the Check tab back, fails on any FALSE
 uv run playwright install chromium --only-shell && uv run python scripts/screenshots.py  # pictures
 ```
 
@@ -166,12 +172,13 @@ The date matters: the numbers on this page and the expected answers of the evalu
 
 ## Limits
 
-- Not built yet from the [specification](docs/SPEC.md): the Google Sheets workbook with live formulas and the late delivery model.
+- Not built from the [specification](docs/SPEC.md): the late delivery model, an optional "Could" item.
+- The Google Sheets export is tested against a stand-in for Google that evaluates the same formulas, with no network. It has not run against a real Google account yet; [docs/SHEETS_SETUP.md](docs/SHEETS_SETUP.md) has the steps.
 - The data is synthetic. Real SAP data has more tables, plants, currencies and kinds of errors.
 - The checks prove that a number comes from the right metric and rows. They cannot prove that the model understood the question, so every answer says how it was read.
 - In a brief, the numbers are checked against their sources. The judgment around them is not.
 - Order risk is a rule, not a forecast. It uses each supplier's average delay in the last 90 days.
-- Owner and status notes in the tables last for one browser session.
+- Owner and status notes in the app's tables last for one browser session. The lasting tracker is the Google Sheet, whose refresh keeps them.
 
 ## How it was built
 

@@ -390,3 +390,33 @@ def test_the_priority_tab_explains_the_score(app, con):
     app.run()
     assert not app.exception
     assert any(f"{top['score']:.1f} of 100 points" in m.value for m in app.markdown)
+
+
+def test_send_to_sheets_without_credentials_says_what_to_do(app, monkeypatch):
+    from sheets import client as sheets_client
+
+    def missing():
+        raise sheets_client.NotSetUp("Google Sheets is not set up yet. See docs/SHEETS_SETUP.md.")
+
+    monkeypatch.setattr(sheets_client, "connect", missing)
+    show(app)
+    send = next(b for b in app.button if b.label == "Send fix list to Sheets")
+    send.click().run()
+    assert not app.exception
+    assert any("SHEETS_SETUP.md" in i.value for i in app.info)
+
+
+def test_send_to_sheets_writes_the_table_as_shown(app, monkeypatch):
+    from sheets import client as sheets_client
+    from tests.fake_sheets import FakeClient
+
+    fake = FakeClient()
+    book = fake.create("workbook")
+    monkeypatch.setattr(sheets_client, "connect", lambda: fake)
+    monkeypatch.setattr(sheets_client, "settings", lambda: sheets_client.Settings(book.id, ""))
+    show(app, "supply_risk")
+    next(b for b in app.button if b.label == "Send to Sheets").click().run()
+    assert not app.exception
+    assert [s.value for s in app.success][0].startswith("Sent. [Open the workbook]")
+    rows = book.worksheet("Table Orders at risk").get_all_values()
+    assert rows[1][:3] == ["Order", "Starts", "Product"] and len(rows) == 2 + 5

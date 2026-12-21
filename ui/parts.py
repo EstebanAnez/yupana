@@ -1,13 +1,13 @@
 """Building blocks shared by every page: title row, KPIs, tables, totals and definitions."""
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import pandas as pd
 import streamlit as st
 
 from engine.config import definitions
-from ui import data, queries, text
+from ui import data, queries, sheets, text
 
 ROW_HEIGHT = 32
 OWNER_WIDTH = {False: 75, True: 115}  # wider when it starts with a buyer's name
@@ -79,14 +79,14 @@ def _save_edits(editor_key: str, records: list[str]) -> None:
         tracker.setdefault(records[int(row)], {}).update(edits)
 
 
-def _csv(frame: pd.DataFrame, config: dict) -> bytes:
-    """The table as shown: same columns, plain English headers."""
+def _plain(frame: pd.DataFrame, config: dict) -> pd.DataFrame:
+    """The table as shown: same columns, plain English headers, lists as text."""
     labels = {name: (column.get("label") or name) for name, column in config.items()}
     out = frame[[c for c in frame if c in config]].copy()
     for name in out:
         if out[name].map(lambda v: isinstance(v, list)).any():
             out[name] = out[name].map(lambda v: "; ".join(str(x) for x in v))
-    return out.rename(columns=labels).to_csv(index=False).encode("utf-8-sig")
+    return out.rename(columns=labels)
 
 
 def table(
@@ -100,12 +100,17 @@ def table(
     empty: str = "Nothing to show.",
     rows: int = 10,
     owners: Sequence[str] | None = None,
+    title: str = "",
+    send: Callable[[], None] | None = None,
+    send_label: str = "Send to Sheets",
 ) -> None:
     """A dense table with an optional "Open" button per row and Owner and Status columns.
 
     `targets` holds what each row opens in the drawer. `records` turns on Owner and Status and gives
     the key they are remembered by; `owners` fills Owner until someone types another name. `total`
     is the totals line under the table, and `rows` how many show before the table scrolls.
+    "Send to Sheets" writes the same columns as the CSV to a tab named after `title`, unless `send`
+    does something else (the fix list refreshes the whole workbook).
     """
     if frame.empty:
         st.info(empty, icon=":material/check_circle:")
@@ -130,7 +135,9 @@ def table(
             required=True,
             width=78 if statuses is STATUSES else 95,
         )
-    file = _csv(shown, config)
+    plain = _plain(shown, config)  # what the CSV and Sheets get: the columns as shown
+    file = plain.to_csv(index=False).encode("utf-8-sig")
+    name = title or key.replace("_", " ").capitalize()
     if targets is not None:
         shown.insert(0, "open", "Open")
         config["open"] = st.column_config.ButtonColumn(
@@ -158,6 +165,14 @@ def table(
             "Download CSV", file, file_name=f"{key}.csv", mime="text/csv", key=f"{key}_csv",
             icon=":material/download:", type="tertiary", on_click="ignore",
         )  # fmt: skip
+        clicked = st.button(send_label, key=f"{key}_sheets", icon=":material/table_view:",
+                            type="tertiary")  # fmt: skip
+    if clicked:
+        if send is None:
+            as_of = text.day(data.load(queries.options)["as_of"])
+            sheets.send_table(name, plain, f"{name} · data as of {as_of}")
+        else:
+            send()
 
 
 def money_column(label: str, help: str | None = None, **kwargs):

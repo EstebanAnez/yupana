@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from ui import charts, data, drawers, parts, queries, text
+from ui import charts, data, drawers, parts, queries, sheets, text
 from ui.filters import filter_bar
 
 FIX_STATUSES = ["Open", "Fixed in SAP", "Not an error"]
@@ -131,6 +131,8 @@ def _fix_list(fixes) -> None:
         ],
         statuses=FIX_STATUSES,
         owners=list(fixes["buyer_name"]),
+        send=lambda: sheets.send_workbook(data.connection()),
+        send_label="Send fix list to Sheets",
         total=f"{text.count(len(fixes), 'record')} · {text.money(keyed)} as keyed · "
         f"{text.money(expected)} expected, each PO line counted once",
         empty="No flagged records match these filters.",
