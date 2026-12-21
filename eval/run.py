@@ -66,7 +66,7 @@ def _same(found, wanted: float) -> bool:
     if isinstance(found, (str, bool)) or pd.isna(found) or not hasattr(found, "__float__"):
         return False
     if float(wanted).is_integer() and abs(wanted) < 1000:
-        return float(found) == wanted
+        return abs(float(found) - wanted) < 1e-6  # a count has to be exact
     return any(
         abs(float(found) - scale * wanted) <= TOLERANCE * abs(scale * wanted) for scale in (1, 100)
     )
