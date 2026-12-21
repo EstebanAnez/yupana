@@ -1,6 +1,7 @@
 """The Analyst page in the real app, with the reference plans instead of a provider."""
 
 import json
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -10,11 +11,12 @@ from streamlit.testing.v1 import AppTest
 from ai import agent, feedback, llm
 from ai.llm import FakeLLM
 from ai.plan import Explanation
+from ai.saved import QUESTIONS as SUGGESTED
 from data import gen
 from engine import risk
 from eval import reference
 from tests.conftest import DATES
-from ui import text
+from ui import limits, text
 
 QUESTIONS = yaml.safe_load(Path("eval/questions.yaml").read_text(encoding="utf-8"))["questions"]
 AT_RISK = "Which production orders next month are at risk, and why?"
@@ -37,6 +39,16 @@ def app(app_data, monkeypatch, model, tmp_path):
     monkeypatch.setattr(gen, "RAW_DIR", app_data)
     monkeypatch.setattr(llm, "from_env", lambda: model)
     monkeypatch.setattr(feedback, "LOG", tmp_path / "feedback.jsonl")
+    return open_app()
+
+
+@pytest.fixture(autouse=True)
+def no_questions_yet_today():
+    """The daily count is shared by every session of a process, so each test starts at 0."""
+    limits._today.clear()
+
+
+def open_app():
     app = AppTest.from_file("../app.py", default_timeout=60).run()
     app.switch_page("views/analyst.py").run()
     assert not app.exception
@@ -55,18 +67,18 @@ def words(app) -> str:
     return " ".join(shown + [h.proto.body for h in app.get("html")])
 
 
-def test_a_suggested_question_gives_a_full_answer(app, one_world):
+def test_a_suggested_question_gives_a_full_answer_from_its_saved_plan(app, model, one_world):
     chips = app.get("button_group")[0]
     assert len(chips.options) == 6 and chips.options[0] == AT_RISK
     chips.set_value(AT_RISK).run()
     assert not app.exception
     orders = risk.risk_summary(one_world.con).query("at_risk")
-    shown = {m.label: m.value for m in app.metric}
-    assert shown == {
-        "Orders at risk": str(len(orders)),
-        "Value at risk": text.money(orders["value_at_risk"].sum()),
-    }
-    assert "period: next 30 days" in words(app)
+    assert [m.value for m in app.metric] == [
+        str(len(orders)),
+        text.money(orders["value_at_risk"].sum()),
+    ]
+    assert not model.calls, "a saved answer never asks the model"
+    assert "Saved answer: the model wrote this plan on" in words(app)
     labels = ["Rows (5)", "SQL", "Definitions used (1)", "Checks"]
     assert [t.label for t in app.tabs] == labels
     assert "Verified · matches Supply risk" in words(app)
@@ -195,14 +207,19 @@ def test_without_a_key_the_brief_button_says_why(app, one_world, monkeypatch):
     assert "ANTHROPIC_API_KEY" in button(app, "Write brief").help
 
 
-def test_without_a_key_the_page_explains_and_does_not_break(app, monkeypatch):
+def test_without_a_key_suggested_questions_work_and_typed_ones_explain(app, monkeypatch):
     def no_key():
         raise llm.NoKey("The AI analyst needs ANTHROPIC_API_KEY in the .env file.")
 
     monkeypatch.setattr(llm, "from_env", no_key)
     app.run()
-    assert not app.exception and "ANTHROPIC_API_KEY" in app.info[0].value
-    assert app.chat_input[0].disabled
+    assert not app.exception and not app.info and not app.chat_input[0].disabled
+    app.get("button_group")[0].set_value(AT_RISK).run()
+    assert app.metric and "Verified · matches Supply risk" in words(app)
+    ask(app, "What was our total spend in the last 12 months?")
+    assert "only the suggested questions work here" in app.info[0].value
+    offered = app.get("button_group")[-1]
+    assert AT_RISK not in offered.options and len(offered.options) == 5
 
 
 def test_an_answer_that_cannot_be_given_says_so(app, monkeypatch):
@@ -213,3 +230,85 @@ def test_an_answer_that_cannot_be_given_says_so(app, monkeypatch):
     monkeypatch.setattr(llm, "from_env", lambda: FakeLLM(nonsense))
     ask(app, "What did we spend?")
     assert "can't answer that reliably" in app.info[0].value and not app.metric
+
+
+# -------------------------------------------------------------------- caps for the public demo
+
+SPEND = "What was our total spend in the last 12 months?"
+
+
+def plans_asked(model) -> int:
+    return sum(schema is agent.Plan for _, _, schema, _ in model.calls)
+
+
+def test_typed_questions_stop_at_the_session_cap(app, model, monkeypatch):
+    monkeypatch.setenv("ANALYST_SESSION_CAP", "2")
+    for _ in range(3):
+        ask(app, SPEND)
+    assert plans_asked(model) == 2
+    assert app.info[0].value.startswith("2 of 2 questions used in this session.")
+    offered = app.get("button_group")[-1]
+    assert offered.options == SUGGESTED, "nothing suggested was asked yet"
+    offered.set_value(AT_RISK).run()
+    assert not app.exception and app.session_state["chat"][-1].kind == "answer"
+    assert plans_asked(model) == 2, "suggested questions stay free after the cap"
+
+
+def test_new_question_does_not_reset_the_session_cap(app, model, monkeypatch):
+    monkeypatch.setenv("ANALYST_SESSION_CAP", "1")
+    ask(app, SPEND)
+    button(app, "New question").click().run()
+    ask(app, SPEND)
+    assert plans_asked(model) == 1 and "1 of 1 questions" in app.info[0].value
+
+
+def test_follow_up_chips_count_as_questions(app, model, monkeypatch):
+    monkeypatch.setenv("ANALYST_SESSION_CAP", "1")
+    ask(app, SPEND)
+    chips = app.get("button_group")[-1]
+    chips.set_value(chips.options[0]).run()
+    assert plans_asked(model) == 1 and app.session_state["chat"][-1].kind == "limit"
+
+
+def test_the_daily_cap_is_shared_by_every_session(app, model, monkeypatch):
+    monkeypatch.setenv("ANALYST_DAILY_CAP", "1")
+    ask(app, SPEND)
+    other = ask(open_app(), SPEND)  # a second visitor, with a session of their own
+    assert plans_asked(model) == 1
+    assert other.info[0].value.startswith("1 of 1 questions used today across the demo.")
+    assert limits.used_today() == 1
+
+
+def test_the_daily_count_starts_again_the_next_day(app, model, monkeypatch):
+    monkeypatch.setenv("ANALYST_DAILY_CAP", "1")
+    yesterday = limits._today()
+    yesterday.update(day=date.today() - timedelta(days=1), count=1)
+    ask(app, SPEND)
+    assert plans_asked(model) == 1 and app.session_state["chat"][-1].kind == "answer"
+
+
+def test_a_typed_suggested_question_is_served_saved_and_free(app, model, monkeypatch):
+    monkeypatch.setenv("ANALYST_SESSION_CAP", "0")
+    ask(app, f"  {SUGGESTED[1]} ")
+    assert app.session_state["chat"][-1].kind == "answer" and not model.calls
+
+
+def test_a_cap_of_zero_turns_typed_questions_off(app, model, monkeypatch):
+    monkeypatch.setenv("ANALYST_DAILY_CAP", "0")
+    ask(app, SPEND)
+    assert not model.calls and app.info[0].value == limits.OFF
+
+
+def test_a_brief_counts_against_the_caps(app, model, one_world, monkeypatch):
+    monkeypatch.setenv("ANALYST_SESSION_CAP", "1")
+    ask(app, SPEND)
+    open_supplier(app, one_world.con)
+    button(app, "Write brief").click().run()
+    assert not app.exception and "1 of 1 questions" in app.info[0].value
+    assert not any(schema is reference.Brief for _, _, schema, _ in model.calls)
+
+
+@pytest.mark.parametrize(("value", "cap"), [("", 15), ("abc", 15), ("-3", 0), ("4", 4)])
+def test_caps_come_from_the_settings(monkeypatch, value, cap):
+    monkeypatch.setenv("ANALYST_SESSION_CAP", value)
+    assert limits.session_cap() == cap

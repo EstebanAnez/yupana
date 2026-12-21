@@ -9,7 +9,7 @@ import streamlit as st
 
 from ai import brief, llm
 from engine.config import param
-from ui import brand, charts, data, parts, queries, text
+from ui import brand, charts, data, limits, parts, queries, text
 from ui.weights import current_weights
 
 STEADY = 0.05  # smaller changes are called steady in chart titles
@@ -436,8 +436,12 @@ def _write_brief(lifnr: str) -> None:
     """Write a brief. If that fails, an earlier good one stays, with a line that says so."""
     found, briefs = data.load(queries.brief_facts, lifnr), _briefs()
     model, problem = _model()
-    if model is None:
-        briefs[lifnr] = brief.Result(found, message=problem)
+    problem = problem or limits.take()  # a brief is a question to the model, and counts as one
+    if model is None or problem:
+        if lifnr not in briefs or briefs[lifnr].brief is None:
+            briefs[lifnr] = brief.Result(found, message=problem)
+        else:
+            briefs[lifnr].message = f"{problem} Below is the brief from before."
         return
     place = st.empty()
     with place.status("Writing the brief…") as status:

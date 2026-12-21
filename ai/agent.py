@@ -31,7 +31,7 @@ STEPS = ("Reading definitions", "Writing SQL", "Checking", "Running", "Explainin
 @dataclass
 class Answer:
     question: str
-    kind: Literal["answer", "clarify", "refuse", "failed"]
+    kind: Literal["answer", "clarify", "refuse", "failed", "limit"]
     message: str = ""  # what to say when there is no result
     plan: Plan | None = None
     sql: str = ""
@@ -41,6 +41,7 @@ class Answer:
     changed: list[str] = field(default_factory=list)
     attempts: int = 1
     problems: list[str] = field(default_factory=list)  # why earlier attempts were sent back
+    saved: str = ""  # the day the model wrote a saved answer, which was then run again
 
 
 # -------------------------------------------------------------------- what the LLM reads
@@ -223,7 +224,7 @@ def answer(
         ]
         if explain:
             on_step("Explaining")
-            result.explanation = _explain(result, llm)
+            result.explanation = sentence(result, llm)
         return result
 
     if isinstance(problem, NoRows):
@@ -351,7 +352,7 @@ def _headline(headline: Headline, plan: Plan, rows: pd.DataFrame) -> tuple[str, 
     return headline.label, show(headline_value(headline, rows), unit)
 
 
-def _explain(result: Answer, llm: LLM) -> str:
+def sentence(result: Answer, llm: LLM) -> str:
     """Two sentences from the LLM, or one from Python if it keeps adding numbers."""
     rows = result.rows.head(ROWS_TO_EXPLAIN)
     unit = units(result.plan)
@@ -380,6 +381,11 @@ def _explain(result: Answer, llm: LLM) -> str:
             {"role": "user", "content": f"Not in the result: {', '.join(wrong)}. Write it again "
              "with only numbers from the result."},
         ]  # fmt: skip
+    return plain_sentence(result)
+
+
+def plain_sentence(result: Answer) -> str:
+    """The sentence Python writes itself: the first headline and the rows behind it."""
     label, value = result.headlines[0]
     return f"{label}: {value}. The table shows the {text.count(len(result.rows), 'row')} behind it."
 

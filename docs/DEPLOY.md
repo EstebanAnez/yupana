@@ -38,6 +38,10 @@ LLM_MODEL_SMART = "gpt-5.4-mini"
 OPENAI_API_KEY = "sk-..."
 # ANTHROPIC_API_KEY = "..."   # only if LLM_PROVIDER = "anthropic"
 
+# Analyst caps (optional: these are the defaults). See "Analyst caps" below.
+ANALYST_SESSION_CAP = "15"
+ANALYST_DAILY_CAP = "300"
+
 # Google Sheets (optional: leave it all out and the Send to Sheets buttons explain what is missing)
 SHEETS_SPREADSHEET_ID = "the long ID from the sheet's URL"
 
@@ -60,7 +64,24 @@ Notes:
 - Every setting from `.env.example` goes at the top, before `[gcp_service_account]`. Anything written below that line belongs to the table.
 - For `[gcp_service_account]`, open your key file `credentials/service_account.json` in a text editor and copy each value as it is, between double quotes. Keep the `\n` in `private_key` exactly as they appear in the file; do not turn them into real line breaks. On Community Cloud this table replaces the key file, which never leaves your computer.
 - `SHEETS_SPREADSHEET_ID` must be a sheet you created and shared with the service account's `client_email` as Editor ([SHEETS_SETUP.md](SHEETS_SETUP.md), step 2). On Community Cloud, leave out `SHEETS_SHARE_EMAIL`: a workbook created there could only be found again until the next restart.
-- Anyone with the app's link can use the Analyst, and every question is billed to your key. Set a monthly spending limit at your provider. If you would rather not, leave the key out: everything except the Analyst and the brief still works, and those two say that the key is missing.
+- Anyone with the app's link can use the Analyst, and every typed question is billed to your key, within the caps below. Set a monthly spending limit at your provider as well. If you would rather not, leave the key out: the suggested questions still work from saved answers, and typed questions and the brief say that the key is missing.
+
+## Analyst caps
+
+A public link means anyone can make the app call the model on your key. Two limits keep that cost small:
+
+| Setting | Default | What it counts |
+|---|---|---|
+| `ANALYST_SESSION_CAP` | 15 | Questions to the model in one visitor's session |
+| `ANALYST_DAILY_CAP` | 300 | Questions to the model in one day, every visitor together |
+
+- **What counts.** Each typed question, each "Ask next" chip and each negotiation brief counts as one question, however many model calls it takes. The count goes up before the model is called, so a question that fails still counts.
+- **What is free.** The six suggested questions are served from `data/demo_answers.json`. The model wrote their plans once; the app runs the saved SQL again through the same checks, counts the rows again, and shows a small "Saved answer" note. They count against no cap and work with no key at all.
+- **When a cap is reached** the Analyst says so in one line, for example "15 of 15 questions used in this session. The suggested questions still work.", and offers the suggested questions.
+- **Without a model key** typed questions explain that only the suggested questions work in this deployment. The rest of the app is unchanged, and the brief buttons say which key is missing.
+- **Where the counts live.** The session count lives in the visitor's session, so reloading the page starts it again; the daily cap is what stops that. The daily count lives in `st.cache_resource`, in memory, and starts again at 0 each day (server time). A reboot or redeploy also starts it again at 0, so the worst case on one day is the daily cap times the number of restarts.
+- **Changing them.** Edit the values in **Settings > Secrets**; they apply on the next question, with no reboot. `0` allows no typed questions at all; a value that is not a whole number keeps the default.
+- **Saving new answers.** After changing the data or the suggested questions, run `uv run python -m scripts.save_demo_answers` on your laptop with a key in `.env`, then commit `data/demo_answers.json`. It keeps an answer only if the evaluation grades it right, and the at-risk question only if it earns the Verified badge. `--only 1 4` asks those questions again and keeps the rest.
 
 ## 4. Deploy and check
 
@@ -69,7 +90,7 @@ Notes:
 3. Check:
    - **Data health** shows a score and the fix list.
    - **Supply risk** shows 5 production orders at risk.
-   - **Analyst**: click a suggested question. An answer with a table means the key works.
+   - **Analyst**: type a question of your own. An answer with a table means the key works. (A suggested question shows a saved answer, so it works even without a key.)
    - **Send to Sheets** (on any table): "Sent. Open the workbook" means the Sheets setup works.
 
 ## Later
@@ -85,7 +106,8 @@ Notes:
 |---|---|
 | The build log says `No solution found` or a version conflict | Run `uv lock` locally, commit `uv.lock`, push. |
 | The build log says the Python version does not satisfy `>=3.12` | Python was set below 3.12. Delete the app and deploy again with Python 3.12. |
-| "The AI analyst needs OPENAI_API_KEY in .env, or in the app's secrets" | Add the key in Settings > Secrets, above `[gcp_service_account]`. |
+| "This deployment has no model key, so only the suggested questions work here" | Add the key in Settings > Secrets, above `[gcp_service_account]`. |
+| "15 of 15 questions used in this session" or "300 of 300 questions used today" | A cap was reached (see Analyst caps). Raise it in Settings > Secrets, or wait: the daily count starts again tomorrow. |
 | "Invalid TOML" when saving secrets | A value is missing its quotes, or a line from the key file was pasted without `name = ` in front. |
 | Send to Sheets: "Google refused access" | Share the sheet with the `client_email` as Editor. |
 | Send to Sheets: "No Google Sheet has the id in SHEETS_SPREADSHEET_ID" | Copy the ID again from the sheet's URL, between `/d/` and `/edit`. |

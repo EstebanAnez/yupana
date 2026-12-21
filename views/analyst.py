@@ -1,19 +1,14 @@
 """Analyst: ask in plain English, get a number with its rows, SQL and definitions (UI.md 6)."""
 
+from datetime import date
+
 import pandas as pd
 import streamlit as st
 
-from ai import agent, feedback, llm
-from ui import brand, data, drawers, parts, queries, sheets, text, verify
+from ai import agent, feedback, llm, saved
+from ui import brand, data, drawers, limits, parts, queries, sheets, text, verify
 
-SUGGESTED = [
-    "Which production orders next month are at risk, and why?",
-    "Which of our top 10 suppliers have no contract or info record?",
-    "How much hard savings did each buyer deliver this year?",
-    "Which fastener part has the biggest price spread between suppliers?",
-    "Which supplier's on time delivery dropped the most?",
-    "Do we have any duplicate suppliers in the vendor master?",
-]
+SUGGESTED = saved.QUESTIONS  # each has a saved answer, so they work without a model key
 TABLE_WIDTH = 1080  # pixels for an answer's columns in a 1440 pixel window
 REASONS = {*text.REASONS, ""}
 CHIPS_WIDTH = 440  # four reasons side by side
@@ -131,6 +126,8 @@ def _rows(answer: agent.Answer, key: str) -> None:
 def _show(answer: agent.Answer, index: int) -> None:
     if answer.kind == "answer":
         _answer_card(answer, index)
+    elif answer.kind == "limit":
+        st.info(answer.message, icon=":material/hourglass_bottom:")
     else:
         icon = ":material/help:" if answer.kind == "clarify" else ":material/chat_info:"
         st.info(text.md(answer.message), icon=icon)
@@ -160,6 +157,10 @@ def _checks(answer: agent.Answer, result: verify.Result) -> list[tuple[bool, str
 
 def _answer_card(answer: agent.Answer, index: int) -> None:
     _interpretation(answer)
+    if answer.saved:
+        written = text.day(date.fromisoformat(answer.saved))
+        st.caption(f"Saved answer: the model wrote this plan on {written}. The SQL ran again just "
+                   "now.")  # fmt: skip
     result = verify.check(answer, data.load(queries.page_totals))
     card = st.container(border=True)
     with card, st.container(horizontal=True, vertical_alignment="top"):
@@ -198,10 +199,9 @@ def _answer_card(answer: agent.Answer, index: int) -> None:
 # -------------------------------------------------------------------- the page
 
 
-def _work(question: str, model: llm.LLM) -> agent.Answer:
-    """Ask, and show which step is running."""
-    chat = st.session_state["chat"]
-    previous = next((a for a in reversed(chat) if a.kind in ("answer", "clarify")), None)
+def _reply(question: str, model: llm.LLM | None) -> agent.Answer:
+    """A saved answer if there is one, else the model's, within the caps (ui/limits.py)."""
+    entry = saved.load().get(question.strip())
     line = st.empty()
 
     def show_step(current: str) -> None:
@@ -209,6 +209,15 @@ def _work(question: str, model: llm.LLM) -> agent.Answer:
         words = f"Counting… {current.lower()} · {done} of {len(agent.STEPS)} steps"
         line.html(brand.loader(done, len(agent.STEPS), words))
 
+    if entry:
+        return saved.replay(entry, data.connection(), show_step)
+    if model is None:
+        return agent.Answer(question, "limit", message=limits.NO_KEY)
+    stop = limits.take()
+    if stop:
+        return agent.Answer(question, "limit", message=stop)
+    chat = st.session_state["chat"]
+    previous = next((a for a in reversed(chat) if a.kind in ("answer", "clarify")), None)
     return agent.answer(question, data.connection(), model, previous, show_step)
 
 
@@ -220,13 +229,22 @@ def _actions() -> None:
         sheets.send_workbook(data.connection())
 
 
-def _next(chat: list[agent.Answer], enabled: bool) -> None:
-    """Follow up chips that keep the context, and the button that clears it."""
+def _suggest(chat: list[agent.Answer], label: str) -> None:
+    """The suggested questions not asked yet: they work without the model and its caps."""
+    asked = {answer.question for answer in chat}
+    left = [question for question in SUGGESTED if question not in asked] or SUGGESTED
+    key = f"suggested_{len(chat)}"
+    st.pills(label, left, key=key, on_change=_pick, args=(key,))
+
+
+def _next(chat: list[agent.Answer], model: llm.LLM | None) -> None:
+    """Follow up chips that keep the context, or suggested questions when the model can't answer."""
     follow_ups = chat[-1].plan.follow_ups[:3] if chat[-1].plan else []
-    if follow_ups:
+    if chat[-1].kind == "limit" or model is None:
+        _suggest(chat, "Try a suggested question")
+    elif follow_ups:
         key = f"follow_{len(chat)}"
-        st.pills("Ask next", follow_ups, key=key, on_change=_pick, args=(key,),
-                 disabled=not enabled)  # fmt: skip
+        st.pills("Ask next", follow_ups, key=key, on_change=_pick, args=(key,))
 
 
 def page() -> None:
@@ -241,29 +259,28 @@ def page() -> None:
     model = None
     try:
         model = llm.from_env()
-    except llm.NoKey as error:
-        st.info(f"{error} The other pages work without it.", icon=":material/key_off:")
+    except llm.NoKey:
+        pass  # suggested questions still work: they replay saved answers
 
-    question = st.chat_input("Ask about spend, suppliers, deliveries, quality or builds",
-                             disabled=model is None)  # fmt: skip
+    question = st.chat_input("Ask about spend, suppliers, deliveries, quality or builds")
     question = question or st.session_state.pop("ask", None)
     if not chat and not question:
         st.html(brand.state("Hi. I check the data before I answer.",
                             "Pick a question below, or type your own."))  # fmt: skip
         st.pills("Try one of these", SUGGESTED, key="suggested", on_change=_pick,
-                 args=("suggested",), disabled=model is None)  # fmt: skip
+                 args=("suggested",))  # fmt: skip
 
     for index, answer in enumerate(chat):
         st.html(brand.bubble(answer.question))
         with st.chat_message("assistant", avatar=str(brand.MARK)):
             _show(answer, index)
-    if question and model:
+    if question:
         st.html(brand.bubble(question))
         with st.chat_message("assistant", avatar=str(brand.MARK)):
-            chat.append(_work(question, model))
+            chat.append(_reply(question, model))
         st.rerun()
     if chat:
-        _next(chat, enabled=model is not None)
+        _next(chat, model)
     drawers.show()
 
 
