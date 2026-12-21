@@ -1,6 +1,45 @@
 # Progress
 
-Overnight run, started Sun Dec 20 2026.
+## Summary of the overnight run (Dec 20 to 21, 2026)
+
+**Phases B to G are done.** Each was compared with SPEC.md and UI.md by a separate reviewer, and what mattered was fixed. 526 tests pass (`bash scripts/check.sh`).
+
+**Run it**
+
+```bash
+uv sync
+uv run python -m data.gen --as-of 2026-12-20
+uv run streamlit run app.py
+```
+
+**Needs you**
+
+1. LLM_MODEL_FAST and LLM_MODEL_SMART in .env still hold placeholder text. Until real model names are there, the Analyst page and "Write brief" say which setting is missing. gpt-5.4-mini worked for both in the test calls.
+2. The evaluation with a real model has not been run (`uv run python -m eval.run --live`, 60 to 180 calls, costs money). The 30 of 30 below comes from hand written plans and says nothing about a model.
+3. README.md is a draft. The screenshot spots are empty, and "How it was built" says that an AI coding agent was used. Change that if you want to say it differently.
+
+**Blocked:** nothing.
+
+**Key numbers per page** (more in the table below)
+
+| Page | Numbers |
+|---|---|
+| Data health | Score 96.5%. Price errors: $4.47M as keyed, $44.8K expected. Duplicate supplier: #11 and #13 before merging, #4 after |
+| Supply risk | 5 of 68 orders at risk, $11.9M. Orisento on time 95% to 70%, lead time 69 to 89 days |
+| Spend and savings | Spend $762.3M. Hard savings $4.57M and cost avoidance $8.29M, never summed |
+| Analyst | Demo question: 5 orders, $11.9M, right on the first try with a real model |
+| Suppliers | Talk to first: Orisento, 74.6 of 100 points |
+| Evaluation, offline | 30 of 30 with metrics.yaml, 2 of 30 on SAP tables only |
+
+**Decisions to look at first** (docs/DECISIONS.md)
+
+- 24: question q07 asks for one buyer, but six fit the wording. Also, q11 and q26 have the same answer, and so do q14 and q23. You may want to reword them.
+- 20: the evaluation without definitions sees only raw SAP tables, so it measures the definitions together with the tables built from them.
+- 34: which reasons may never be named for renegotiating.
+- 31 to 33 and 38: what a brief may say, and how its numbers are checked.
+- 28 and 40 to 43: when an analyst answer is refused, and two gaps that stay open.
+
+Real API calls: 5 of 5 used.
 
 ## Status
 
@@ -9,12 +48,12 @@ Overnight run, started Sun Dec 20 2026.
 | Housekeeping: main equals origin/main, no attribution lines, old branch gone, hook narrowed | done | 121 pass | 24d1c3c |
 | B. Pages | done, reviewed | 185 pass | aae33f4 |
 | C. AI analyst | done, reviewed | 423 pass | 0527b76 |
-| D. Eval | done, in review. Offline only, --live never run | 423 pass | 9657e3b, 1b45a9b |
-| E. Scores and Suppliers | done, in review | 423 pass | 2a7d1bc, 6483aac |
-| F. Negotiation brief | not started | | |
-| G. README draft | not started | | |
+| D. Eval | done, reviewed. Offline only, --live never run | 470 pass | 9657e3b, 1b45a9b, cd4d027 |
+| E. Scores and Suppliers | done, reviewed | 444 pass | 2a7d1bc, 6483aac, 3d5cc4a |
+| F. Negotiation brief | done, reviewed | 510 pass | c07ad53, d4d40ab, 4c859d4 |
+| G. README draft | done, reviewed | 526 pass | 72716c7, ff83f10 |
 
-Next step: fix what the reviewer finds in phases D and E, then ai/brief.py.
+Next step: the three points under "Needs you". Not started: Google Sheets export, deployment, late delivery model.
 
 ## Log
 
@@ -27,7 +66,12 @@ Next step: fix what the reviewer finds in phases D and E, then ai/brief.py.
 - Phase C review: 19 findings, all fixed with tests (10a052d, c46046f, 0527b76). The main ones: an order value could be counted twice through an alias, a number typed into the SQL passed as a result, and a question's own number could support a made up percentage.
 - Phase D: expected answers from the engine, grader, offline run. 30 of 30 with metrics.yaml, 2 of 30 on SAP tables only. The offline run uses hand written reference plans, so it proves the path from plan to grade and says nothing about a model.
 - Phase E page: ranked suppliers, weight sliders, Kraljic chart, Priority tab in the drawer.
-- Real API calls: 4 of 5 used. Two were rejected (400) because the model names in .env are still placeholder text. Two worked with gpt-5.4-mini set for that process only: the demo question was right on the first try in about 4 seconds (5 orders, $11.9M).
+- Phases D and E review: 21 findings, fixed with tests (3d5cc4a, cd4d027). The main ones: the "without definitions" run still used views built from the definitions, the grader failed some right answers, and "OTIF 96%" was shown as a reason to renegotiate.
+- Phase F: Python writes numbered facts, the model cites them, and every number is checked against the facts that its own point cites. Clicking a citation opens the rows behind it.
+- Phase F review: the brief accepted "90 day terms" because a fact said "last 90 days", some facts were worded loosely, and a failed rewrite threw away a good brief (all fixed in d4d40ab). The same review found gaps in the analyst's checks: totals repeated by a join, 24 months called 12, numbers typed inside round(), and a query that would have crashed the page (fixed in 4c859d4).
+- Last reviews: the README had a loose definition of hard savings, an evaluation command that failed on any other day, and did not say what is not built (fixed in ff83f10). The analyst's checks still let 5 kinds of wrong plans through and refused 3 good ones, for example a quarter counted back from today, or an unknown delivery counted as late (fixed in fff70dc, joins are now checked against the real keys of each table).
+- App started headless on Dec 20, all five pages answered, then stopped.
+- Real API calls: 5 of 5 used, none left for tonight. Two were rejected (400) because the model names in .env are still placeholder text. Three worked with gpt-5.4-mini set for that process only: the demo question twice (right on the first try in about 4 seconds, 5 orders, $11.9M) and one brief for Orisento (6 seconds, passed the number check on the first try).
 
 ## Key numbers
 
@@ -53,3 +97,7 @@ Nothing is blocked. One thing needs you: LLM_MODEL_FAST and LLM_MODEL_SMART in .
 | reviewer | Compared milestone 1 with SPEC.md and metrics.yaml | No wrong numbers. Led to a fixed drift window, expected spend beside spend at stake, and 7 more tests |
 | reviewer | Compared phase B with SPEC.md, UI.md and metrics.yaml | 3 serious, 5 medium and 5 small findings, plus weak tests. All fixed |
 | reviewer | Compared phase C with SPEC.md, UI.md and metrics.yaml | 19 findings. All fixed with tests |
+| reviewer | Compared phases D and E with SPEC.md, UI.md and metrics.yaml | 21 findings. Fixed with tests |
+| reviewer | Compared phase F with SPEC.md and UI.md, and looked for wrong plans that the analyst's checks let through | Brief facts and checks corrected, 8 gaps in the analyst's checks closed, 2 small ones logged as limits (decision 43) |
+| reviewer | Compared every claim in README.md with the code | 17 findings. Definitions, setup commands, diagram and limits corrected |
+| reviewer | Looked at the rewritten analyst checks for wrong plans that pass and good plans that fail | 8 findings. All fixed with tests |
