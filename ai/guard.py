@@ -53,6 +53,8 @@ def check(sql: str) -> Checked:
     if not statements:
         raise GuardError("The SQL is empty.")
     for statement in statements:
+        if isinstance(statement, exp.Pivot):
+            raise GuardError("Write a SELECT with GROUP BY instead of PIVOT.")
         if not isinstance(statement, exp.Query):
             raise NotReadOnly("Only SELECT is allowed. Data can be read, never changed.")
     if len(statements) > 1:
@@ -60,6 +62,10 @@ def check(sql: str) -> Checked:
     tree = statements[0]
     if tree.find(exp.DML, exp.DDL, exp.Drop, exp.Command, exp.Into) is not None:
         raise NotReadOnly("Only SELECT is allowed. Data can be read, never changed.")
+    if tree.find(exp.TableSample) is not None:
+        raise GuardError("Samples are not allowed. Read every row.")
+    if tree.find(exp.Values) is not None:
+        raise GuardError("Read the data from the tables. Do not type it into the query.")
     tables = _check_tables(tree)
     _check_functions(tree)
     return Checked(tree.sql(dialect="duckdb", pretty=True, normalize_functions=False), tables, tree)
@@ -86,6 +92,8 @@ def _check_tables(tree: exp.Query) -> frozenset[str]:
                 raise GuardError(f"Write {table.name} without a schema or database in front.")
             if name in earlier:
                 continue
+            if name == "clean_lfa1":
+                raise GuardError("The clean supplier table is called clean_vendors.")
             if name not in ALLOWED:
                 raise GuardError(f"There is no table {table.name}. Use only the listed tables.")
             used.add(ALLOWED[name])
