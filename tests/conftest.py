@@ -10,11 +10,19 @@ import duckdb
 import pandas as pd
 import pytest
 
+import settings
 from data import gen
 from engine import db, risk
 
 # Month and year boundaries are where data that moves with the calendar would break.
 DATES = [date(2026, 12, 20), date(2026, 12, 27), date(2027, 1, 2), date(2027, 2, 1)]
+
+
+@pytest.fixture(autouse=True)
+def no_local_secrets(monkeypatch):
+    """Tests never read .env or .streamlit/secrets.toml: only what a test sets counts."""
+    monkeypatch.setattr(settings, "load_dotenv", lambda: None)
+    monkeypatch.setattr(settings, "_streamlit_secrets", lambda: {})
 
 
 def pytest_collection_modifyitems(items):

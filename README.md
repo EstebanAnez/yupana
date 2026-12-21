@@ -157,7 +157,7 @@ uv run python -m data.gen --as-of 2026-12-20
 uv run streamlit run app.py
 ```
 
-Everything except the Analyst and the brief works without a key. For those two, copy `.env.example` to `.env` and fill in the provider, two model names and the key.
+The generate step is optional: the app generates its data on first start if there is none. Everything except the Analyst and the brief works without a key. For those two, copy `.env.example` to `.env` and fill in the provider, two model names and the key.
 
 ```bash
 bash scripts/check.sh                 # lint and all tests, no network needed
@@ -167,6 +167,8 @@ uv run python -m sheets.export        # Google Sheets workbook (setup: docs/SHEE
 uv run python -m sheets.verify        # reads the Check tab back, fails on any FALSE
 uv run playwright install chromium --only-shell && uv run python scripts/screenshots.py  # pictures
 ```
+
+To put it online on Streamlit Community Cloud, follow [docs/DEPLOY.md](docs/DEPLOY.md).
 
 The date matters: the numbers on this page and the expected answers of the evaluation belong to Dec 20, 2026. Without `--as-of`, the data ends today. The planted stories stay the same, but the numbers move, and `uv run python -m eval.fill_expected` has to calculate the expected answers again.
 

@@ -10,7 +10,6 @@ always give the same tables. The planted rows are returned separately, for tests
 import argparse
 import json
 import math
-import os
 import zlib
 from collections import defaultdict
 from datetime import date, timedelta
@@ -19,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import settings
 from data import master
 
 SEED = 42
@@ -783,7 +783,8 @@ def write(as_of: date, out_dir: Path = RAW_DIR, seed: int = SEED) -> dict[str, p
 
 
 def default_as_of() -> date:
-    pinned = os.environ.get("YUPANA_AS_OF")
+    """YUPANA_AS_OF from the app's secrets, .env or the environment, or else today."""
+    pinned = settings.get("YUPANA_AS_OF")
     return date.fromisoformat(pinned) if pinned else date.today()
 
 

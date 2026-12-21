@@ -46,7 +46,7 @@ In the app, the same thing happens with **Send fix list to Sheets** on the Data 
 
 ## On Streamlit Community Cloud
 
-The key file stays on your computer. Put its contents into the app's secrets instead, as described in [DEPLOY.md](DEPLOY.md).
+The key file stays on your computer. Put its contents into the app's secrets instead, as described in [DEPLOY.md](DEPLOY.md), step 3.
 
 ## If something goes wrong
 

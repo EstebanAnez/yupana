@@ -1,16 +1,17 @@
-"""The only place that talks to an LLM. The provider and models come from environment variables.
+"""The only place that talks to an LLM. The provider and models come from settings.py: Streamlit
+secrets on Community Cloud, .env or environment variables on a laptop.
 
 Every call asks for one structured reply: a Pydantic model that the provider fills in.
 """
 
-import os
 from collections.abc import Callable
 from typing import NamedTuple, Protocol
 
 import anthropic
 import openai
-from dotenv import load_dotenv
 from pydantic import BaseModel, ValidationError
+
+import settings
 
 MAX_TOKENS = 16_000  # thinking counts too, so a low limit would cut answers off
 TIMEOUT = 90  # seconds
@@ -111,22 +112,22 @@ class FakeLLM:
 
 
 def from_env() -> LLM:
-    """The provider named in LLM_PROVIDER, with keys from .env or the environment."""
-    load_dotenv()
-    provider = os.environ.get("LLM_PROVIDER", "anthropic").strip().lower()
+    """The provider named in LLM_PROVIDER, keys from the app's secrets, .env or the environment."""
+    provider = settings.get("LLM_PROVIDER", "anthropic").lower()
     models = {
-        size: os.environ.get(f"LLM_MODEL_{size.upper()}", "").strip()
+        size: settings.get(f"LLM_MODEL_{size.upper()}")
         or (DEFAULT_MODELS[size] if provider == "anthropic" else "")
         for size in DEFAULT_MODELS
     }
     if provider not in ("anthropic", "openai"):
         raise NoKey("LLM_PROVIDER must be anthropic or openai.")
     key = f"{provider.upper()}_API_KEY"
-    if not os.environ.get(key, "").strip():
-        raise NoKey(f"The AI analyst needs {key} in the .env file.")
+    if not settings.get(key):
+        raise NoKey(f"The AI analyst needs {key} in .env, or in the app's secrets when deployed.")
     for size, model in models.items():
         if not model or "<" in model or " " in model:  # empty, or still the example text
-            raise NoKey(f"LLM_MODEL_{size.upper()} in the .env file needs the name of a model.")
+            name = f"LLM_MODEL_{size.upper()}"
+            raise NoKey(f"{name} in .env or the app's secrets needs the name of a model.")
     return AnthropicLLM(models) if provider == "anthropic" else OpenAILLM(models)
 
 

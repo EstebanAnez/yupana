@@ -8,6 +8,7 @@ import openai
 import pytest
 from pydantic import BaseModel
 
+import settings
 from ai import llm
 
 
@@ -21,8 +22,7 @@ ASKED = ("the system prompt", [{"role": "user", "content": "Hello"}], Reply)
 
 @pytest.fixture
 def env(monkeypatch):
-    """Only the variables a test sets, never the ones in .env."""
-    monkeypatch.setattr(llm, "load_dotenv", lambda: None)
+    """Only the variables a test sets, never the ones in .env or Streamlit secrets (conftest)."""
     for name in ("LLM_PROVIDER", "LLM_MODEL_FAST", "LLM_MODEL_SMART"):
         monkeypatch.delenv(name, raising=False)
     for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
@@ -115,6 +115,21 @@ def test_the_environment_picks_the_provider(env):
     env(LLM_PROVIDER="OpenAI", OPENAI_API_KEY="k", LLM_MODEL_FAST="a", LLM_MODEL_SMART="b")
     model = llm.from_env()
     assert isinstance(model, llm.OpenAILLM) and model.models == {"fast": "a", "smart": "b"}
+
+
+def test_streamlit_secrets_win_over_the_environment(env, monkeypatch):
+    env(LLM_PROVIDER="openai", OPENAI_API_KEY="k", LLM_MODEL_FAST="a", LLM_MODEL_SMART="b")
+    secrets = {"LLM_PROVIDER": "anthropic", "ANTHROPIC_API_KEY": "from secrets"}
+    monkeypatch.setattr(settings, "_streamlit_secrets", lambda: secrets)
+    assert isinstance(llm.from_env(), llm.AnthropicLLM)
+
+
+def test_a_secrets_table_is_not_read_as_a_setting(monkeypatch):
+    secrets = {"gcp_service_account": {"type": "service_account"}, "X": " value "}
+    monkeypatch.setattr(settings, "_streamlit_secrets", lambda: secrets)
+    assert settings.get("X") == "value"
+    assert settings.table("gcp_service_account") == {"type": "service_account"}
+    assert settings.table("X") is None and settings.get("gcp_service_account") == ""
 
 
 @pytest.mark.parametrize(
