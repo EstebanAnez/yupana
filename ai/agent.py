@@ -495,12 +495,16 @@ def show(value, unit: str) -> str:
     return f"{value:,.1f}{' days' if unit == 'days' else ''}"
 
 
-def _headline(headline: Headline, plan: Plan, rows: pd.DataFrame) -> tuple[str, str]:
+def headline_value(headline: Headline, rows: pd.DataFrame):
     column = rows[headline.column]
     if headline.how == "count":
-        return headline.label, f"{column.nunique():,}"
-    value = column.sum() if headline.how == "sum" else column.iloc[0]
-    return headline.label, show(value, _units(plan).get(headline.column, "number"))
+        return column.nunique()
+    return column.sum() if headline.how == "sum" else column.iloc[0]
+
+
+def _headline(headline: Headline, plan: Plan, rows: pd.DataFrame) -> tuple[str, str]:
+    unit = "count" if headline.how == "count" else _units(plan).get(headline.column, "number")
+    return headline.label, show(headline_value(headline, rows), unit)
 
 
 def _explain(result: Answer, llm: LLM) -> str:
