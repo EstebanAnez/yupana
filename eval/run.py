@@ -3,6 +3,7 @@
     uv run python -m eval.run                        offline: checks the path, not a model
     uv run python -m eval.run --live                 the real model from .env: costs money
     uv run python -m eval.run --live --only q07 q11  asks these again, after a fix in the analyst
+    uv run python -m eval.run --live --holdout       the 10 held out questions, only once
 
 A live run keeps every answer in eval/results.json and writes eval/results.md. Asking again never
 replaces the first result: both are shown.
@@ -23,9 +24,10 @@ from ai import agent, llm
 from engine import db
 from engine.config import definitions
 from eval import reference
-from eval.fill_expected import FILE
+from eval.fill_expected import FILE, HOLDOUT
 
 RESULTS = Path(__file__).parent / "results.json"
+HOLDOUT_RESULTS = RESULTS.with_name("holdout_results.json")
 WITH, WITHOUT = "With metrics.yaml", "SAP tables only"
 # USD per million tokens: new input, cached input, output. From the providers' price pages.
 PRICES = {"gpt-5.4-mini": (0.75, 0.075, 4.50)}
@@ -33,8 +35,8 @@ TOLERANCE = 0.005  # an amount rounded for reading, such as $49.2M, is still rig
 SHARE_TOLERANCE = 0.0005  # shares show one decimal: 96.5% is right for 0.9654, 96.9% is not
 
 
-def load() -> dict:
-    return yaml.safe_load(FILE.read_text(encoding="utf-8"))
+def load(file: Path = FILE) -> dict:
+    return yaml.safe_load(file.read_text(encoding="utf-8"))
 
 
 # -------------------------------------------------------------------- grading
@@ -245,8 +247,9 @@ def cost(usage: list[llm.Tokens]) -> dict:
 def report(saved: dict) -> str:
     """The results as Markdown, from what a run saved."""
     runs, again = saved["runs"], saved.get("again", {})
+    count = len(next(iter(runs.values())))
     lines = [
-        f"30 questions, data as of {saved['as_of']}, model {saved['model']}.",
+        f"{count} questions, data as of {saved['as_of']}, model {saved['model']}.",
         "",
         "| Analyst | Correct | Accuracy | Average tries | Median seconds | Cost |",
         "|---|---|---|---|---|---|",
@@ -282,7 +285,7 @@ def report(saved: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _live(con, questions: list[dict], as_of, only: list[str]) -> dict:
+def _live(con, questions: list[dict], as_of, only: list[str], arms: tuple[str, ...]) -> dict:
     try:
         model = llm.from_env()
     except llm.NoKey as error:
@@ -298,7 +301,7 @@ def _live(con, questions: list[dict], as_of, only: list[str]) -> dict:
         saved["cost"]["again"] = spent
         return saved
     saved = {"model": model.models["fast"], "as_of": str(as_of), "runs": {}, "cost": {}}
-    for name in (WITH, WITHOUT):
+    for name in arms:
         first = len(model.usage)
         saved["runs"][name] = run_live(con, model, questions, name == WITH).to_dict("records")
         saved["cost"][name] = cost(model.usage[first:])
@@ -309,8 +312,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--live", action="store_true", help="use the real model (costs money)")
     parser.add_argument("--only", nargs="+", default=[], metavar="ID", help="ask these again")
+    parser.add_argument("--holdout", action="store_true", help="the held out questions, once")
     options = parser.parse_args()
-    document, con = load(), db.connect()
+    if options.holdout and options.only:
+        raise SystemExit("Held out questions are never asked again.")
+    if options.holdout and options.live and HOLDOUT_RESULTS.exists():
+        raise SystemExit(f"The held out questions were asked already: {HOLDOUT_RESULTS}")
+    arms = (WITH,) if options.holdout else (WITH, WITHOUT)
+    results = HOLDOUT_RESULTS if options.holdout else RESULTS
+    document, con = load(HOLDOUT if options.holdout else FILE), db.connect()
     as_of = con.execute("SELECT as_of()").fetchall()[0][0]
     if document.get("as_of") != as_of:
         raise SystemExit(
@@ -320,12 +330,12 @@ def main() -> None:
         )
     questions = document["questions"]
     if options.live:
-        saved = _live(con, questions, as_of, options.only)
+        saved = _live(con, questions, as_of, options.only, arms)
     else:
         model = reference.fake_llm(questions)
         saved = {"model": "none, reference plans", "as_of": str(as_of), "cost": {}, "runs": {
             name: run(con, model, questions, name == WITH).to_dict("records")
-            for name in (WITH, WITHOUT)
+            for name in arms
         }}  # fmt: skip
     text = report(saved)
     sys.stdout.reconfigure(encoding="utf-8")  # Windows cannot print ✓ into a file otherwise
@@ -339,16 +349,17 @@ def main() -> None:
                 print(f"  {row['id']} got no reply: {row['problem']}")
     if not options.live:
         print("Offline run: it checks the path from plan to grade and says nothing about a model.")
-        print("Without metrics.yaml the reference plans have to fail: their tables are not there.")
+        if WITHOUT in arms:
+            print("Without metrics.yaml the reference plans have to fail: no tables for them.")
     elif any(row["no_reply"] for rows in asked.values() for row in rows):
-        spare = RESULTS.with_suffix(".incomplete.json")
+        spare = results.with_suffix(".incomplete.json")
         spare.write_text(json.dumps(saved, indent=1, default=str), encoding="utf-8")
         print(f"Some questions got no reply, so this is no result. The answers are in {spare}")
     else:
         kept = json.dumps(saved, indent=1, ensure_ascii=False, default=str)
-        RESULTS.write_text(kept + "\n", encoding="utf-8", newline="\n")
-        RESULTS.with_suffix(".md").write_text(text, encoding="utf-8", newline="\n")
-        print(f"Saved {RESULTS} and results.md. Cost: {saved['cost']}")
+        results.write_text(kept + "\n", encoding="utf-8", newline="\n")
+        results.with_suffix(".md").write_text(text, encoding="utf-8", newline="\n")
+        print(f"Saved {results} and its .md file. Cost: {saved['cost']}")
 
 
 if __name__ == "__main__":

@@ -8,7 +8,8 @@ from ai import agent
 from ai.agent import Answer
 from ai.llm import FakeLLM, LLMError, Tokens
 from eval import reference
-from eval.fill_expected import FILE, expected, fill
+from eval import run as runner
+from eval.fill_expected import FILE, HOLDOUT, expected, expected_holdout, fill
 from eval.run import WITH, WITHOUT, cost, grade, load, report, run
 from tests.conftest import DATES, make_world
 
@@ -16,11 +17,16 @@ QUESTIONS = load()["questions"]
 
 
 @pytest.fixture(scope="module")
-def answers(tmp_path_factory):
-    """Expected answers for the date the committed file names."""
+def eval_con(tmp_path_factory):
+    """The data of the date that the committed files name."""
     made = make_world(load()["as_of"], tmp_path_factory.mktemp("raw"))
-    yield expected(made.con)
+    yield made.con
     made.con.close()
+
+
+@pytest.fixture(scope="module")
+def answers(eval_con):
+    return expected(eval_con)
 
 
 def test_the_file_holds_what_the_engine_says(answers):
@@ -51,6 +57,29 @@ def test_without_definitions_the_metric_tables_are_gone(one_world):
     # Asking one again adds a line and leaves the first result as it was.
     text = report(saved | {"again": {"q01": rows[0] | {"correct": True}}})
     assert text.count("2 of 30 | 7%") == 2 and "3 of 30 | 10%" in text and "✗, then ✓" in text
+
+
+def test_the_held_out_questions_hold_what_the_engine_says(eval_con):
+    document = load(HOLDOUT)
+    held_out = document["questions"]
+    assert document["as_of"] == load()["as_of"] and len(held_out) == 10
+    assert {q["area"] for q in held_out} >= {"procurement", "logistics", "production", "quality"}
+    assert sum(q["area"] == "data health" for q in held_out) >= 2
+    assert not {q["text"] for q in held_out} & {q["text"] for q in QUESTIONS}
+    assert {q["id"]: q["expected"] for q in held_out} == expected_holdout(eval_con)
+    results = run(eval_con, reference.fake_llm(held_out), held_out, True, workers=1)
+    assert results.query("not correct")["id"].tolist() == []
+
+
+def test_held_out_questions_are_asked_live_only_once(tmp_path, monkeypatch):
+    done = tmp_path / "holdout_results.json"
+    done.write_text("{}")
+    monkeypatch.setattr(runner, "HOLDOUT_RESULTS", done)
+    monkeypatch.setattr(runner.llm, "from_env", lambda: pytest.fail("no model may be asked"))
+    for more, reason in ([], "asked already"), (["--only", "h01"], "never asked again"):
+        monkeypatch.setattr("sys.argv", ["run", "--live", "--holdout", *more])
+        with pytest.raises(SystemExit, match=reason):
+            runner.main()
 
 
 def test_the_cost_of_a_run():

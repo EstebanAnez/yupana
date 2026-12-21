@@ -1,0 +1,16 @@
+# 10 held out questions, written after the fixes of the first live run (commit cfadaab).
+# Nothing in ai/ or data/metrics.yaml was changed for them, and they are asked live only once.
+# expected: filled by the engine (eval/fill_expected.py), never by hand.
+
+as_of: 2026-12-20  # the data these answers belong to
+questions:
+  - {id: h01, area: procurement, text: "Which buyer had the most maverick spend in the last 12 months?", expected: {"first": ["Priyanka Solberg", "N05"]}}
+  - {id: h02, area: procurement, text: "How much did we spend on battery cells and modules from January to June 2026?", expected: {"numbers": [[56610780.0]]}}
+  - {id: h03, area: logistics, text: "What share of order lines from Mexican suppliers arrived on time in the last 12 months?", expected: {"numbers": [[0.9386139]]}}
+  - {id: h04, area: logistics, text: "Which three suppliers had the least predictable lead times over the last 12 months? Start with the least predictable.", expected: {"ranking": [["Bluefern Safety Products Co.", "100810"], ["Foldwright Packaging Inc.", "100288"], ["Kraftmoor Box Company LLC", "100116"]]}}
+  - {id: h05, area: production, text: "How many production orders start in the next 14 days?", expected: {"numbers": [[27.0]]}}
+  - {id: h06, area: production, text: "Which part has the fewest days of stock left?", expected: {"first": ["Premium audio harness 14 speaker", "HARN-0001"]}}
+  - {id: h07, area: quality, text: "Which category had the highest defect rate over the last 6 months?", expected: {"first": ["Wiring harnesses", "HARN"]}}
+  - {id: h08, area: quality, text: "Which supplier had the most rejected pieces in the last 12 months? I mean the number of pieces, not the rate.", expected: {"first": ["Threadwell Bolt & Nut Inc.", "100538"]}}
+  - {id: h09, area: data health, text: "How many purchase order lines from the last 12 months have no promised delivery date?", expected: {"numbers": [[23.0]]}}
+  - {id: h10, area: data health, text: "Which supplier has the most goods receipts dated before the purchase order, in all the data we have?", expected: {"first": ["Tornillos del Bajio Alto S.A. de C.V.", "100760"]}}

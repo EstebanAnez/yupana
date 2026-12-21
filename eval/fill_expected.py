@@ -1,4 +1,6 @@
-"""Fills `expected` in questions.yaml from the engine: uv run python -m eval.fill_expected
+"""Fills `expected` in questions.yaml and holdout.yaml from the engine.
+
+    uv run python -m eval.fill_expected
 
 Every expected answer comes from engine/ functions, not from the ready made tables the analyst
 reads, so the evaluation also catches a table that disagrees with the engine.
@@ -18,6 +20,7 @@ import pandas as pd
 from engine import db, metrics, quality, risk, scores
 
 FILE = Path(__file__).parent / "questions.yaml"
+HOLDOUT = FILE.with_name("holdout.yaml")
 
 
 def _names(frame: pd.DataFrame, name: str, code: str | None = None) -> dict:
@@ -159,13 +162,51 @@ def expected(con) -> dict[str, dict | str]:
     }
 
 
+def expected_holdout(con) -> dict[str, dict]:
+    today = pd.Timestamp(con.execute("SELECT as_of()").fetchall()[0][0])
+    maverick = metrics.maverick_spend(con, by="buyer").nlargest(1, "maverick_spend")
+    batteries = metrics.spend(con, by="month", months=None, only={"category": ["BATT"]})
+    batteries = _since(batteries, pd.Timestamp("2026-01-01"), pd.Timestamp("2026-07-01"))
+
+    mexican = con.execute("SELECT LIFNR FROM clean_vendors WHERE LAND1 = 'MX'").df()["LIFNR"]
+    on_time = metrics.on_time(con, by="vendor")
+    on_time = on_time[on_time["LIFNR"].isin(mexican)]
+    good = (on_time["on_time"] * on_time["received_lines"]).sum()
+    varying = metrics.lead_time_variability(con).nlargest(3, "lead_time_variability")
+
+    starts = risk.risk_summary(con)["GSTRP"]
+    cover = metrics.stock_cover_days(con).nsmallest(1, "stock_cover_days")
+    defects = metrics.defect_ppm(con, by="category", months=6).nlargest(1, "defect_ppm")
+    rejected = metrics.defect_ppm(con, by="vendor").nlargest(1, "rejected_qty")
+
+    unscheduled = quality.run_check(con, "missing_schedule_line").rows["BEDAT"]
+    backdated = quality.run_check(con, "gr_before_po").rows
+    backdated = backdated.groupby(["NAME1", "LIFNR"], as_index=False).size().nlargest(1, "size")
+
+    def first(frame: pd.DataFrame, *columns: str) -> dict:
+        return {"first": frame.iloc[0][list(columns)].tolist()}
+
+    return {
+        "h01": first(maverick, "buyer_name", "EKGRP"),
+        "h02": _numbers([batteries["spend"].sum()]),
+        "h03": _numbers([good / on_time["received_lines"].sum()]),
+        "h04": {"ranking": varying[["vendor_name", "LIFNR"]].to_numpy().tolist()},
+        "h05": _numbers([(starts <= today + pd.Timedelta(days=14)).sum()]),
+        "h06": first(cover, "material_name", "MATNR"),
+        "h07": first(defects, "category_name", "MATKL"),
+        "h08": first(rejected, "vendor_name", "LIFNR"),
+        "h09": _numbers([(unscheduled > today - pd.DateOffset(months=12)).sum()]),
+        "h10": first(backdated, "NAME1", "LIFNR"),
+    }
+
+
 def fill(source: str, answers: dict, as_of) -> str:
     """The questions file with every `expected` replaced. Comments and order stay."""
     lines = []
     for line in source.splitlines():
         if line.startswith("as_of:"):
             continue
-        if found := re.match(r"\s*- \{id: (q\d\d),", line):
+        if found := re.match(r"\s*- \{id: ([qh]\d\d),", line):
             head = line[: line.index("expected: ")]
             answer = json.dumps(answers[found[1]], ensure_ascii=False)
             line = f"{head}expected: {answer}}}"
@@ -178,10 +219,10 @@ def fill(source: str, answers: dict, as_of) -> str:
 def main() -> None:
     con = db.connect()
     as_of = con.execute("SELECT as_of()").fetchall()[0][0]
-    FILE.write_text(
-        fill(FILE.read_text(encoding="utf-8"), expected(con), as_of), encoding="utf-8", newline="\n"
-    )
-    print(f"Filled {FILE.name} for data as of {as_of}")
+    for file, answers in ((FILE, expected(con)), (HOLDOUT, expected_holdout(con))):
+        text = fill(file.read_text(encoding="utf-8"), answers, as_of)
+        file.write_text(text, encoding="utf-8", newline="\n")
+        print(f"Filled {file.name} for data as of {as_of}")
 
 
 if __name__ == "__main__":

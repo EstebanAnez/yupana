@@ -1,4 +1,4 @@
-"""One hand written plan per question in questions.yaml, and a fake LLM that replies with them.
+"""One hand written plan per question in both question files, and a fake LLM that replies with them.
 
 The offline evaluation and the tests use it to check the whole path (guard, checks, SQL, headline,
 grading) without an API call. It says nothing about how well a real model does: that needs --live.
@@ -337,6 +337,89 @@ PLANS: dict[str, Plan] = {
         "SELECT score, flagged_lines, total_lines FROM data_health",
         "score:Lines that pass:percent | flagged_lines:Flagged:count | total_lines:PO lines:count",
         "Lines that pass every check:score:first",
+    ),
+    # The held out questions.
+    "h01": plan(
+        "maverick_spend",
+        f"""SELECT buyer_name, sum(spend) AS maverick_spend FROM maverick_lines
+        WHERE {ORDERED} GROUP BY buyer_name ORDER BY maverick_spend DESC""",
+        "buyer_name:Buyer:text | maverick_spend:Maverick spend:usd",
+        "Most maverick spend:buyer_name:first",
+        by="buyer",
+    ),
+    "h02": plan(
+        "spend",
+        """SELECT sum(spend) AS spend FROM spend_lines WHERE MATKL = 'BATT'
+        AND BEDAT >= DATE '2026-01-01' AND BEDAT < DATE '2026-07-01'""",
+        "spend:Spend:usd",
+        "Battery spend:spend:first",
+        period="January to June 2026",
+    ),
+    "h03": plan(
+        "on_time",
+        f"""SELECT avg(on_time::INT) AS on_time FROM receipt_lines
+        WHERE region = 'Mexico' AND {RECEIVED}""",
+        "on_time:On time:percent",
+        "On time from Mexico:on_time:first",
+    ),
+    "h04": plan(
+        "lead_time_variability",
+        """SELECT LIFNR, vendor_name, lead_time_variability FROM vendor_facts
+        WHERE lead_time_variability IS NOT NULL ORDER BY lead_time_variability DESC LIMIT 3""",
+        f"{SUPPLIER} | lead_time_variability:Variability:percent",
+        "Least predictable:vendor_name:first",
+        by="supplier",
+    ),
+    "h05": plan(
+        "production_order_risk",
+        "SELECT AUFNR, product, GSTRP FROM order_risk WHERE GSTRP <= as_of() + 14 ORDER BY GSTRP",
+        "AUFNR:Order:text | product:Product:text | GSTRP:Starts:date",
+        "Orders:AUFNR:count",
+        period="next 14 days",
+    ),
+    "h06": plan(
+        "stock_cover_days",
+        """SELECT MATNR, material_name, stock, stock_cover_days FROM stock_facts
+        WHERE stock_cover_days IS NOT NULL ORDER BY stock_cover_days LIMIT 1""",
+        """MATNR:Part number:text | material_name:Part:text | stock:Stock:count
+        | stock_cover_days:Days left:days""",
+        "Part:material_name:first | Days left:stock_cover_days:first",
+        period="next 30 days",
+    ),
+    "h07": plan(
+        "defect_ppm",
+        """SELECT category_name, 1e6 * sum(rejected_qty) / sum(LOSMENGE) AS defect_ppm
+        FROM inspection_lots WHERE BUDAT > as_of() - INTERVAL 6 MONTH AND BUDAT <= as_of()
+        GROUP BY category_name ORDER BY defect_ppm DESC""",
+        "category_name:Category:text | defect_ppm:Defects per million:ppm",
+        "Highest defect rate:category_name:first",
+        period="last 6 months",
+        by="category",
+    ),
+    "h08": plan(
+        "defect_ppm",
+        """SELECT LIFNR, vendor_name, sum(rejected_qty) AS rejected FROM inspection_lots
+        WHERE BUDAT > as_of() - INTERVAL 12 MONTH AND BUDAT <= as_of()
+        GROUP BY LIFNR, vendor_name ORDER BY rejected DESC""",
+        f"{SUPPLIER} | rejected:Rejected pieces:count",
+        "Most rejected pieces:vendor_name:first",
+        by="supplier",
+    ),
+    "h09": plan(
+        "missing_schedule_line",
+        f"""SELECT count(*) AS lines FROM flagged_records
+        WHERE check_name = 'missing_schedule_line' AND {ORDERED}""",
+        "lines:PO lines:count",
+        "Lines without a promised date:lines:first",
+    ),
+    "h10": plan(
+        "gr_before_po",
+        """SELECT LIFNR, vendor_name, count(*) AS receipts FROM flagged_records
+        WHERE check_name = 'gr_before_po' GROUP BY LIFNR, vendor_name ORDER BY receipts DESC""",
+        f"{SUPPLIER} | receipts:Receipts:count",
+        "Most impossible receipts:vendor_name:first",
+        period="all data",
+        by="supplier",
     ),
 }
 
