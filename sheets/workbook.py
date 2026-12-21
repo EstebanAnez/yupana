@@ -337,7 +337,8 @@ def check(vendors: list[str], engine: dict) -> Tab:
         return "" if value is None or pd.isna(value) else float(value)
 
     rows = [
-        ["All checks match", f"=AND(D{CHECK_TOP}:D{{last}})", "", ""],
+        ["All checks match", f"=AND(D{CHECK_TOP}:D{{last}})", '=IF(B1,"Verified","Needs review")',
+         ""],
         ["Each Scorecard number next to the engine's value from the same definitions.", "", "",
          ""],
         ["Check", "In the sheet", "Engine", "Match"],

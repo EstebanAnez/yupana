@@ -427,7 +427,7 @@ def test_send_to_sheets_writes_the_table_as_shown(app, monkeypatch):
     show(app, "supply_risk")
     next(b for b in app.button if b.label == "Send to Sheets").click().run()
     assert not app.exception
-    assert [s.value for s in app.success][0].startswith("Sent. [Open the workbook]")
+    assert app.toast[0].value.startswith("Sent to Sheets · tab Table Orders at risk")
     rows = book.worksheet("Table Orders at risk").get_all_values()
     assert rows[1][:3] == ["Order", "Starts", "Product"] and len(rows) == 2 + 5
 
@@ -437,3 +437,22 @@ def test_the_sidebar_card_shows_the_engines_health_score(app, con):
     cards = [h.proto.body for h in app.sidebar.get("html") if "yp-health" in h.proto.body]
     score = quality.data_health_score(con)["score"]
     assert len(cards) == 1 and f"{score:.1%}" in cards[0] and "Dec 20, 2026" in cards[0]
+
+
+def test_the_workbook_dialog_shows_its_tabs_and_the_check_read_back(app, monkeypatch):
+    from sheets import client as sheets_client
+    from sheets import export
+    from tests.fake_sheets import FakeClient
+
+    fake = FakeClient()
+    book = fake.create("Yupana")
+    monkeypatch.setattr(sheets_client, "connect", lambda: fake)
+    monkeypatch.setattr(sheets_client, "settings", lambda: sheets_client.Settings(book.id, ""))
+    show(app)
+    next(b for b in app.button if b.label == "Send fix list to Sheets").click().run()
+    assert not app.exception
+    shown = " ".join(h.proto.body for h in app.get("html"))
+    assert all(tab in shown for tab in export.ORDER)
+    compared = sum(1 for row in book.worksheet("Check").get_all_values()[3:] if row[0])
+    assert f"Check tab: {compared} of {compared} totals match the app" in shown
+    assert "Verified" in shown

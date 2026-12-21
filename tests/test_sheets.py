@@ -107,6 +107,53 @@ def test_verify_names_every_check_that_does_not_match(built):
     assert verify.verify(FakeSpreadsheet("x", "empty")) != []
 
 
+def test_the_check_tab_shows_verified_in_gold_only_when_every_total_matches(built):
+    _, book = built
+    check = tab(book, "Check")
+    rows = check.get_all_values()
+    assert rows[0][2] == "Verified"
+    assert verify.tally(book) == (verify.compared(rows), verify.compared(rows)) and rows[3][0]
+    gold = [
+        r["addConditionalFormatRule"]["rule"]
+        for r in book.requests
+        if "addConditionalFormatRule" in r
+        and r["addConditionalFormatRule"]["rule"]["ranges"][0]["sheetId"] == check.id
+        and "Verified" in str(r["addConditionalFormatRule"]["rule"])
+    ]
+    assert len(gold) == 1
+    fill = gold[0]["booleanRule"]["format"]["backgroundColor"]
+    assert fill == export._color(export.GOLD)
+    assert gold[0]["ranges"][0]["startColumnIndex"] == 2  # C1, beside the AND of all matches
+    engine = rows[verify.FIRST_ROW - 1][2]
+    try:
+        check.update([[float(engine) + 1000]], f"C{verify.FIRST_ROW}",
+                     value_input_option="USER_ENTERED")  # fmt: skip
+        assert check.get_all_values()[0][2] == "Needs review"
+        matching, total = verify.tally(book)
+        assert matching == total - 1
+    finally:
+        check.update([[float(engine)]], f"C{verify.FIRST_ROW}", value_input_option="USER_ENTERED")
+    assert check.get_all_values()[0][2] == "Verified"
+
+
+def test_header_rows_are_indigo_with_white_inter_text(built):
+    _, book = built
+    ids = {ws.title: ws.id for ws in book.worksheets()}
+    headers = {
+        r["repeatCell"]["range"]["sheetId"]: r["repeatCell"]
+        for r in book.requests
+        if "repeatCell" in r and "backgroundColor" in r["repeatCell"]["cell"]["userEnteredFormat"]
+    }
+    for title in export.ORDER:
+        if title.startswith("Spend_by"):
+            continue  # pivot tables style their own headers
+        cell = headers[ids[title]]["cell"]["userEnteredFormat"]
+        assert cell["backgroundColor"] == export._color(export.INDIGO)
+        assert cell["textFormat"]["foregroundColor"] == export._color(export.WHITE)
+        assert cell["textFormat"]["fontFamily"] == "Inter"
+    assert headers[ids["Check"]]["range"]["startRowIndex"] == 2  # its column headers
+
+
 def test_pivot_tables_sum_twelve_months_of_spend(built):
     _, book = built
     raw = tab(book, "Raw_PO_Lines").id

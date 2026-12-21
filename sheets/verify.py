@@ -20,6 +20,21 @@ def problems(rows: list[list[str]]) -> list[str]:
     return found
 
 
+def compared(rows: list[list[str]]) -> int:
+    """How many totals the Check tab compares."""
+    return sum(1 for row in rows[FIRST_ROW - 1 :] if row and row[0])
+
+
+def tally(book) -> tuple[int, int]:
+    """(totals that match the app, totals compared), read back from the Check tab."""
+    tabs = {ws.title: ws for ws in book.worksheets()}
+    if "Check" not in tabs:
+        return 0, 0
+    rows = tabs["Check"].get_all_values()
+    total = compared(rows)
+    return max(0, total - len(problems(rows))), total
+
+
 def verify(book) -> list[str]:
     tabs = {ws.title: ws for ws in book.worksheets()}
     if "Check" not in tabs:

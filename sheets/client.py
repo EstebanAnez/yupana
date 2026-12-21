@@ -44,7 +44,10 @@ def plain(error: Exception) -> str:
     if status == 429:
         return "Google Sheets is busy (too many requests). Try again in a minute."
     code = status or "no code"
-    return f"Google Sheets did not accept the request ({type(error).__name__}, {code})."
+    return (
+        f"Couldn't reach Google Sheets ({type(error).__name__}, {code}). Your data is safe. "
+        "Try again, or download the CSV."
+    )
 
 
 def connect():

@@ -24,6 +24,22 @@ ORDER = ["README", "Scorecard", "Open_PO_Exceptions", "Data_Health", "Spend_by_B
          "Spend_by_Category", "Suppliers", "Raw_PO_Lines", "Raw_Receipts", "Raw_Inspections",
          "Check"]  # fmt: skip
 RED, AMBER, GREEN = "#BB0000", "#E9730C", "#107E3E"
+INDIGO, NIGHT, GOLD, WHITE = "#2A2470", "#17153A", "#F5B700", "#FFFFFF"  # docs/BRAND.md
+HEADER_ROW = {"Check": 2}  # the row index of each tab's column headers, when it is not the first
+# What each tab holds, one line each, for the "Workbook ready" dialog in the app.
+TAB_NOTES = {
+    "README": "How to use this workbook",
+    "Scorecard": "XLOOKUP, SUMIFS and COUNTIFS per supplier",
+    "Open_PO_Exceptions": "FILTER, updates live",
+    "Data_Health": "Owner and status dropdowns",
+    "Spend_by_Buyer": "Pivot table",
+    "Spend_by_Category": "Pivot table",
+    "Suppliers": "Supplier master from the app",
+    "Raw_PO_Lines": "Purchase order lines from the app",
+    "Raw_Receipts": "Goods receipts from the app",
+    "Raw_Inspections": "Quality inspections from the app",
+    "Check": "Totals match the app",
+}
 FORMATS = {
     "money": ("CURRENCY", "$#,##0"),
     "price": ("CURRENCY", "$#,##0.0000"),
@@ -293,15 +309,26 @@ def _formatting(ids: dict[str, int], vendors: int) -> list[dict]:
                 }
             }
         )
+        header = HEADER_ROW.get(title, 0)
         requests.append(
             {
                 "repeatCell": {
-                    "range": {"sheetId": ids[title], "startRowIndex": 0, "endRowIndex": 1},
-                    "cell": {"userEnteredFormat": {"textFormat": {"bold": True}}},
-                    "fields": "userEnteredFormat.textFormat.bold",
+                    "range": {
+                        "sheetId": ids[title], "startRowIndex": header, "endRowIndex": header + 1
+                    },
+                    "cell": {
+                        "userEnteredFormat": {
+                            "backgroundColor": _color(INDIGO),
+                            "textFormat": {
+                                "bold": True, "fontFamily": "Inter",
+                                "foregroundColor": _color(WHITE),
+                            },
+                        }
+                    },
+                    "fields": "userEnteredFormat(backgroundColor,textFormat)",
                 }
             }
-        )
+        )  # fmt: skip
     tables = {
         "Suppliers": wb.SUPPLIER_COLUMNS,
         "Raw_PO_Lines": wb.PO_COLUMNS,
@@ -326,6 +353,8 @@ def _formatting(ids: dict[str, int], vendors: int) -> list[dict]:
         _rule(ids["Check"], 3, 3, "=D4=TRUE", GREEN, "#DFF0E3"),
         _rule(ids["Check"], 0, 1, "=B1=FALSE", RED, "#F8D7D7"),
         _rule(ids["Check"], 0, 1, "=B1=TRUE", GREEN, "#DFF0E3"),
+        # Gold means checked (BRAND.md): only when every total matches the app.
+        _rule(ids["Check"], 0, 2, '=C1="Verified"', NIGHT, GOLD),
     ]
     for title in ORDER:
         requests.append(
