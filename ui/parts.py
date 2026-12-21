@@ -1,0 +1,171 @@
+"""Building blocks shared by every page: title row, KPIs, tables, totals and definitions."""
+
+from collections.abc import Sequence
+
+import pandas as pd
+import streamlit as st
+
+from engine.config import definitions
+from ui import data, queries, text
+
+ROW_HEIGHT = 32
+OWNER_WIDTH = {False: 75, True: 115}  # wider when it starts with a buyer's name
+STATUSES = ["Open", "In progress", "Done"]
+
+
+def definition(name: str) -> str:
+    """Plain definition of a metric or a data quality check, from data/metrics.yaml."""
+    document = definitions()
+    entry = document["metrics"].get(name) or document["data_quality_checks"][name]
+    return entry["description"]
+
+
+def why_it_matters(check: str) -> str:
+    why = definitions()["data_quality_checks"][check]["why_it_matters"]
+    return f"{why[0].upper()}{why[1:]}."
+
+
+def title_row(title: str, answers: str) -> None:
+    as_of = data.load(queries.options)["as_of"]
+    with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
+        st.markdown(f"## {title}", width="content")
+        st.badge("Synthetic demo data", icon=":material/science:", color="gray")
+        st.caption(f"Data as of {text.day(as_of)}", width="content")
+    st.caption(answers)
+
+
+def kpi_row(kpis: Sequence[dict]) -> None:
+    """At most four cards, the most important first. Each dict is passed to st.metric."""
+    grid = st.grid(4)
+    for kpi in kpis:
+        grid.metric(border=True, **kpi)
+
+
+def note(words: str) -> dict:
+    """A gray line under a KPI: context, not a change."""
+    return {"delta": words, "delta_color": "off", "delta_arrow": "off"}
+
+
+def how_calculated(metrics: dict[str, str]) -> None:
+    """Trust footer: definition from metrics.yaml and the SQL for each metric name."""
+    document = definitions()
+    with st.expander("How this was calculated", icon=":material/function:"):
+        for name, sql in metrics.items():
+            entry = document["metrics"].get(name) or document["data_quality_checks"][name]
+            st.markdown(f"**{name}** · {entry['description']}")
+            detail = entry.get("formula") or entry.get("rule")
+            if detail:
+                st.caption(detail)
+            if sql:
+                st.code(sql, language="sql", height=180)
+
+
+# -------------------------------------------------------------------- tables
+
+
+def _open(click_key: str, targets: list[tuple]) -> None:
+    st.session_state["drawer"] = targets[st.session_state[click_key]["row"]]
+
+
+def _save_edits(editor_key: str, records: list[str]) -> None:
+    tracker = st.session_state.setdefault("tracker", {})
+    for row, edits in st.session_state[editor_key]["edited_rows"].items():
+        tracker.setdefault(records[int(row)], {}).update(edits)
+
+
+def _csv(frame: pd.DataFrame, config: dict) -> bytes:
+    """The table as shown: same columns, plain English headers."""
+    labels = {name: (column.get("label") or name) for name, column in config.items()}
+    out = frame[[c for c in frame if c in config]].copy()
+    for name in out:
+        if out[name].map(lambda v: isinstance(v, list)).any():
+            out[name] = out[name].map(lambda v: "; ".join(str(x) for x in v))
+    return out.rename(columns=labels).to_csv(index=False).encode("utf-8-sig")
+
+
+def table(
+    frame: pd.DataFrame,
+    config: dict,
+    key: str,
+    targets: list[tuple] | None = None,
+    records: Sequence[str] | None = None,
+    statuses: Sequence[str] = STATUSES,
+    total: str = "",
+    empty: str = "Nothing to show.",
+    rows: int = 10,
+    owners: Sequence[str] | None = None,
+) -> None:
+    """A dense table with an optional "Open" button per row and Owner and Status columns.
+
+    `targets` holds what each row opens in the drawer. `records` turns on Owner and Status and gives
+    the key they are remembered by; `owners` fills Owner until someone types another name. `total`
+    is the totals line under the table, and `rows` how many show before the table scrolls.
+    """
+    if frame.empty:
+        st.info(empty, icon=":material/check_circle:")
+        return
+    shown = frame[[c for c in config if c in frame]].copy()
+    config = dict(config)
+    if records is not None:
+        tracker = st.session_state.get("tracker", {})
+        shown["Owner"] = [
+            tracker.get(r, {}).get("Owner", owner)
+            for r, owner in zip(records, owners or [""] * len(shown), strict=True)
+        ]
+        shown["Status"] = [tracker.get(r, {}).get("Status", statuses[0]) for r in records]
+        config["Owner"] = st.column_config.TextColumn(
+            "Owner",
+            width=OWNER_WIDTH[owners is not None],
+            help="Type a name. Kept for this session and in the CSV.",
+        )
+        config["Status"] = st.column_config.SelectboxColumn(
+            "Status", options=list(statuses), required=True, width=95
+        )
+    file = _csv(shown, config)
+    if targets is not None:
+        shown.insert(0, "open", "Open")
+        config["open"] = st.column_config.ButtonColumn(
+            "", width=50, type="tertiary", key=f"{key}_open", on_click=_open,
+            args=(f"{key}_open", targets),
+        )  # fmt: skip
+    height = "content" if len(shown) <= rows else ROW_HEIGHT * (rows + 1) + 3
+    settings = {
+        "column_config": config, "hide_index": True, "row_height": ROW_HEIGHT, "height": height,
+        "placeholder": "–",
+    }  # fmt: skip
+    if records is None:
+        st.dataframe(shown, key=key, **settings)
+    else:
+        locked = [c for c in shown if c not in ("Owner", "Status")]
+        st.data_editor(
+            shown, key=key, disabled=locked, on_change=_save_edits, args=(key, list(records)),
+            **settings,
+        )  # fmt: skip
+    with st.container(horizontal=True, vertical_alignment="center", horizontal_alignment="right"):
+        st.markdown(text.md(f"**Total** · {total}") if total else text.count(len(shown), "row"))
+        st.download_button(
+            "Download CSV", file, file_name=f"{key}.csv", mime="text/csv", key=f"{key}_csv",
+            icon=":material/download:", type="tertiary", on_click="ignore",
+        )  # fmt: skip
+
+
+def money_column(label: str, help: str | None = None, **kwargs):
+    return st.column_config.NumberColumn(label, format="$%,d", help=help, **kwargs)
+
+
+def percent_column(label: str, help: str | None = None, **kwargs):
+    """Expects values already multiplied by 100."""
+    return st.column_config.NumberColumn(label, format="%.1f%%", help=help, **kwargs)
+
+
+def date_column(label: str, help: str | None = None, **kwargs):
+    return st.column_config.DateColumn(label, format="MMM D, YYYY", help=help, **kwargs)
+
+
+def chips_column(label: str, chips: Sequence[str], help: str | None = None, **kwargs):
+    """Colored chips. The icon at the start of each word decides its color."""
+    colors = ["red" if c.startswith("🔴") else "orange" if c.startswith("🟠") else "green"
+              for c in chips]  # fmt: skip
+    return st.column_config.MultiselectColumn(
+        label, options=list(chips), color=colors, help=help, **kwargs
+    )

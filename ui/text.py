@@ -1,0 +1,75 @@
+"""Plain words, icons and number formats used on every page (docs/UI.md sections 4, 5 and 8)."""
+
+import pandas as pd
+
+RED, AMBER, GREEN, NEUTRAL, ACCENT = "#BB0000", "#E9730C", "#107E3E", "#6A6D70", "#0F5C8C"
+
+AT_RISK, WATCH, OK = "🔴 At risk", "🟠 Watch", "🟢 OK"
+
+REASONS = {
+    "late_supplier": "🔴 Late supplier",
+    "lead_time_rising": "🟠 Lead time rising",
+    "quality_drift": "🔴 Quality drift",
+    "no_contract": "🟠 No contract",
+}
+CONTRACTS = {"none": "🟠 No contract", "expiring": "🟠 Expiring", "active": "🟢 Active"}
+CHECKS = {
+    "duplicate_vendor": "Duplicate supplier",
+    "price_unit_error": "Price unit error",
+    "gr_before_po": "Receipt before PO",
+    "missing_schedule_line": "No promised date",
+}
+
+
+def money(value: float) -> str:
+    """$62.0M, $858K or $930."""
+    if value is None or pd.isna(value):
+        return "–"
+    size = abs(value)
+    sign = "-" if value < 0 else ""
+    if size >= 999_500:
+        return f"{sign}${size / 1e6:,.1f}M"
+    if size >= 1_000:
+        return f"{sign}${size / 1e3:,.0f}K"
+    return f"{sign}${size:,.0f}"
+
+
+def price(value: float) -> str:
+    """A unit price. Cheap parts keep four decimals."""
+    return f"${value:,.4f}" if abs(value) < 1 else f"${value:,.2f}"
+
+
+def percent(value: float, digits: int = 1) -> str:
+    return "–" if value is None or pd.isna(value) else f"{value:.{digits}%}"
+
+
+def change(value: float) -> str:
+    return "–" if value is None or pd.isna(value) else f"{value:+.0%}"
+
+
+def day(value) -> str:
+    """Jan 5, 2027"""
+    if value is None or pd.isna(value):
+        return "–"
+    value = pd.Timestamp(value)
+    return f"{value:%b} {value.day}, {value.year}"
+
+
+def md(value: str) -> str:
+    """Markdown reads two dollar signs as a formula, so escape them."""
+    return value.replace("$", "\\$")
+
+
+def short_name(vendor: str) -> str:
+    """First word of a supplier name, enough to tell suppliers apart in tight places."""
+    return vendor.split(" ")[0]
+
+
+def count(number: int, word: str) -> str:
+    return f"{number:,} {word}" if number == 1 else f"{number:,} {word}s"
+
+
+def on_time_status(share: float, limit: float = 0.80, target: float = 0.90) -> str:
+    if pd.isna(share):
+        return "–"
+    return AT_RISK if share < limit else WATCH if share < target else OK

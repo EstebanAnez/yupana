@@ -1,0 +1,412 @@
+"""Data for every page: plain functions of a connection and filters, without Streamlit.
+
+Numbers come from the engine. This module only picks, joins and words them.
+"""
+
+import math
+from dataclasses import dataclass
+
+import pandas as pd
+
+from engine import metrics, quality, risk
+from engine.config import param
+from engine.sql import query
+from ui import text
+
+
+@dataclass(frozen=True)
+class Filters:
+    buyer: tuple[str, ...] = ()
+    category: tuple[str, ...] = ()
+    vendor: tuple[str, ...] = ()
+    months: int = 12
+
+    @property
+    def only(self) -> dict[str, tuple[str, ...]]:
+        return {"buyer": self.buyer, "category": self.category, "vendor": self.vendor}
+
+    def keep(self, frame: pd.DataFrame) -> pd.DataFrame:
+        """Filter rows by whichever of EKGRP, MATKL and LIFNR the frame has."""
+        for column, keys in (
+            ("EKGRP", self.buyer),
+            ("MATKL", self.category),
+            ("LIFNR", self.vendor),
+        ):
+            if keys and column in frame:
+                frame = frame[frame[column].isin(keys)]
+        return frame.reset_index(drop=True)
+
+
+def options(con) -> dict:
+    """Choices for the filter bar: key -> name. Only what Kestrova buys."""
+
+    def names(sql):
+        return dict(con.execute(sql).fetchall())
+
+    return {
+        "as_of": con.execute("SELECT as_of()").fetchall()[0][0],
+        "buyer": names("SELECT EKGRP, EKNAM FROM clean_T024 ORDER BY EKNAM"),
+        "category": names("""
+            SELECT MATKL, WGBEZ FROM clean_T023T
+            WHERE MATKL IN (SELECT MATKL FROM po_lines) ORDER BY WGBEZ
+        """),
+        "vendor": names("SELECT LIFNR, NAME1 FROM clean_vendors ORDER BY upper(NAME1)"),
+    }
+
+
+def _part_owner(con) -> pd.DataFrame:
+    """Category and usual buyer of each purchased part."""
+    return query(
+        con,
+        """
+        SELECT MATNR, any_value(MATKL) AS MATKL, arg_max(EKGRP, BEDAT) AS EKGRP
+        FROM po_lines GROUP BY MATNR
+        """,
+    )
+
+
+# ------------------------------------------------------------------ data health
+
+
+def _issue(check: str, row) -> tuple[str, str]:
+    """What is wrong with a flagged record and how to fix it, in one line each."""
+    if check == "duplicate_vendor":
+        if row.is_golden:
+            return "Entered twice, most spend here", "Keep this record"
+        return f"Same supplier as {row.golden_LIFNR}", f"Merge into {row.golden_LIFNR}"
+    if check == "price_unit_error":
+        unit = 10 ** round(math.log10(row.times_median))
+        usual = text.price(row.median_price)
+        return (
+            f"{text.price(row.NETPR)} each, usually {usual}",
+            f"Set the price unit to {unit:,}",
+        )
+    if check == "gr_before_po":
+        days = text.count(int(row.days_before_po), "day")
+        return f"Received {days} before the order", "Correct the receipt date"
+    return "No promised delivery date", "Add the promised date"
+
+
+def fix_list(con, checks: dict[str, quality.CheckResult]) -> pd.DataFrame:
+    """One row per flagged record, largest spend first."""
+    owner = _part_owner(con).set_index("MATNR")
+    buyers = options(con)["buyer"]
+    rows = []
+    for name, result in checks.items():
+        for row in result.rows.itertuples():
+            issue, fix = _issue(name, row)
+            is_vendor = name == "duplicate_vendor"
+            rows.append(
+                {
+                    "check": name,
+                    "record": f"Supplier {row.LIFNR}"
+                    if is_vendor
+                    else f"{row.EBELN} / {row.EBELP}",
+                    "EBELN": None if is_vendor else row.EBELN,
+                    "EBELP": None if is_vendor else int(row.EBELP),
+                    "LIFNR": row.golden_LIFNR if is_vendor else row.LIFNR,
+                    "vendor_name": row.NAME1,
+                    "MATNR": None if is_vendor else row.MATNR,
+                    "material_name": "All parts" if is_vendor else row.MAKTX,
+                    "MATKL": None if is_vendor else owner["MATKL"].get(row.MATNR),
+                    "EKGRP": None if is_vendor else row.EKGRP,
+                    "buyer_name": "" if is_vendor else buyers[row.EKGRP],
+                    "BEDAT": None if is_vendor else row.BEDAT,
+                    "issue": issue,
+                    "fix": fix,
+                    "spend": float(row.spend),
+                    "expected_spend": float(getattr(row, "expected_spend", row.spend)),
+                }
+            )
+    frame = pd.DataFrame(rows)
+    return frame.sort_values(["spend", "record"], ascending=[False, True], ignore_index=True)
+
+
+def data_health(con, filters: Filters) -> dict:
+    checks = quality.run_all_checks(con)
+    score, stake = quality.data_health_score(con), quality.spend_at_stake(con)
+    fixes = fix_list(con, checks)
+    lines = fixes[fixes["check"] != "duplicate_vendor"]
+    by_buyer = (
+        lines.groupby(["buyer_name", "check"])
+        .size()
+        .unstack(fill_value=0)
+        .reindex(columns=[c for c in checks if c != "duplicate_vendor"], fill_value=0)
+    )
+    return {
+        "score": score,
+        "stake": stake,
+        "checks": {
+            name: {
+                "count": c.count,
+                "spend_at_stake": c.spend_at_stake,
+                "expected_spend": c.expected_spend,
+            }
+            for name, c in checks.items()
+        },
+        "rank": quality.duplicate_vendor_rank(con),
+        "fixes": filters.keep(fixes),
+        "by_buyer": by_buyer.loc[by_buyer.sum(axis=1).sort_values().index],
+        "sql": {"data_health_score": score["sql"], "spend_at_stake": stake["sql"]}
+        | {name: c.rows.attrs["sql"] for name, c in checks.items()},
+    }
+
+
+def flagged_record(con, check: str, ebeln: str | None, ebelp: int | None) -> dict:
+    """Everything the drawer shows for one flagged PO line, or for the duplicate supplier."""
+    sql = quality.run_check(con, check).rows.attrs["sql"]
+    if check == "duplicate_vendor":
+        rank = quality.duplicate_vendor_rank(con)
+        return {"rank": rank, "golden": rank["golden_LIFNR"][0], "sql": sql}
+    line = con.execute(
+        """
+        SELECT p.EBELN, p.EBELP, k.BEDAT, k.LIFNR, v.NAME1 AS vendor_name, p.MATNR,
+            m.MAKTX AS material_name, b.EKNAM AS buyer_name, p.MENGE, p.NETPR, p.PEINH,
+            p.NETPR * p.MENGE / p.PEINH AS spend, s.EINDT, r.BUDAT, r.MENGE AS received_qty,
+            e.median_price, e.median_price * p.MENGE AS expected_spend, d.golden_LIFNR
+        FROM EKPO p JOIN EKKO k USING (EBELN) JOIN LFA1 v USING (LIFNR) JOIN MARA m USING (MATNR)
+        JOIN T024 b USING (EKGRP) JOIN dq_vendor_map d USING (LIFNR)
+        LEFT JOIN EKET s ON s.EBELN = p.EBELN AND s.EBELP = p.EBELP
+        LEFT JOIN EKBE r ON r.EBELN = p.EBELN AND r.EBELP = p.EBELP
+        LEFT JOIN dq_price_unit_error e ON e.EBELN = p.EBELN AND e.EBELP = p.EBELP
+        WHERE p.EBELN = ? AND p.EBELP = ?
+        """,
+        [ebeln, ebelp],
+    ).df()
+    others = con.execute(
+        """
+        SELECT p.EBELN, p.EBELP, k.BEDAT, v.NAME1 AS vendor_name, p.MENGE, p.NETPR, s.EINDT, r.BUDAT
+        FROM EKPO p JOIN EKKO k USING (EBELN) JOIN LFA1 v USING (LIFNR)
+        LEFT JOIN EKET s ON s.EBELN = p.EBELN AND s.EBELP = p.EBELP
+        LEFT JOIN EKBE r ON r.EBELN = p.EBELN AND r.EBELP = p.EBELP
+        WHERE k.BSTYP = 'F' AND p.MATNR = ? AND p.EBELN <> ? ORDER BY k.BEDAT DESC LIMIT 8
+        """,
+        [line["MATNR"][0], ebeln],
+    ).df()
+    line = line.iloc[0]
+    return {"line": line, "others": others, "golden": line["golden_LIFNR"], "sql": sql}
+
+
+# ------------------------------------------------------------------ supply risk
+
+
+def supplier_delivery(con, filters: Filters) -> pd.DataFrame:
+    """One row per supplier: on time and lead time now against before, steepest rise first."""
+    only = filters.only
+    on_time = metrics.on_time_trend(con, only)
+    lead = metrics.lead_time_trend(con, only)
+    spread = metrics.lead_time_variability(con, only=only)[["LIFNR", "lead_time_variability"]]
+    monthly = metrics.on_time(con, by=["vendor", "month"], only=only)
+    lines = monthly.groupby("LIFNR")["on_time"].agg(list).rename("on_time_by_month")
+    country = query(con, "SELECT LIFNR, LAND1 FROM clean_vendors")
+    drifting = set(metrics.drifting_vendors(con)["LIFNR"])
+    frame = (
+        lead.drop(columns=["recent_lines"])
+        .merge(on_time.drop(columns=["vendor_name"]), on="LIFNR", how="left")
+        .merge(spread, on="LIFNR", how="left")
+        .merge(country, on="LIFNR", how="left")
+        .merge(lines, on="LIFNR", how="left")
+    )
+    late = frame["on_time_recent"] < param("production_order_risk", "late_supplier_below")
+    rising = frame["lead_time_trend"] > param("production_order_risk", "lead_time_rising_above")
+    drift = frame["LIFNR"].isin(drifting)
+    frame["quality_drift"] = drift
+    frame["status"] = [
+        text.AT_RISK if a or c else text.WATCH if b else text.OK
+        for a, b, c in zip(late, rising, drift, strict=True)
+    ]
+    urgency = frame["status"].map({text.AT_RISK: 0, text.WATCH: 1, text.OK: 2})
+    order = frame.assign(urgency=urgency).sort_values(
+        ["urgency", "lead_time_trend"], ascending=[True, False]
+    )
+    order = order.drop(columns="urgency").reset_index(drop=True)
+    order.attrs["sql"] = {
+        "on_time_trend": on_time.attrs["sql"],
+        "lead_time_trend": lead.attrs["sql"],
+        "lead_time_variability": spread.attrs["sql"],
+    }
+    return order
+
+
+def supply_risk(con, filters: Filters) -> dict:
+    risky = risk.production_order_risk(con)
+    details = risky.merge(_part_owner(con), on="MATNR", how="left")
+    details.attrs["sql"] = risky.attrs["sql"]
+    summary = risk.risk_summary(con, details)
+    kept = filters.keep(details)
+    suppliers = kept.groupby("AUFNR")["vendor_name"].agg(lambda x: sorted(set(x)))
+    orders = summary[summary["AUFNR"].isin(kept["AUFNR"])].copy()
+    orders["suppliers"] = [suppliers[a] for a in orders["AUFNR"]]
+    delivery = supplier_delivery(con, filters)
+    return {
+        "orders": orders.reset_index(drop=True),
+        "orders_in_horizon": len(summary),
+        "value_at_risk": float(orders["value_at_risk"].sum()),
+        "short_components": kept["MATNR"].nunique(),
+        "suppliers_involved": sorted(set(kept["LIFNR"])),
+        "active_suppliers": len(delivery),
+        "delivery": delivery,
+        "sql": {"production_order_risk": details.attrs["sql"]} | delivery.attrs["sql"],
+    }
+
+
+def order_detail(con, aufnr: str) -> dict:
+    """One at risk production order: header, short parts with evidence, PO lines on the way."""
+    details = risk.production_order_risk(con)
+    summary = risk.risk_summary(con, details)
+    parts = details[details["AUFNR"] == aufnr].reset_index(drop=True)
+    suppliers = {
+        lifnr: {
+            "on_time": metrics.on_time_trend(con, {"vendor": [lifnr]}).iloc[0].to_dict(),
+            "lead_time": metrics.lead_time_trend(con, {"vendor": [lifnr]}).iloc[0].to_dict(),
+        }
+        for lifnr in parts["LIFNR"].unique()
+    }
+    drift = metrics.drifting_vendors(con)
+    return {
+        "order": summary[summary["AUFNR"] == aufnr].iloc[0],
+        "parts": parts,
+        "suppliers": suppliers,
+        "drift": drift[drift["LIFNR"].isin(suppliers)].reset_index(drop=True),
+        "incoming": risk.unreceived_lines(con, sorted(parts["MATNR"].unique())),
+        "sql": details.attrs["sql"],
+    }
+
+
+def lead_time_history(con, vendors: tuple[str, ...], months: int) -> dict:
+    """Monthly lead time and on time share per supplier, with the normal lead time range."""
+    only = {"vendor": vendors}
+    return {
+        "lead_time": metrics.lead_time(con, by=["vendor", "month"], months=months, only=only),
+        "on_time": metrics.on_time(con, by=["vendor", "month"], months=months, only=only),
+        "normal": metrics.lead_time_trend(con, only).set_index("LIFNR"),
+        "on_time_trend": metrics.on_time_trend(con, only).set_index("LIFNR"),
+    }
+
+
+# ------------------------------------------------------------------ spend and savings
+
+
+def contract_actions(con, filters: Filters) -> pd.DataFrame:
+    """Suppliers whose agreement needs a decision: none, expiring, or parts bought around it."""
+    only, months = filters.only, filters.months
+    addressable = metrics.addressable_spend(con, by="vendor", months=months, only=only)
+    managed = metrics.spend_under_management(con, by="vendor", months=months, only=only)
+    maverick = metrics.maverick_spend(con, by="vendor", months=months, only=only)
+    contracts = metrics.contract_status(con)
+    trend = metrics.price_trend_12m(con, by="vendor")
+    frame = (
+        addressable.drop(columns="po_lines")
+        .merge(managed[["LIFNR", "spend_under_management"]], on="LIFNR", how="left")
+        .merge(maverick[["LIFNR", "maverick_spend", "paid_above_contract"]], on="LIFNR", how="left")
+        .merge(contracts.drop(columns="vendor_name"), on="LIFNR", how="left")
+        .merge(trend[["LIFNR", "price_trend_12m"]], on="LIFNR", how="left")
+        .fillna({"maverick_spend": 0.0, "paid_above_contract": 0.0})
+    )
+    no_agreement = (frame["contract_status"] == "none") & (frame["spend_under_management"] == 0)
+    expiring = frame["contract_status"] == "expiring"
+    frame["problem"] = [
+        "🟠 No contract or info record"
+        if a
+        else f"🟠 Contract ends in {int(days)} days"
+        if b
+        else "🟠 Bought around a contract"
+        if m
+        else ""
+        for a, b, m, days in zip(
+            no_agreement, expiring, frame["maverick_spend"] > 0, frame["days_left"], strict=True
+        )
+    ]
+    return frame[frame["problem"] != ""].reset_index(drop=True)
+
+
+def spend_and_savings(con, filters: Filters) -> dict:
+    only, months = filters.only, filters.months
+    pareto = metrics.pareto_curve(con, months, only)
+    trend = metrics.spend(con, by=["vendor", "month"], months=months, only=only)
+    pareto = pareto.merge(
+        trend.groupby("LIFNR")["spend"].agg(list).rename("spend_by_month"), on="LIFNR", how="left"
+    ).merge(metrics.contract_status(con)[["LIFNR", "contract_status"]], on="LIFNR", how="left")
+    hard = metrics.hard_savings(con, by="buyer", months=months, only=only)
+    avoided = metrics.cost_avoidance(con, by="buyer", months=months, only=only)
+    savings = hard[["EKGRP", "buyer_name", "hard_savings"]].merge(
+        avoided[["EKGRP", "buyer_name", "cost_avoidance"]], on=["EKGRP", "buyer_name"], how="outer"
+    )
+    savings[["hard_savings", "cost_avoidance"]] = savings[
+        ["hard_savings", "cost_avoidance"]
+    ].fillna(0.0)
+    totals = {
+        "spend": metrics.spend(con, months=months, only=only),
+        "hard_savings": metrics.hard_savings(con, months=months, only=only),
+        "cost_avoidance": metrics.cost_avoidance(con, months=months, only=only),
+        "spend_under_management": metrics.spend_under_management(con, months=months, only=only),
+        "maverick_spend": metrics.maverick_spend(con, months=months, only=only),
+        "supplier_concentration": metrics.supplier_concentration(con, months, only),
+    }
+    return {
+        "spend": float(totals["spend"]["spend"].fillna(0)[0]),
+        "hard_savings": float(totals["hard_savings"]["hard_savings"][0]),
+        "cost_avoidance": float(totals["cost_avoidance"]["cost_avoidance"][0]),
+        "maverick_spend": float(totals["maverick_spend"]["maverick_spend"][0]),
+        "paid_above_contract": float(totals["maverick_spend"]["paid_above_contract"][0]),
+        "spend_under_management": totals["spend_under_management"]["spend_under_management"][0],
+        "concentration": totals["supplier_concentration"].iloc[0].to_dict() if len(pareto) else {},
+        "pareto": pareto,
+        "by": {
+            name: metrics.spend(con, by=name, months=months, only=only)
+            for name in ("category", "buyer", "month")
+        },
+        "savings": savings.sort_values("hard_savings", ascending=False, ignore_index=True),
+        "actions": contract_actions(con, filters),
+        "sql": {name: frame.attrs.get("sql", "") for name, frame in totals.items()},
+    }
+
+
+# ------------------------------------------------------------------ supplier drawer
+
+
+def supplier_profile(con, lifnr: str) -> dict:
+    """Facts for the supplier object page."""
+    only = {"vendor": [lifnr]}
+    vendor = con.execute("SELECT * FROM clean_vendors WHERE LIFNR = ?", [lifnr]).df().iloc[0]
+    spend = metrics.pareto_curve(con)
+    spend = spend[spend["LIFNR"] == lifnr]
+    contract = metrics.contract_status(con).set_index("LIFNR").loc[lifnr]
+    chart = metrics.defect_p_chart(con)
+    prices = metrics.price_trend_12m(con)
+    trend = metrics.price_trend_12m(con, by="vendor").set_index("LIFNR")["price_trend_12m"]
+    risky = risk.production_order_risk(con)
+    lines = con.execute(
+        """
+        SELECT l.EBELN, l.EBELP, l.BEDAT, m.MAKTX AS material_name, l.MENGE, l.price, l.spend,
+            s.EINDT, d.BUDAT, d.days_late
+        FROM po_lines l JOIN clean_MARA m USING (MATNR)
+        LEFT JOIN clean_EKET s ON s.EBELN = l.EBELN AND s.EBELP = l.EBELP
+        LEFT JOIN delivery_lines d ON d.EBELN = l.EBELN AND d.EBELP = l.EBELP
+        WHERE l.LIFNR = ? ORDER BY l.BEDAT DESC, l.EBELN DESC, l.EBELP LIMIT 50
+        """,
+        [lifnr],
+    ).df()
+
+    def first(frame, column):
+        return frame[column].iloc[0] if len(frame) else None
+
+    otif = metrics.otif(con, only=only)
+    ppm = metrics.defect_ppm(con, only=only)
+    return {
+        "vendor": vendor,
+        "categories": list(metrics.spend(con, by="category", only=only)["category_name"]),
+        "spend": first(spend, "spend"),
+        "spend_rank": first(spend, "rank"),
+        "contract": contract,
+        "on_time": metrics.on_time_trend(con, only),
+        "lead_time": metrics.lead_time_trend(con, only),
+        "otif": first(otif, "otif"),
+        "defect_ppm": first(ppm, "defect_ppm"),
+        "price_trend": trend.get(lifnr),
+        "history": lead_time_history(con, (lifnr,), 12),
+        "p_chart": chart[chart["LIFNR"] == lifnr].tail(12).reset_index(drop=True),
+        "prices": prices[prices["LIFNR"] == lifnr].reset_index(drop=True),
+        "at_risk_orders": sorted(set(risky[risky["LIFNR"] == lifnr]["AUFNR"])),
+        "lines": lines,
+    }

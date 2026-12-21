@@ -1,0 +1,344 @@
+"""The right side drawer: one record, header facts first, then sections (UI.md section 2.6).
+
+Any page sets st.session_state["drawer"] = (kind, *arguments) and calls show() at its end. A button
+inside a drawer can point to another record the same way, so one drawer leads to the next.
+"""
+
+import pandas as pd
+import streamlit as st
+
+from engine.config import param
+from ui import charts, data, parts, queries, text
+
+
+def show() -> None:
+    target = st.session_state.pop("drawer", None)
+    if target is None:
+        return
+    kind, *arguments = target
+    title, body = {
+        "order": ("Production order", _order),
+        "supplier": ("Supplier", _supplier),
+        "record": ("Flagged record", _record),
+    }[kind]
+    st.dialog(title, position="right", width=640)(body)(*arguments)
+
+
+def _go(*target) -> None:
+    """Close this drawer and open another one."""
+    st.session_state["drawer"] = target
+    st.rerun()
+
+
+def _facts(facts: list[tuple[str, str]], columns: int = 3) -> None:
+    for start in range(0, len(facts), columns):
+        cells = st.columns(columns)
+        for cell, (label, value) in zip(cells, facts[start : start + columns], strict=False):
+            cell.markdown(f":gray[{label}]  \n**{text.md(value)}**")
+
+
+# -------------------------------------------------------------------- production order
+
+
+def reason_text(reason: str, supplier: dict, drift: pd.DataFrame) -> str:
+    """The number behind a reason."""
+    if reason == "late_supplier":
+        on_time = supplier["on_time"]
+        before, now = (text.percent(on_time[f"on_time_{k}"], 0) for k in ("before", "recent"))
+        return f"on time {before} → {now}"
+    if reason == "lead_time_rising":
+        lead = supplier["lead_time"]
+        days = f"{lead['lead_time_before']:.0f} → {lead['lead_time_recent']:.0f} days"
+        return f"{days} ({text.change(lead['lead_time_trend'])})"
+    if reason == "quality_drift":
+        worst = drift.sort_values("defect_share").iloc[-1]
+        return f"{worst['defect_share']:.2%} defects, limit {worst['upper_limit']:.2%}"
+    return "no agreement for this part"
+
+
+def order_chain(detail: dict) -> str:
+    """Order -> component -> supplier -> reasons as a Graphviz graph."""
+    order = detail["order"]
+
+    def node(name, label, color):
+        label = label.replace('"', "'")
+        return f'"{name}" [label="{label}", color="{color}"];'
+
+    lines = [
+        "digraph { rankdir=LR; nodesep=0.18; ranksep=0.35; bgcolor=transparent;",
+        'node [shape=box, style="rounded,filled", fillcolor=white, penwidth=1.6, '
+        'fontname="sans-serif", fontsize=11, margin="0.12,0.07"];',
+        f'edge [color="{text.NEUTRAL}", arrowsize=0.7];',
+        node("order", f"Order {order['AUFNR']}\\n{order['PSMNG']} units", text.RED),
+    ]
+    for part in detail["parts"].itertuples():
+        supplier = detail["suppliers"][part.LIFNR]
+        drift = detail["drift"][detail["drift"]["LIFNR"] == part.LIFNR]
+        name = "\\n".join(part.component.rsplit(" ", 1))
+        short = f"{name}\\nshort {part.short_qty:,} of {part.need:,}"
+        lines.append(node(part.MATNR, short, text.RED))
+        vendor = "\\n".join(part.vendor_name.split(" ", 1))
+        lines.append(node(part.LIFNR, vendor, text.NEUTRAL))
+        lines.append(f'"order" -> "{part.MATNR}" -> "{part.LIFNR}";')
+        for reason in part.reasons:
+            chip = text.REASONS[reason]
+            color = text.RED if chip.startswith("🔴") else text.AMBER
+            key = f"{part.LIFNR}-{reason}"
+            words = chip.split(" ", 1)[1]
+            lines.append(node(key, f"{words}\\n{reason_text(reason, supplier, drift)}", color))
+            lines.append(f'"{part.LIFNR}" -> "{key}";')
+    return "\n".join([*lines, "}"])
+
+
+def _shortage_sentence(part) -> str:
+    earlier = part.total_need - part.need
+    words = f"Needs **{part.need:,}** by {text.day(part.need_date)}. Stock is {part.stock:,}"
+    if earlier:
+        words += f", and orders that start earlier need {earlier:,}"
+    if part.arriving_in_time:
+        words += f". {part.arriving_in_time:,} more arrive in time"
+    words += f". **{part.short_qty:,} {'is' if part.short_qty == 1 else 'are'} missing.**"
+    if not part.open_qty:
+        return words + " Nothing more is on order."
+    words += (
+        f" The next delivery is promised for {text.day(part.next_promised)} and expected "
+        f"{text.day(part.next_expected)}"
+    )
+    if part.usual_delay:
+        late = text.count(int(part.usual_delay), "day")
+        words += f", because this supplier is {late} late on average"
+    return words + "."
+
+
+def _order(aufnr: str) -> None:
+    detail = data.load(queries.order_detail, aufnr)
+    order, short = detail["order"], detail["parts"]
+    st.markdown(f"### Order {aufnr}")
+    _facts(
+        [
+            ("Product", f"{order['product']}, {order['PSMNG']} units"),
+            ("Starts", text.day(order["GSTRP"])),
+            ("Value at risk", text.money(order["value_at_risk"])),
+        ]
+    )
+    st.markdown("#### Why this order is at risk")
+    st.graphviz_chart(order_chain(detail), width="stretch")
+    st.caption("Red border: at risk. Amber border: watch.")
+    with st.container(horizontal=True):
+        for part in short.drop_duplicates("LIFNR").itertuples():
+            name = text.short_name(part.vendor_name)
+            if st.button(f"Open supplier {name}", key=f"open_{part.LIFNR}", type="primary"):
+                _go("supplier", part.LIFNR)
+            if "quality_drift" in part.reasons and st.button(
+                f"Open p chart {name}", key=f"chart_{part.LIFNR}"
+            ):
+                _go("supplier", part.LIFNR, "Quality")
+
+    st.markdown("#### Short components")
+    for part in short.itertuples():
+        with st.container(border=True):
+            st.markdown(f"**{part.component}** from {part.vendor_name}")
+            st.markdown(_shortage_sentence(part))
+
+    st.markdown("#### Purchase orders on the way")
+    incoming = detail["incoming"]
+    if len(incoming):
+        states = {"open": "Open", "overdue": "🔴 Overdue", "no_schedule": "🟠 No promised date"}
+        incoming = incoming.assign(state=incoming["state"].map(states))
+    parts.table(
+        incoming,
+        {
+            "EBELN": st.column_config.TextColumn("PO number", help="EKKO.EBELN"),
+            "material_name": st.column_config.TextColumn("Component", help="MARA.MAKTX"),
+            "MENGE": st.column_config.NumberColumn("Quantity", help="EKPO.MENGE", format="%,d"),
+            "EINDT": parts.date_column("Promised", help="EKET.EINDT"),
+            "state": st.column_config.TextColumn("Status"),
+        },
+        key="order_incoming",
+        total=f"{int(incoming['MENGE'].sum()) if len(incoming) else 0:,} units",
+        empty="No purchase orders are open for these components.",
+    )
+    parts.how_calculated({"production_order_risk": detail["sql"]})
+
+
+# -------------------------------------------------------------------- supplier
+
+
+def _signed(value) -> str:
+    return "–" if value is None or pd.isna(value) else f"{value:+.1%}"
+
+
+def _supplier(lifnr: str, tab: str = "Delivery") -> None:
+    profile = data.load(queries.supplier_profile, lifnr)
+    vendor, contract = profile["vendor"], profile["contract"]
+    st.markdown(f"### {vendor['NAME1']}")
+    st.caption(
+        f"{vendor['ORT01']}, {vendor['LAND1']} · {', '.join(profile['categories'])} · "
+        f"{'Preferred' if vendor['preferred_flag'] else 'Not preferred'} · Supplier {lifnr}"
+    )
+    ends = "" if pd.isna(contract["KDATE"]) else f", ends {text.day(contract['KDATE'])}"
+    rank = "" if profile["spend_rank"] is None else f" (#{profile['spend_rank']})"
+    ppm = profile["defect_ppm"]
+    _facts(
+        [
+            ("12 month spend", text.money(profile["spend"]) + rank),
+            ("Contract", text.CONTRACTS[contract["contract_status"]] + ends),
+            ("Price change, 12 months", _signed(profile["price_trend"])),
+            ("On time and in full", text.percent(profile["otif"])),
+            ("Defects per million", "Not inspected" if ppm is None else f"{ppm:,.0f}"),
+            ("Orders at risk", text.count(len(profile["at_risk_orders"]), "order")),
+        ]
+    )
+    names = {lifnr: vendor["NAME1"]}
+    tabs = st.tabs(["Delivery", "Quality", "Prices", "PO lines"], default=tab)
+    with tabs[0]:
+        _supplier_delivery(profile, names)
+    with tabs[1]:
+        _supplier_quality(profile)
+    with tabs[2]:
+        _supplier_prices(profile)
+    with tabs[3]:
+        _supplier_lines(profile)
+
+
+def lead_time_title(name: str, row) -> str:
+    before, now = row["lead_time_before"], row["lead_time_recent"]
+    if row["lead_time_trend"] > param("production_order_risk", "lead_time_rising_above"):
+        return f"{name} lead time rose from {before:.0f} to {now:.0f} days"
+    return f"{name} lead time is steady at about {now:.0f} days"
+
+
+def on_time_title(name: str, row) -> str:
+    before, now = row["on_time_before"], row["on_time_recent"]
+    if now < param("production_order_risk", "late_supplier_below"):
+        return f"{name} on time fell from {before:.0%} to {now:.0%}"
+    return f"{name} delivers {now:.0%} on time"
+
+
+def _supplier_delivery(profile: dict, names: dict) -> None:
+    short = text.short_name(next(iter(names.values())))
+    lead, on_time = profile["lead_time"], profile["on_time"]
+    if lead.empty and on_time.empty:
+        st.info("No deliveries in the last 90 days, so there is no trend to show.")
+        return
+    if len(lead):
+        fig = charts.lead_time_lines(profile["history"], names)
+        charts.draw(fig, lead_time_title(short, lead.iloc[0]), key="drawer_lead", height=270)
+    if len(on_time):
+        limit = param("production_order_risk", "late_supplier_below")
+        fig = charts.on_time_lines(profile["history"], names, limit)
+        charts.draw(fig, on_time_title(short, on_time.iloc[0]), key="drawer_on_time", height=270)
+    parts.how_calculated(
+        {"lead_time_trend": lead.attrs["sql"], "on_time_trend": on_time.attrs["sql"]}
+    )
+
+
+def _supplier_quality(profile: dict) -> None:
+    chart = profile["p_chart"]
+    if chart.empty:
+        st.info("This supplier's parts are not inspected on receipt.", icon=":material/info:")
+        return
+    above = int(chart["drift"].sum())
+    title = (
+        f"Defects went over the limit in {above} of the last {len(chart)} months"
+        if above
+        else "Defects stayed within the normal limit"
+    )
+    charts.draw(charts.p_chart(chart), title, key="drawer_p_chart", height=300)
+    parts.how_calculated({"defect_p_chart": chart.attrs.get("sql", "")})
+
+
+def _supplier_prices(profile: dict) -> None:
+    prices = profile["prices"]
+    if prices.empty:
+        st.info("No part was bought in both periods, so there is no price trend yet.")
+        return
+    title = f"Prices changed {_signed(profile['price_trend'])} over 12 months"
+    charts.draw(charts.price_index(prices), title, key="drawer_prices", height=340)
+    parts.how_calculated({"price_trend_12m": prices.attrs.get("sql", "")})
+
+
+def _supplier_lines(profile: dict) -> None:
+    lines = profile["lines"]
+    parts.table(
+        lines,
+        {
+            "EBELN": st.column_config.TextColumn("PO number", help="EKKO.EBELN"),
+            "BEDAT": parts.date_column("Ordered", help="EKKO.BEDAT"),
+            "material_name": st.column_config.TextColumn("Part", help="MARA.MAKTX"),
+            "MENGE": st.column_config.NumberColumn("Quantity", format="%,d", help="EKPO.MENGE"),
+            "spend": parts.money_column("Spend", help="NETPR x MENGE / PEINH"),
+            "days_late": st.column_config.NumberColumn("Days late", help="EKBE.BUDAT - EKET.EINDT"),
+        },
+        key="supplier_lines",
+        total=f"latest {len(lines)} PO lines, {text.money(lines['spend'].sum())}",
+    )
+
+
+# -------------------------------------------------------------------- flagged record
+
+
+def _record(check: str, ebeln: str | None, ebelp: int | None) -> None:
+    detail = data.load(queries.flagged_record, check, ebeln, ebelp)
+    st.markdown(f"### {text.CHECKS[check]}")
+    st.caption(parts.why_it_matters(check))
+    if check == "duplicate_vendor":
+        _duplicate(detail["rank"])
+    else:
+        _flagged_line(check, detail)
+    if st.button("Open supplier", type="primary"):
+        _go("supplier", detail["golden"])
+    parts.how_calculated({check: detail["sql"]})
+
+
+def _duplicate(rank: pd.DataFrame) -> None:
+    for row in rank.itertuples():
+        with st.container(border=True):
+            st.markdown(f"**{row.NAME1}** · Supplier {row.LIFNR}")
+            spend = text.md(text.money(row.spend_before))
+            st.markdown(f"{spend} in 12 months, #{row.rank_before} by spend")
+    merged = rank.iloc[0]
+    st.markdown(
+        text.md(
+            f"**Merged:** {text.money(merged['spend_after'])}, #{merged['rank_after']} by spend"
+        )
+    )
+
+
+def _flagged_line(check: str, detail: dict) -> None:
+    line = detail["line"]
+    _facts(
+        [
+            ("PO line", f"{line['EBELN']} / {line['EBELP']}"),
+            ("Supplier", line["vendor_name"]),
+            ("Buyer", line["buyer_name"]),
+            ("Part", line["material_name"]),
+            ("Spend as keyed", text.money(line["spend"])),
+            ("Price as keyed", text.price(line["NETPR"])),
+            ("Ordered", text.day(line["BEDAT"])),
+            ("Promised", text.day(line["EINDT"])),
+            ("Received", text.day(line["BUDAT"])),
+        ]
+    )
+    if check == "price_unit_error":
+        st.markdown(
+            text.md(
+                f"The usual price is **{text.price(line['median_price'])}**, so this line should "
+                f"be worth about **{text.money(line['expected_spend'])}** instead of "
+                f"{text.money(line['spend'])}."
+            )
+        )
+    st.markdown("#### Other orders for this part")
+    parts.table(
+        detail["others"],
+        {
+            "EBELN": st.column_config.TextColumn("PO number", help="EKKO.EBELN"),
+            "BEDAT": parts.date_column("Ordered", help="EKKO.BEDAT"),
+            "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1"),
+            "NETPR": st.column_config.NumberColumn("Price", format="$%.4f", help="EKPO.NETPR"),
+            "EINDT": parts.date_column("Promised", help="EKET.EINDT"),
+            "BUDAT": parts.date_column("Received", help="EKBE.BUDAT"),
+        },
+        key="record_others",
+        empty="No other orders for this part.",
+    )

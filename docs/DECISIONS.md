@@ -11,3 +11,11 @@ Choices made where the spec left room. Newest phase last.
 | 5 | Saved views are named presets in code; any other view is kept by bookmarking its URL | Let users save named views | Meets UI.md without storing user data |
 | 6 | "On time 95% -> 70%" compares the last 90 days with the period 15 to 6 months ago (metrics.yaml on_time_trend) | The 12 months before the last 90 days, as in lead_time_trend | SPEC story 5 describes a fall over the last 6 months, so the reference has to end before the fall starts |
 | 7 | Total spend at stake counts each flagged PO line once (metrics.yaml spend_at_stake) | Add up the four checks | A line can fail two checks |
+| 8 | The clean views are stored as computed tables in the read only DuckDB file; raw tables stay views over parquet | Plain views everywhere, relying on caching alone | Same names, same results, 4 to 8 times faster, which meets the 1 second page target. A new data file or definition builds a new file |
+| 9 | On Data health the KPIs, cards and chart always cover all data; filters only shorten the fix list | Filter everything | A health score of one buyer's lines would not match the score people quote. The line under the filters says so |
+| 10 | On Supply risk the period only changes the trend charts | Hide it on this page | The risk window is fixed at 30 days by metrics.yaml, and filters carry across pages |
+| 11 | Owner on the fix list starts with the buyer who placed the order | A Buyer column plus an empty Owner | Saves a column so the table fits 1440 px, and the buyer is the person who can fix it |
+| 12 | The orders at risk table shows short supplier and product names; the drawer has the full ones | Horizontal scrolling | All reasons must be readable at 1440 px without scrolling |
+| 13 | The "Open" column comes first | Last column | It stays visible on narrower windows |
+| 14 | SPEC's spend by category, buyer and month share one chart with a switch | Three charts | UI.md allows 6 to 8 visuals per page |
+| 15 | Each data check now has a plain `why_it_matters` in metrics.yaml | Show the technical description | UI.md keeps SAP codes out of page text |

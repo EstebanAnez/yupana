@@ -1,0 +1,175 @@
+"""Supply risk: what will break next month, and why?"""
+
+import streamlit as st
+
+from engine.config import param
+from ui import charts, data, drawers, parts, queries, text
+from ui.filters import PERIODS, filter_bar
+
+
+def page() -> None:
+    days = int(param("production_order_risk", "horizon_days"))
+    parts.title_row("Supply risk", "What will break next month, and why?")
+    kpis = st.container()
+    filters = filter_bar(note="the period applies to the trend charts")
+    risk = data.load(queries.supply_risk, filters)
+    orders = risk["orders"]
+
+    with kpis:
+        parts.kpi_row(
+            [
+                {
+                    "label": f"Orders at risk, next {days} days",
+                    "value": len(orders),
+                    "help": parts.definition("production_order_risk"),
+                }
+                | parts.note(f"of {risk['orders_in_horizon']} orders starting"),
+                {
+                    "label": "Value at risk",
+                    "value": text.money(risk["value_at_risk"]),
+                    "help": "Units on at risk orders times the product's standard cost.",
+                }
+                | parts.note("At standard cost"),
+                {
+                    "label": "Short components",
+                    "value": risk["short_components"],
+                    "help": "Parts that stock and purchase orders do not cover in time.",
+                }
+                | parts.note("Stock and open POs are not enough"),
+                {
+                    "label": "Suppliers involved",
+                    "value": len(risk["suppliers_involved"]),
+                    "help": "Suppliers of the short components.",
+                }
+                | parts.note(f"of {risk['active_suppliers']} active suppliers"),
+            ]
+        )
+    _at_risk_table(orders, days)
+    _trends(risk, filters)
+    _delivery_table(risk["delivery"])
+    parts.how_calculated(risk["sql"])
+    drawers.show()
+
+
+def _at_risk_table(orders, days: int) -> None:
+    st.markdown("#### Orders at risk")
+    shown = orders.assign(
+        reasons=[[text.REASONS[r] for r in reasons] for reasons in orders["reasons"]],
+        short_components=orders["short_components"].map(", ".join),
+        suppliers=[", ".join(map(text.short_name, names)) for names in orders["suppliers"]],
+        product=orders["product"].str.removeprefix("Kestrova "),
+    )
+    parts.table(
+        shown,
+        {
+            "AUFNR": st.column_config.TextColumn("Order", help="AFKO.AUFNR", width=66),
+            "GSTRP": parts.date_column("Starts", help="AFKO.GSTRP", width=92),
+            "product": st.column_config.TextColumn("Product", help="MARA.MAKTX", width=85),
+            "short_components": st.column_config.TextColumn(
+                "Short component", help="RESB.MATNR", width=100
+            ),
+            "suppliers": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=112),
+            "reasons": parts.chips_column(
+                "Reasons",
+                list(text.REASONS.values()),
+                width=460,
+                help="Every reason that applies to a supplier of a short component",
+            ),
+            "value_at_risk": parts.money_column(
+                "Value at risk", help="AFKO.PSMNG x standard cost", width=90
+            ),
+        },
+        key="orders_at_risk",
+        targets=[("order", a) for a in orders["AUFNR"]],
+        records=[f"order:{a}" for a in orders["AUFNR"]],
+        total=f"{text.count(len(orders), 'order')} · {int(orders['PSMNG'].sum()):,} units · "
+        f"{text.money(orders['value_at_risk'].sum())} at risk",
+        empty=f"No orders at risk in the next {days} days for these filters.",
+    )
+
+
+def _trends(risk: dict, filters) -> None:
+    delivery = risk["delivery"]
+    if delivery.empty:
+        return
+    names = dict(zip(delivery["LIFNR"], delivery["vendor_name"], strict=True))
+    # Suppliers behind at risk orders come first; the table is already sorted by urgency.
+    default = [v for v in names if v in risk["suppliers_involved"]][:3] or list(names)[:1]
+    st.markdown("#### Supplier trends")
+    picked = st.multiselect(
+        "Suppliers in the charts",
+        list(names),
+        default=default,
+        format_func=names.get,
+        key=f"trend_suppliers_{'_'.join(default)}",
+        max_selections=5,
+        help="The first supplier is the main line, with its normal range shaded.",
+    )
+    if not picked:
+        st.info("Choose a supplier to see its trends.", icon=":material/info:")
+        return
+    history = data.load(queries.lead_time_history, tuple(picked), filters.months)
+    chosen = {v: names[v] for v in picked}
+    first = picked[0]
+    short = text.short_name(names[first])
+    left, right = st.columns(2)
+    with left:
+        title = drawers.lead_time_title(short, history["normal"].loc[first])
+        charts.draw(charts.lead_time_lines(history, chosen), title, key="lead_time_trend")
+    with right:
+        title = drawers.on_time_title(short, history["on_time_trend"].loc[first])
+        limit = param("production_order_risk", "late_supplier_below")
+        charts.draw(charts.on_time_lines(history, chosen, limit), title, key="on_time_trend")
+    st.caption(
+        f"{PERIODS[filters.months]}, by month of receipt. Titles compare the last 90 days with the "
+        "months before."
+    )
+
+
+def _delivery_table(delivery) -> None:
+    st.markdown("#### Supplier delivery performance")
+    percents = ["on_time_before", "on_time_recent", "lead_time_trend"]
+    shown = delivery.assign(**{c: delivery[c] * 100 for c in percents})
+    parts.table(
+        shown,
+        {
+            "status": st.column_config.TextColumn(
+                "Status",
+                width=90,
+                help="At risk: late supplier or quality drift. Watch: lead time rising.",
+            ),
+            "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=225),
+            "LAND1": st.column_config.TextColumn("Country", help="LFA1.LAND1", width=70),
+            "on_time_before": parts.percent_column(
+                "On time before", help="Lines received 15 to 6 months ago", width=110
+            ),
+            "on_time_recent": parts.percent_column("On time now", help="Last 90 days", width=100),
+            "on_time_by_month": st.column_config.LineChartColumn(
+                "On time by month", y_min=0, y_max=1, help="Last 12 months", width=140
+            ),
+            "lead_time_before": st.column_config.NumberColumn(
+                "Lead time before",
+                format="%.0f days",
+                help="Mean of the 12 months before",
+                width=120,
+            ),
+            "lead_time_recent": st.column_config.NumberColumn(
+                "Lead time now", format="%.0f days", help="Mean of the last 90 days", width=110
+            ),
+            "lead_time_trend": st.column_config.NumberColumn(
+                "Change", format="%+.1f%%", help=parts.definition("lead_time_trend"), width=80
+            ),
+            "lead_time_variability": st.column_config.NumberColumn(
+                "Variability",
+                format="%.2f",
+                help=parts.definition("lead_time_variability"),
+                width=90,
+            ),
+        },
+        key="supplier_delivery",
+        targets=[("supplier", v) for v in delivery["LIFNR"]],
+        empty="No deliveries match these filters.",
+    )
+
+
+page()
