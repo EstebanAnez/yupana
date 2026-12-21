@@ -16,7 +16,7 @@ SUGGESTED = [
 ]
 TABLE_WIDTH = 1080  # pixels for an answer's columns in a 1440 pixel window
 REASONS = {*text.REASONS, ""}
-CHIPS_WIDTH = 395  # four reasons side by side
+CHIPS_WIDTH = 440  # four reasons side by side
 
 
 def _pick(key: str) -> None:
@@ -71,7 +71,10 @@ def _column(unit: str, label: str, width: int | None):
 
 def _widths(rows: pd.DataFrame, labels: dict[str, str]) -> dict[str, int]:
     """Column widths that keep every column on screen: long texts give up room first."""
-    longest = {n: max(len(labels[n]), *rows[n].astype(str).str.len()) for n in rows}
+    longest = {
+        n: max(len(labels[n]), *(rows[n].str.len() if rows[n].dtype.kind in "OU" else [10]))
+        for n in rows
+    }
     wanted = {n: 8 * size + 24 for n, size in longest.items() if n != "reasons"}
     room = TABLE_WIDTH - (CHIPS_WIDTH if "reasons" in rows else 0)
     limit = max(wanted.values(), default=0)

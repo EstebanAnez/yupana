@@ -26,6 +26,7 @@ from ui import text
 RETRIES = 2
 SECONDS = 10  # a query that takes longer is stopped
 MAX_ROWS = 2_000
+MAX_COLUMNS = 10
 ROWS_TO_EXPLAIN = 20
 STEPS = ("Reading definitions", "Writing SQL", "Checking", "Running", "Explaining")
 
@@ -118,8 +119,9 @@ SQL rules:
 - Keep shares as fractions (0.25, not 25).
 - Compare text with ILIKE '%word%', or use the codes and names listed below.
 - Round nothing. Order the rows by what matters most, and add LIMIT only when a number is asked for.
-- Return the columns a person needs to check the answer: names before codes, 2 to 8 columns. Keep
-  LIFNR when a row is a supplier and AUFNR when a row is a production order.
+- Return 2 to 8 columns: only what a person needs to check the answer. Leave out a column that has
+  the same value in every row because of a filter, and a code when its name is there. But keep
+  LIFNR when a row is a supplier, and AUFNR when a row is a production order.
 - Never add hard_savings and cost_avoidance together. Show them side by side.
 - Give each column a simple name, and list each one under columns with a plain label and unit.
 
@@ -139,7 +141,8 @@ PLAIN_RULES = (
 
 EXPLAIN = """You explain a result to a buyer or planner in exactly two sentences. The first
 answers the question. The second says what stands out or what to look at next. Use plain words, no
-SQL and no table or column names. Copy numbers exactly as they are written in the result. Do not
+SQL and no table or column names. The reader sees the table too, so name at most three rows and
+never list a value for every row. Copy numbers exactly as they are written in the result. Do not
 calculate, add, compare or estimate new numbers, and never add hard savings and cost avoidance
 together."""
 
@@ -443,6 +446,8 @@ def _check_result(plan: Plan, checked: guard.Checked, rows: pd.DataFrame) -> Non
         )
     if len(rows) > MAX_ROWS:
         raise Problem(f"The query returned more than {MAX_ROWS} rows. Group them or use LIMIT.")
+    if len(rows.columns) > MAX_COLUMNS:
+        raise Problem(f"{len(rows.columns)} columns are too many to read. Return at most 8.")
     if not plan.headlines:
         raise Problem("Add at least one headline.")
     units = _units(plan)

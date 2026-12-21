@@ -206,6 +206,10 @@ BAD_PLANS = {
         plan(headline=Headline(label="Spend with 58 suppliers", column="spend", how="first")),
         "without numbers",
     ),
+    "too many columns": (
+        plan("SELECT * FROM order_risk", **RISK),
+        "too many to read",
+    ),
     "too many rows": (
         plan(f"SELECT EBELN, spend FROM spend_lines WHERE {YEAR}", [("spend", "usd")]),
         "more than",

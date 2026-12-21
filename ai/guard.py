@@ -62,7 +62,7 @@ def check(sql: str) -> Checked:
         raise NotReadOnly("Only SELECT is allowed. Data can be read, never changed.")
     tables = _check_tables(tree)
     _check_functions(tree)
-    return Checked(tree.sql(dialect="duckdb", pretty=True), tables, tree)
+    return Checked(tree.sql(dialect="duckdb", pretty=True, normalize_functions=False), tables, tree)
 
 
 def _check_tables(tree: exp.Query) -> frozenset[str]:

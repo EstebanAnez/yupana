@@ -105,8 +105,9 @@ def from_env() -> LLM:
     key = f"{provider.upper()}_API_KEY"
     if not os.environ.get(key, "").strip():
         raise NoKey(f"The AI analyst needs {key} in the .env file.")
-    if not all(models.values()):
-        raise NoKey("Set LLM_MODEL_FAST and LLM_MODEL_SMART in the .env file.")
+    for size, model in models.items():
+        if not model or "<" in model or " " in model:  # empty, or still the example text
+            raise NoKey(f"LLM_MODEL_{size.upper()} in the .env file needs the name of a model.")
     return AnthropicLLM(models) if provider == "anthropic" else OpenAILLM(models)
 
 
