@@ -31,6 +31,13 @@ def limit_line(fig: go.Figure, value: float, label: str, color: str = NEUTRAL, *
     )  # fmt: skip
 
 
+def _beside(value: float, line: float) -> str:
+    """Where a label goes so that the vertical median line does not strike it through."""
+    if abs(value - line) > 0.06:
+        return "top center"
+    return "top right" if value >= line else "top left"
+
+
 def kraljic(quadrants: pd.DataFrame, names: dict[str, str]) -> go.Figure:
     """Spend share against supply risk, split at the medians into four named corners."""
     split = quadrants.iloc[0]
@@ -40,7 +47,8 @@ def kraljic(quadrants: pd.DataFrame, names: dict[str, str]) -> go.Figure:
         rows = quadrants[(quadrants["quadrant"] == "strategic") == strategic]
         fig.add_scatter(
             x=rows["supply_risk"], y=rows["profit_impact"], mode="markers+text",
-            text=rows["category_name"].str.split(" ").str[0], textposition="top center",
+            text=rows["category_name"].str.split(" ").str[0],
+            textposition=[_beside(v, x) for v in rows["supply_risk"]],
             marker={"size": 13, "color": color}, showlegend=False, cliponaxis=False,
             customdata=rows[["category_name", "vendors", "approach"]],
             hovertemplate="%{customdata[0]}<br>%{y:.1%} of addressable spend, supply risk %{x:.2f}"

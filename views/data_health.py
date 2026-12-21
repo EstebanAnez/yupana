@@ -106,11 +106,11 @@ def _fix_list(fixes) -> None:
             "record": st.column_config.TextColumn(
                 "Record",
                 help="PO number and item (EKPO.EBELN, EBELP), or supplier (LFA1.LIFNR)",
-                width=120,
+                width=112,
             ),
-            "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=150),
-            "issue": st.column_config.TextColumn("Issue", width=215),
-            "fix": st.column_config.TextColumn("Suggested fix", width=160),
+            "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=195),
+            "issue": st.column_config.TextColumn("Issue", width=195),
+            "fix": st.column_config.TextColumn("Suggested fix", width=155),
             "spend": parts.money_column(
                 "At stake", help="Spend as keyed: NETPR x MENGE / PEINH", width=90
             ),

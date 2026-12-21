@@ -2,6 +2,8 @@
 
 import pandas as pd
 
+from engine.config import param
+
 RED, AMBER, GREEN, NEUTRAL, ACCENT = "#BB0000", "#E9730C", "#107E3E", "#6A6D70", "#0F5C8C"
 
 AT_RISK, WATCH, OK = "🔴 At risk", "🟠 Watch", "🟢 OK"
@@ -81,8 +83,30 @@ def short_name(vendor: str) -> str:
     return vendor.split(" ")[0]
 
 
+def short_product(name: str) -> str:
+    """Kestrova Pallas SUV long range AWD -> Pallas SUV"""
+    return " ".join(name.removeprefix("Kestrova ").split(" ")[:2])
+
+
+def short_parts(names: list[str]) -> str:
+    """The first part without its technical suffix, and how many more there are."""
+    if not names:
+        return ""
+    words = [w for w in names[0].split(" ") if not any(c.isdigit() for c in w)]
+    more = f" +{len(names) - 1}" if len(names) > 1 else ""
+    return " ".join(words or [names[0]]) + more
+
+
 def count(number: int, word: str) -> str:
     return f"{number:,} {word}" if number == 1 else f"{number:,} {word}s"
+
+
+def otif(share: float) -> str:
+    """🔴 Low 83.8%: below the target of 90 percent in metrics.yaml."""
+    if share is None or pd.isna(share):
+        return "–"
+    low = share < param("negotiation_priority", "otif_target")
+    return f"{'🔴 Low' if low else '🟢 OK'} {share:.1%}"
 
 
 def on_time_status(share: float, limit: float = 0.80, target: float = 0.90) -> str:

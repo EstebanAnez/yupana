@@ -71,9 +71,9 @@ def _actions(spend: dict) -> None:
     parts.table(
         shown,
         {
-            "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=190),
+            "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=205),
             "problem": st.column_config.TextColumn(
-                "Why it matters", width=195, help="From contract_status and maverick_spend"
+                "Why it matters", width=190, help="From contract_status and maverick_spend"
             ),
             "addressable_spend": parts.money_column(
                 "Spend", help=parts.definition("addressable_spend"), width=100
@@ -135,7 +135,7 @@ def _suppliers(spend: dict) -> None:
                 "PO lines", format="%,d", help="EKPO items", width=80
             ),
             "spend_by_month": st.column_config.LineChartColumn(
-                "Spend by month", width=170, y_min=0
+                "Spend by month", width=170, y_min=0, help="Full months only"
             ),
         },
         key="spend_by_supplier",

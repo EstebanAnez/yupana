@@ -2,6 +2,7 @@
 
 import streamlit as st
 
+from engine.config import param
 from ui import charts, data, drawers, parts, queries, text
 from ui.filters import filter_bar
 from ui.weights import are_custom, weight_sliders
@@ -73,34 +74,37 @@ def _kpis(result: dict) -> None:
 
 
 def _ranking(ranked) -> None:
+    target = param("negotiation_priority", "otif_target")
     shown = ranked.assign(
         contract=ranked["contract_status"].map(text.CONTRACTS),
         price_trend_12m=ranked["price_trend_12m"] * 100,
-        otif=ranked["otif"] * 100,
+        otif=ranked["otif"].map(text.otif),
     )
     parts.table(
         shown,
         {
-            "rank": st.column_config.NumberColumn("#", width=40),
-            "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=195),
+            "rank": st.column_config.NumberColumn("#", width=36),
+            "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=205),
             "score": st.column_config.ProgressColumn(
-                "Score", min_value=0, max_value=100, format="%.1f", width=115,
+                "Score", min_value=0, max_value=100, format="%.1f", width=95,
                 help=parts.definition("negotiation_priority"),
             ),
             "reasons": st.column_config.TextColumn(
-                "Main reasons", width=270, help="What adds the most points, largest first"
+                "Main reasons", width=265, help="What adds the most points, largest first"
             ),
             "annual_spend": parts.money_column(
-                "Spend, 12 months", help=parts.definition("spend"), width=120
+                "Spend, 12 months", help=parts.definition("spend"), width=112
             ),
             "contract": st.column_config.TextColumn(
-                "Contract", help=parts.definition("contract_status"), width=110
+                "Contract", help=parts.definition("contract_status"), width=105
             ),
             "price_trend_12m": st.column_config.NumberColumn(
                 "Price change", format="%+.1f%%", help=parts.definition("price_trend_12m"),
-                width=90,
+                width=85,
             ),
-            "otif": parts.percent_column("OTIF", help=parts.definition("otif"), width=65),
+            "otif": st.column_config.TextColumn(
+                "OTIF", help=f"{parts.definition('otif')} Low: below {target:.0%}.", width=100
+            ),
         },
         key="priority",
         targets=[("supplier", vendor, "Priority") for vendor in ranked["LIFNR"]],

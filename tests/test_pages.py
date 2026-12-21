@@ -79,6 +79,35 @@ def test_supply_risk(con):
     assert set(risk["sql"]) >= {"production_order_risk", "lead_time_trend", "on_time_trend"}
 
 
+def test_every_supplier_that_is_not_ok_says_why(con):
+    delivery = queries.supply_risk(con, Filters())["delivery"]
+    for row in delivery.itertuples():
+        assert (row.why == text.OK) == (row.status == text.OK)
+        assert row.why.split(" ")[0] == row.status.split(" ")[0], "same color"
+    drifting = delivery[delivery["quality_drift"] & (delivery["on_time_recent"] > 0.9)]
+    assert set(drifting["why"]) == {text.REASONS["quality_drift"]}
+
+
+def test_otif_has_an_icon_and_a_word():
+    assert text.otif(0.838) == "🔴 Low 83.8%"
+    assert text.otif(0.9) == "🟢 OK 90.0%"
+    assert text.otif(float("nan")) == "–"
+
+
+def test_short_names_of_products_and_parts():
+    assert text.short_product("Kestrova Pallas SUV long range AWD") == "Pallas SUV"
+    assert text.short_parts(["Front radar module 77GHz"]) == "Front radar module"
+    assert text.short_parts(["Front radar module 77GHz", "Harness"]) == "Front radar module +1"
+    assert text.short_parts([]) == ""
+
+
+def test_sparklines_leave_out_the_two_partial_months(con):
+    spend = queries.spend_and_savings(con, Filters())
+    whole = spend["by"]["month"]["spend"].iloc[1:-1]
+    assert spend["trends"]["spend"] == pytest.approx(whole.tolist())
+    assert set(spend["pareto"]["spend_by_month"].map(len)) == {len(whole)}
+
+
 def test_supply_risk_follows_the_filters(con):
     everything = queries.supply_risk(con, Filters())
     assert len(everything["covered"]) + 5 == everything["orders_in_horizon"]

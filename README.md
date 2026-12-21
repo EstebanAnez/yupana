@@ -6,7 +6,7 @@ Yupana is a supply chain analyst for SAP style data: procurement, logistics, pro
 
 A [yupana](https://en.wikipedia.org/wiki/Yupana) is the counting board the Incas used for their accounts.
 
-> *Screenshot: Supply risk page with the five orders at risk (to add: docs/img/supply_risk.png)*
+![Supply risk: five orders at risk, each with its reasons, and the supplier trends behind them](docs/screenshots/supply_risk.png)
 
 > All data is synthetic. Kestrova Motors, its suppliers and its buyers are invented.
 
@@ -33,15 +33,27 @@ What it finds in the demo data (as of Dec 20, 2026):
 - **12 purchase order lines have a price that is about 100 times too high.** They show $4.47M of spend. At normal prices it is $44.8K.
 - **Buyers report savings of two kinds.** $4.57M are real price cuts. $8.29M are announced increases that were negotiated down. Yupana never adds the two together.
 
-> *Screenshot: Data health page (to add: docs/img/data_health.png)*
+**Data health.** Four checks on the raw SAP tables, the spend they touch, and a fix list with an owner and a status per record.
 
-> *Screenshot: Analyst answering the demo question (to add: docs/img/analyst.png)*
+![Data health: health score, four failing checks, the duplicate supplier and the fix list](docs/screenshots/data_health.png)
 
-> *Screenshot: Spend and savings, the two kinds apart (to add: docs/img/spend.png)*
+**One order, opened.** The chain from the order to the short part, its supplier and each reason with its number, and the purchase orders on the way.
 
-> *Screenshot: Suppliers, ranked with reasons (to add: docs/img/suppliers.png)*
+![Drawer of production order 1000453: order, radar module, Orisento, and three reasons](docs/screenshots/supply_risk_drawer.png)
 
-> *Screenshot: negotiation brief with its sources (to add: docs/img/brief.png)*
+**Analyst.** How it read the question, the numbers, two sentences, then the rows, the SQL and the definitions used. This picture was taken without an API key: the plan and the two sentences are stored ones from [eval/reference.py](eval/reference.py) and [scripts/screenshots.py](scripts/screenshots.py). The numbers and rows come from the engine, as with a live model.
+
+![Analyst answering "Which production orders next month are at risk, and why?"](docs/screenshots/analyst_answer.png)
+
+**Spend and savings.** Agreements that need a decision first, then where the money goes. Hard savings and cost avoidance stay apart.
+
+![Spend and savings: KPIs, agreements that need a decision, Pareto of suppliers, savings by buyer](docs/screenshots/spend.png)
+
+**Suppliers.** Ranked by negotiation priority with the reasons in words, and the approach per category.
+
+![Suppliers: negotiation priority with reasons, and the category matrix](docs/screenshots/suppliers.png)
+
+All pictures: 1440 px wide, data as of Dec 20, 2026, taken with `uv run python scripts/screenshots.py`.
 
 ## Why you can trust an answer
 
@@ -147,6 +159,7 @@ Everything except the Analyst and the brief works without a key. For those two, 
 bash scripts/check.sh                 # lint and all tests, no network needed
 uv run python -m eval.run             # checks the evaluation itself, no key needed
 uv run python -m eval.run --live      # real model, 60 to 180 calls, about $0.15 with gpt-5.4-mini
+uv run playwright install chromium --only-shell && uv run python scripts/screenshots.py  # pictures
 ```
 
 The date matters: the numbers on this page and the expected answers of the evaluation belong to Dec 20, 2026. Without `--as-of`, the data ends today. The planted stories stay the same, but the numbers move, and `uv run python -m eval.fill_expected` has to calculate the expected answers again.

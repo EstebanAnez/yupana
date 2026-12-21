@@ -65,28 +65,30 @@ def _orders_table(risk: dict, days: int) -> None:
             chip or ([text.OTHER_REASON] if at_risk else [text.COVERED])
             for chip, at_risk in zip(chips, orders["at_risk"], strict=True)
         ],
-        short_components=orders["short_components"].map(", ".join),
+        short_components=orders["short_components"].map(text.short_parts),
         suppliers=[", ".join(map(text.short_name, names)) for names in orders["suppliers"]],
-        product=orders["product"].str.removeprefix("Kestrova "),
+        product=orders["product"].map(text.short_product),
     )
     parts.table(
         shown,
         {
-            "AUFNR": st.column_config.TextColumn("Order", help="AFKO.AUFNR", width=66),
-            "GSTRP": parts.date_column("Starts", help="AFKO.GSTRP", width=92),
-            "product": st.column_config.TextColumn("Product", help="MARA.MAKTX", width=85),
+            "AUFNR": st.column_config.TextColumn("Order", help="AFKO.AUFNR", width=59),
+            "GSTRP": parts.date_column("Starts", help="AFKO.GSTRP", width=84),
+            "product": st.column_config.TextColumn(
+                "Product", help="MARA.MAKTX. Full name in the drawer", width=78
+            ),
             "short_components": st.column_config.TextColumn(
-                "Short component", help="RESB.MATNR", width=100
+                "Short component", help="RESB.MATNR. All parts in the drawer", width=136
             ),
             "suppliers": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=112),
             "reasons": parts.chips_column(
                 "Reasons",
                 [*text.REASONS.values(), text.OTHER_REASON, text.COVERED],
-                width=460,
+                width=456,
                 help="Every reason that applies to a supplier of a short component",
             ),
             "value_at_risk": parts.money_column(
-                "Value at risk", help="AFKO.PSMNG x standard cost", width=90
+                "Value at risk", help="AFKO.PSMNG x standard cost", width=80
             ),
         },
         key="orders_at_risk",
@@ -140,19 +142,20 @@ def _delivery_table(delivery) -> None:
     parts.table(
         shown,
         {
-            "status": st.column_config.TextColumn(
+            "why": st.column_config.TextColumn(
                 "Status",
-                width=90,
-                help="At risk: late supplier or quality drift. Watch: lead time rising.",
+                width=130,
+                help="The main reason. Red: late supplier or quality drift. Amber: lead time "
+                "rising.",
             ),
-            "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=225),
+            "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=205),
             "LAND1": st.column_config.TextColumn("Country", help="LFA1.LAND1", width=70),
             "on_time_before": parts.percent_column(
                 "On time before", help="Lines received 15 to 6 months ago", width=110
             ),
             "on_time_recent": parts.percent_column("On time now", help="Last 90 days", width=100),
             "on_time_by_month": st.column_config.LineChartColumn(
-                "On time by month", y_min=0, y_max=1, help="Last 12 months", width=140
+                "On time by month", y_min=0, y_max=1, help="Last 12 months", width=120
             ),
             "lead_time_before": st.column_config.NumberColumn(
                 "Lead time before",

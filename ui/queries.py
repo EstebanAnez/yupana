@@ -235,6 +235,13 @@ def supplier_delivery(con, filters: Filters) -> pd.DataFrame:
         text.AT_RISK if a or c else text.WATCH if b else text.OK
         for a, b, c in zip(late, rising, drift, strict=True)
     ]
+    frame["why"] = [
+        text.REASONS["late_supplier"] if a
+        else text.REASONS["quality_drift"] if c
+        else text.REASONS["lead_time_rising"] if b
+        else text.OK
+        for a, b, c in zip(late, rising, drift, strict=True)
+    ]  # fmt: skip
     urgency = frame["status"].map({text.AT_RISK: 0, text.WATCH: 1, text.OK: 2})
     order = frame.assign(urgency=urgency).sort_values(
         ["urgency", "lead_time_trend"], ascending=[True, False]
@@ -347,10 +354,19 @@ def contract_actions(con, filters: Filters) -> pd.DataFrame:
     return frame[frame["problem"] != ""].reset_index(drop=True)
 
 
+def whole_months(con, frame: pd.DataFrame, months: int) -> pd.DataFrame:
+    """Rows of the months that lie fully inside the period. A partial month looks like a drop."""
+    as_of = pd.Timestamp(con.execute("SELECT as_of()").fetchall()[0][0])
+    first = frame["month"] > as_of - pd.DateOffset(months=months)
+    last = frame["month"] + pd.offsets.MonthEnd(0) <= as_of
+    return frame[first & last]
+
+
 def spend_and_savings(con, filters: Filters) -> dict:
     only, months = filters.only, filters.months
     pareto = metrics.pareto_curve(con, months, only)
     trend = metrics.spend(con, by=["vendor", "month"], months=months, only=only)
+    trend = whole_months(con, trend, months)
     # Every month of the window gets a point, also the ones without an order.
     trend = trend.pivot_table(index="LIFNR", columns="month", values="spend", fill_value=0)
     trend = pd.Series(trend.to_numpy().tolist(), index=trend.index, name="spend_by_month")
@@ -389,7 +405,9 @@ def spend_and_savings(con, filters: Filters) -> dict:
         "savings": savings.sort_values("hard_savings", ascending=False, ignore_index=True),
         "actions": contract_actions(con, filters),
         "trends": {
-            name: getattr(metrics, name)(con, by="month", months=months, only=only)[name]
+            name: whole_months(
+                con, getattr(metrics, name)(con, by="month", months=months, only=only), months
+            )[name]
             .fillna(0)
             .tolist()
             for name in ("spend", "hard_savings", "cost_avoidance", "spend_under_management")

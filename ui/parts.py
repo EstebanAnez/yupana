@@ -32,7 +32,7 @@ def title_row(title: str, answers: str) -> None:
         st.markdown(f"## {title}", width="content")
         st.badge("Synthetic demo data", icon=":material/science:", color="gray")
         st.caption(f"Data as of {text.day(as_of)}", width="content")
-    st.caption(answers)
+    st.markdown(f":gray[{answers}]")
 
 
 def kpi_row(kpis: Sequence[dict]) -> None:
@@ -125,7 +125,10 @@ def table(
             help="Type a name. Kept for this session and in the CSV.",
         )
         config["Status"] = st.column_config.SelectboxColumn(
-            "Status", options=list(statuses), required=True, width=95
+            "Status",
+            options=list(statuses),
+            required=True,
+            width=78 if statuses is STATUSES else 95,
         )
     file = _csv(shown, config)
     if targets is not None:

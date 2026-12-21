@@ -14,5 +14,9 @@ grayColor = "#6A6D70"
 # Accent first, then grays, so charts stay calm; status colors are applied explicitly per chart
 chartCategoricalColors = ["#0F5C8C", "#7A8B99", "#A9B4BE", "#5B7A93", "#C5CDD4"]
 
+[client]
+# No Deploy button and developer menu for visitors
+toolbarMode = "viewer"
+
 [browser]
 gatherUsageStats = false
