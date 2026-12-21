@@ -214,7 +214,11 @@ def main() -> None:
     document, con = load(), db.connect()
     as_of = con.execute("SELECT as_of()").fetchall()[0][0]
     if document.get("as_of") != as_of:
-        raise SystemExit("The data has another date. Run: uv run python -m eval.fill_expected")
+        raise SystemExit(
+            f"The expected answers belong to {document.get('as_of')}, the data to {as_of}. Run "
+            f"uv run python -m data.gen --as-of {document.get('as_of')}, or calculate new expected "
+            "answers with uv run python -m eval.fill_expected"
+        )
     questions = document["questions"]
     if live:
         try:

@@ -6,7 +6,7 @@ Yupana is a supply chain analyst for SAP style data: procurement, logistics, pro
 
 A [yupana](https://en.wikipedia.org/wiki/Yupana) is the counting board the Incas used for their accounts.
 
-<!-- Screenshot: Supply risk page with the five orders at risk (docs/img/supply_risk.png) -->
+> *Screenshot: Supply risk page with the five orders at risk (to add: docs/img/supply_risk.png)*
 
 > All data is synthetic. Kestrova Motors, its suppliers and its buyers are invented.
 
@@ -33,19 +33,25 @@ What it finds in the demo data (as of Dec 20, 2026):
 - **12 purchase order lines have a price that is about 100 times too high.** They show $4.47M of spend. At normal prices it is $44.8K.
 - **Buyers report savings of two kinds.** $4.57M are real price cuts. $8.29M are announced increases that were negotiated down. Yupana never adds the two together.
 
-<!-- Screenshot: Data health page (docs/img/data_health.png) -->
-<!-- Screenshot: Analyst answering the demo question (docs/img/analyst.png) -->
-<!-- Screenshot: negotiation brief with its sources (docs/img/brief.png) -->
+> *Screenshot: Data health page (to add: docs/img/data_health.png)*
+
+> *Screenshot: Analyst answering the demo question (to add: docs/img/analyst.png)*
+
+> *Screenshot: Spend and savings, the two kinds apart (to add: docs/img/spend.png)*
+
+> *Screenshot: Suppliers, ranked with reasons (to add: docs/img/suppliers.png)*
+
+> *Screenshot: negotiation brief with its sources (to add: docs/img/brief.png)*
 
 ## Why you can trust an answer
 
 The language model plans, writes one SQL query and explains the result. Python decides whether the answer may be shown.
 
-1. **Definitions first.** [data/metrics.yaml](data/metrics.yaml) defines every metric once. The pages, the SQL and the model all use it. If a question names something that is not defined there, the analyst asks instead of guessing.
+1. **Definitions first.** [data/metrics.yaml](data/metrics.yaml) defines every metric once. The pages, the SQL and the model all use it. If a question names something that is not defined there, the model is told to ask instead of guessing, and Python refuses a metric name that is not in the file.
 2. **A guard on the SQL.** Only one `SELECT` over known tables gets through, and the database is opened read only as well.
 3. **Checks on the plan.** The query must read the metric from its own table, over the period the answer states. It may not count an order twice, type a number into the result, or add hard savings to cost avoidance. A plan that fails goes back with the reason, at most twice.
-4. **Checks on the words.** If the explanation has a number that is not in the result, it is written again or dropped.
-5. **The same idea for the negotiation brief.** Python writes numbered facts, the model writes the brief from them and cites them. Every point must cite a fact, and every number must stand in a fact it cites. Each citation opens the rows behind it.
+4. **Checks on the words.** If the explanation has a number that is not in the result, the question or the stated period, it is written again or dropped.
+5. **The same idea for the negotiation brief.** Python writes numbered facts, the model writes the brief from them and cites them. Every point must cite a fact, and every number must stand in a fact it cites. Each citation leads to its fact and the rows behind it.
 
 ## Architecture
 
@@ -59,8 +65,12 @@ flowchart TD
     engine --> tables["Ready made metric tables"]
     engine --> pages["Streamlit pages"]
     quality --> pages
+    yaml --> quality
     yaml --> analyst["ai/agent.py<br/>analyst"]
+    quality --> tables
     tables --> analyst
+    clean --> analyst
+    raw -. data errors only .-> analyst
     engine --> brief["ai/brief.py<br/>negotiation brief"]
     analyst --> pages
     brief --> pages
@@ -78,14 +88,14 @@ Built with DuckDB, pandas, Streamlit, Plotly, sqlglot and Pydantic. The model ca
 
 ## Data
 
-The generator writes two years of history for one plant: 15 tables with SAP names (`EKKO`, `EKPO`, `EKBE`, `RESB`, `QALS` and others), about 6,500 purchase order lines, 58 suppliers after merging and 8 buyers. The seed is fixed, so everyone gets the same data for the same date.
+The generator writes two years of history for one plant: 15 tables, most with their SAP names (`EKKO`, `EKPO`, `EKBE`, `RESB`, `QALS` and others), about 6,500 purchase order lines, 58 suppliers after merging and 8 buyers. The seed is fixed, so everyone gets the same data for the same date.
 
 Eight stories are planted in it, such as the late sensor supplier and the duplicate record. Tests make sure that the engine finds each of them, on four different dates.
 
 There are two sets of views:
 
 - **Raw** views hold the tables as they come, errors included. The Data health page reads them, and the analyst only for questions about data errors.
-- **Clean** views merge duplicate suppliers and leave a wrong price or date empty, with a flag beside it. No row is dropped, and nothing is corrected silently. All metrics read these.
+- **Clean** views merge duplicate suppliers and leave a wrong price or date empty, with a flag beside it. No order, receipt or price line is dropped, and nothing is corrected silently. All business metrics read these. Only the health score and the spend at stake read the raw ones.
 
 ## Metrics
 
@@ -94,22 +104,22 @@ A few of the definitions. The full list is in [data/metrics.yaml](data/metrics.y
 | Metric | Definition |
 |---|---|
 | Order at risk | A production order in the next 30 days that stock and open purchase orders do not cover, with the supplier's usual delay added |
-| Hard savings | Money saved against the last price paid for the same part and supplier |
+| Hard savings | Money saved against the price paid before a new lower price took effect, for the same part and supplier |
 | Cost avoidance | An announced increase that was negotiated down. Always shown apart from hard savings |
-| OTIF | Lines received by the promised date with at least 98% of the quantity |
+| OTIF | Share of received lines that came by the promised date with at least 98% of the quantity |
 | Quality drift | A monthly defect share above the upper limit of the supplier's own control chart |
-| Negotiation priority | 0 to 100 points from spend, contract gap, price increase, price spread, delivery and defects. The weights can be changed |
+| Negotiation priority | 0 to 100 points from spend, missing or ending contract, price increase, price spread, delivery and defects. The weights can be changed |
 
 ## Evaluation
 
-[eval/questions.yaml](eval/questions.yaml) holds 30 questions. The expected answers are calculated by the engine, never typed. Each question is asked twice: with the metric definitions, and with the raw SAP tables only.
+[eval/questions.yaml](eval/questions.yaml) holds 30 questions. The engine calculates the expected answers. Two questions have none: one names an undefined metric and one asks to change data, so the right reply is a question back and a refusal. Each question is asked twice: with the metric definitions, the clean views and the ready made tables built from them, and with the raw SAP tables only.
 
 | Run | With metrics.yaml | SAP tables only |
 |---|---|---|
 | Offline, with hand written plans instead of a model | 30 of 30 | 2 of 30 |
 | With a real model | not run yet | not run yet |
 
-The offline run tests the way from plan to grade, not a model. The hand written plans use the metric tables, so they have to fail when those are gone. The run with a real model is what will show how much the definitions help.
+The offline run tests the way from plan to grade, not a model. The hand written plans use the metric tables, so they have to fail when those are gone. The run with a real model is what will show how much the definitions and the tables built from them help together.
 
 ## Run it
 
@@ -119,7 +129,7 @@ You need [uv](https://docs.astral.sh/uv/).
 git clone https://github.com/EstebanAnez/yupana.git
 cd yupana
 uv sync
-uv run python -m data.gen
+uv run python -m data.gen --as-of 2026-12-20
 uv run streamlit run app.py
 ```
 
@@ -131,10 +141,11 @@ uv run python -m eval.run             # offline evaluation, no key needed
 uv run python -m eval.run --live      # real model, 60 to 180 calls, costs money
 ```
 
-To pin the date of the data, set `YUPANA_AS_OF`, for example `YUPANA_AS_OF=2026-12-20`, before you generate it.
+The date matters: the numbers on this page and the expected answers of the evaluation belong to Dec 20, 2026. Without `--as-of`, the data ends today. The planted stories stay the same, but the numbers move, and `uv run python -m eval.fill_expected` has to calculate the expected answers again.
 
 ## Limits
 
+- Not built yet from the [specification](docs/SPEC.md): the Google Sheets workbook with live formulas and the late delivery model.
 - The data is synthetic. Real SAP data has more tables, plants, currencies and kinds of errors.
 - The checks prove that a number comes from the right metric and rows. They cannot prove that the model understood the question, so every answer says how it was read.
 - In a brief, the numbers are checked against their sources. The judgment around them is not.
@@ -146,6 +157,6 @@ To pin the date of the data, set `YUPANA_AS_OF`, for example `YUPANA_AS_OF=2026-
 Built solo for ForgeHacks December 2026 with an AI coding agent, in this order: definitions, data with planted stories, engine, pages, analyst, evaluation, brief.
 
 - **The specification came first.** [docs/SPEC.md](docs/SPEC.md), [docs/UI.md](docs/UI.md) and the metric definitions were written before the code.
-- **Tests guard the stories.** If a change makes one of the eight planted stories disappear, the build fails.
-- **Every phase had a separate review.** A second agent compared the finished code with the specification, without changing it. The findings were fixed with tests. Examples: an order value that could be counted twice, a grader that failed right answers, and a filter that blamed the wrong supplier.
+- **Tests guard the stories.** If a change makes one of the eight planted stories disappear, `scripts/check.sh` fails.
+- **Every phase had a separate review.** A second agent compared the finished code with the specification, without changing it. What mattered was fixed, with tests, and the rest is written down as a limit. Examples: an order value that could be counted twice, a grader that failed right answers, and a filter that blamed the wrong supplier.
 - **Choices are written down.** [docs/DECISIONS.md](docs/DECISIONS.md) lists each one with its alternatives, and [docs/PROGRESS.md](docs/PROGRESS.md) is the build log.
