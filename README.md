@@ -114,12 +114,7 @@ A few of the definitions. The full list is in [data/metrics.yaml](data/metrics.y
 
 [eval/questions.yaml](eval/questions.yaml) holds 30 questions. The engine calculates the expected answers. Two questions have none: one names an undefined metric and one asks to change data, so the right reply is a question back and a refusal. Each question is asked twice: with the metric definitions, the clean views and the ready made tables built from them, and with the raw SAP tables only.
 
-| Run | With metrics.yaml | SAP tables only |
-|---|---|---|
-| Offline, with hand written plans instead of a model | 30 of 30 | 2 of 30 |
-| With a real model | not run yet | not run yet |
-
-The offline run tests the way from plan to grade, not a model. The hand written plans use the metric tables, so they have to fail when those are gone. The run with a real model is what will show how much the definitions and the tables built from them help together.
+The run with a real model has not been done yet. Its results will stand here.
 
 ## Run it
 
@@ -137,7 +132,7 @@ Everything except the Analyst and the brief works without a key. For those two, 
 
 ```bash
 bash scripts/check.sh                 # lint and all tests, no network needed
-uv run python -m eval.run             # offline evaluation, no key needed
+uv run python -m eval.run             # checks the evaluation itself, no key needed
 uv run python -m eval.run --live      # real model, 60 to 180 calls, costs money
 ```
 
@@ -154,7 +149,7 @@ The date matters: the numbers on this page and the expected answers of the evalu
 
 ## How it was built
 
-Built solo for ForgeHacks December 2026 with an AI coding agent, in this order: definitions, data with planted stories, engine, pages, analyst, evaluation, brief.
+Built by Esteban, orchestrating parallel Claude Code agents for implementation and review. Made for ForgeHacks December 2026, in this order: definitions, data with planted stories, engine, pages, analyst, evaluation, brief.
 
 - **The specification came first.** [docs/SPEC.md](docs/SPEC.md), [docs/UI.md](docs/UI.md) and the metric definitions were written before the code.
 - **Tests guard the stories.** If a change makes one of the eight planted stories disappear, `scripts/check.sh` fails.

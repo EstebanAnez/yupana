@@ -2,7 +2,7 @@
 
 ## Summary of the overnight run (Dec 20 to 21, 2026)
 
-**Phases B to G are done.** Each was compared with SPEC.md and UI.md by a separate reviewer, and what mattered was fixed. 526 tests pass (`bash scripts/check.sh`).
+**Phases B to G are done.** Each was compared with SPEC.md and UI.md by a separate reviewer, and what mattered was fixed. 531 tests pass (`bash scripts/check.sh`).
 
 **Run it**
 
@@ -14,11 +14,10 @@ uv run streamlit run app.py
 
 **Needs you**
 
-1. LLM_MODEL_FAST and LLM_MODEL_SMART in .env still hold placeholder text. Until real model names are there, the Analyst page and "Write brief" say which setting is missing. gpt-5.4-mini worked for both in the test calls.
-2. The evaluation with a real model has not been run (`uv run python -m eval.run --live`, 60 to 180 calls, costs money). The 30 of 30 below comes from hand written plans and says nothing about a model.
-3. README.md is a draft. The screenshot spots are empty, and "How it was built" says that an AI coding agent was used. Change that if you want to say it differently.
+1. The live evaluation is waiting for model names. On Dec 21 `eval.run --live` stopped before any API call: LLM_MODEL_FAST in .env is still empty or placeholder text. The Analyst page and "Write brief" need it too.
+2. The screenshot spots in README.md are empty, and its evaluation section waits for the live results.
 
-**Blocked:** nothing.
+**Blocked:** the live evaluation, see point 1.
 
 **Key numbers per page** (more in the table below)
 
@@ -33,7 +32,7 @@ uv run streamlit run app.py
 
 **Decisions to look at first** (docs/DECISIONS.md)
 
-- 24: question q07 asks for one buyer, but six fit the wording. Also, q11 and q26 have the same answer, and so do q14 and q23. You may want to reword them.
+- 24, 44 and 45: how five evaluation questions were reworded on Dec 21 so that each has one correct answer.
 - 20: the evaluation without definitions sees only raw SAP tables, so it measures the definitions together with the tables built from them.
 - 34: which reasons may never be named for renegotiating.
 - 31 to 33 and 38: what a brief may say, and how its numbers are checked.
@@ -53,7 +52,7 @@ Real API calls: 5 of 5 used.
 | F. Negotiation brief | done, reviewed | 510 pass | c07ad53, d4d40ab, 4c859d4 |
 | G. README draft | done, reviewed | 526 pass | 72716c7, ff83f10 |
 
-Next step: the three points under "Needs you". Not started: Google Sheets export, deployment, late delivery model.
+Next step: the live evaluation, then its results in the README. Not started: Google Sheets export, deployment, late delivery model.
 
 ## Log
 
@@ -72,6 +71,8 @@ Next step: the three points under "Needs you". Not started: Google Sheets export
 - Last reviews: the README had a loose definition of hard savings, an evaluation command that failed on any other day, and did not say what is not built (fixed in ff83f10). The analyst's checks still let 5 kinds of wrong plans through and refused 3 good ones, for example a quarter counted back from today, or an unknown delivery counted as late (fixed in fff70dc, joins are now checked against the real keys of each table).
 - App started headless on Dec 20, all five pages answered, then stopped.
 - Real API calls: 5 of 5 used, none left for tonight. Two were rejected (400) because the model names in .env are still placeholder text. Three worked with gpt-5.4-mini set for that process only: the demo question twice (right on the first try in about 4 seconds, 5 orders, $11.9M) and one brief for Orisento (6 seconds, passed the number check on the first try).
+
+- Dec 21: q07, q11, q14, q23 and q26 reworded, "late supplier" and "open purchase order line" defined in metrics.yaml, expected answers filled again by the engine. The evaluation now records tokens, cost, SQL and the reason for every retry, and can ask failed questions again without replacing the first result.
 
 ## Key numbers
 
