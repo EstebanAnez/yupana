@@ -1,0 +1,374 @@
+"""The analyst with a fake LLM: what it accepts, sends back, refuses and says. No network."""
+
+import pandas as pd
+import pytest
+
+from ai import agent, grounding
+from ai.agent import Column, Explanation, Headline, Plan
+from ai.llm import FakeLLM, LLMError
+from engine import metrics, risk
+from engine.config import definitions
+from engine.metric_tables import TABLES
+
+
+@pytest.fixture(scope="module")
+def con(one_world):
+    return one_world.con
+
+
+YEAR = "BEDAT > as_of() - INTERVAL 12 MONTH AND BEDAT <= as_of()"
+
+
+def plan(sql="", columns=(), headline=None, **fields) -> Plan:
+    """A plan for total spend, unless told otherwise."""
+    fields = {
+        "action": "answer", "metrics": ["spend"], "filters": [], "group_by": "",
+        "period": "last 12 months", "message": "", "follow_ups": ["Break down by supplier"],
+        **fields,
+    }  # fmt: skip
+    return Plan(
+        sql=sql or f"SELECT sum(spend) AS spend FROM spend_lines WHERE {YEAR}",
+        columns=[Column(name=n, label=n.title(), unit=u) for n, u in columns or [("spend", "usd")]],
+        headlines=[headline or Headline(label="Total spend", column="spend", how="first")],
+        **fields,
+    )
+
+
+def scripted(*replies, words="This is the answer. Look at the table next.") -> FakeLLM:
+    """Gives the plans in order (the last one again and again) and always the same explanation."""
+    left = list(replies)
+
+    def reply(system, messages, schema):
+        if schema is Explanation:
+            return Explanation(text=words)
+        made = left.pop(0) if len(left) > 1 else left[0]
+        if isinstance(made, Exception):
+            raise made
+        return made
+
+    return FakeLLM(reply)
+
+
+def plans_asked(llm: FakeLLM) -> int:
+    return sum(schema is Plan for _, _, schema, _ in llm.calls)
+
+
+# -------------------------------------------------------------------- a good answer
+
+
+def test_the_number_comes_from_the_database(con):
+    steps = []
+    llm = scripted(plan())
+    result = agent.answer("What did we spend?", con, llm, on_step=steps.append)
+    assert result.kind == "answer" and result.attempts == 1
+    total = metrics.spend(con)["spend"].iloc[0]
+    assert result.rows["spend"].iloc[0] == pytest.approx(total)
+    assert result.headlines == [("Total spend", f"${total / 1e6:.1f}M")]
+    assert steps == list(agent.STEPS)
+
+
+def test_headlines_are_computed_in_python(con):
+    sql = "SELECT AUFNR, suppliers, value_at_risk FROM order_risk WHERE at_risk"
+    made = plan(
+        sql, [("AUFNR", "text"), ("suppliers", "text"), ("value_at_risk", "usd")],
+        metrics=["production_order_risk"], period="next 30 days",
+    )  # fmt: skip
+    made.headlines = [
+        Headline(label="Orders at risk", column="AUFNR", how="count"),
+        Headline(label="Value at risk", column="value_at_risk", how="sum"),
+    ]
+    result = agent.answer("Which orders are at risk?", con, scripted(made))
+    summary = risk.risk_summary(con, risk.production_order_risk(con)).query("at_risk")
+    value = summary["value_at_risk"].sum()
+    assert result.headlines == [
+        ("Orders at risk", str(len(summary))),
+        ("Value at risk", f"${value / 1e6:.1f}M"),
+    ]
+
+
+def test_the_prompt_holds_definitions_tables_and_names(con):
+    prompt = agent.system_prompt(con)
+    for word in ("maverick_spend", "vendor_facts", "OTD", "Wiring harnesses", "as_of()"):
+        assert word in prompt
+    bare = agent.system_prompt(con, with_definitions=False)
+    for word in ("maverick", "vendor_facts", "spend_lines", "metrics.yaml\n"):
+        assert word not in bare
+
+
+def test_every_metric_has_a_ready_made_table():
+    document = definitions()
+    defined = {*document["metrics"], *document["data_quality_checks"]}
+    assert {name for table in TABLES.values() for name in table.metrics} == defined
+
+
+# -------------------------------------------------------------------- plans that are sent back
+
+RISK = {"metrics": ["production_order_risk"], "period": "next 30 days"}
+BAD_PLANS = {
+    "broken sql": (plan("SELECT FROM WHERE"), "could not be read"),
+    "unknown column": (
+        plan(f"SELECT sum(amount) AS spend FROM spend_lines WHERE {YEAR}"),
+        "amount",
+    ),
+    "unknown table": (plan("SELECT 1 AS spend FROM salaries"), "salaries"),
+    "clock": (
+        plan("SELECT sum(spend) AS spend FROM spend_lines WHERE BEDAT > current_date - 365"),
+        "as_of",
+    ),
+    "no period": (plan("SELECT sum(spend) AS spend FROM spend_lines"), "two years"),
+    "rebuilt metric": (
+        plan(f"SELECT sum(MENGE * price) AS spend FROM po_lines WHERE {YEAR}"),
+        "ready made",
+    ),
+    "raw table": (
+        plan(f"SELECT sum(spend) AS spend FROM spend_lines, EKKO k WHERE spend_lines.{YEAR}"),
+        "known errors",
+    ),
+    "metric not named": (plan(metrics=[]), "List the metrics.yaml key"),
+    "other metric read": (
+        plan(
+            f"""SELECT (SELECT sum(spend) FROM spend_lines WHERE {YEAR}) AS spend,
+            (SELECT sum(ppv) FROM ppv_lines WHERE {YEAR}) AS ppv""",
+            [("spend", "usd"), ("ppv", "usd")],
+        ),
+        "ppv",
+    ),
+    "savings added": (
+        plan(
+            f"""SELECT (SELECT sum(hard_savings) FROM savings_lines WHERE {YEAR})
+            + (SELECT sum(cost_avoidance) FROM avoidance_lines WHERE {YEAR}) AS spend""",
+            metrics=["hard_savings", "cost_avoidance"],
+        ),
+        "never be added",
+    ),
+    "savings added through aliases": (
+        plan(
+            f"""WITH h AS (SELECT sum(hard_savings) AS x FROM savings_lines WHERE {YEAR}),
+            a AS (SELECT sum(cost_avoidance) AS y FROM avoidance_lines WHERE {YEAR})
+            SELECT x + y AS spend FROM h, a""",
+            metrics=["hard_savings", "cost_avoidance"],
+        ),
+        "never be added",
+    ),
+    "savings stacked and summed": (
+        plan(
+            f"""WITH both_kinds AS (
+                SELECT hard_savings AS saved FROM savings_lines WHERE {YEAR}
+                UNION ALL SELECT cost_avoidance FROM avoidance_lines WHERE {YEAR})
+            SELECT sum(saved) AS spend FROM both_kinds""",
+            metrics=["hard_savings", "cost_avoidance"],
+        ),
+        "never be added",
+    ),
+    "savings stacked for the headline": (
+        plan(
+            f"""SELECT sum(hard_savings) AS saved FROM savings_lines WHERE {YEAR}
+            UNION ALL SELECT sum(cost_avoidance) FROM avoidance_lines WHERE {YEAR}""",
+            [("saved", "usd")],
+            Headline(label="Savings", column="saved", how="sum"),
+            metrics=["hard_savings", "cost_avoidance"],
+        ),
+        "never be added",
+    ),
+    "order value counted twice": (
+        plan(
+            "SELECT p.AUFNR, o.value_at_risk FROM order_risk_parts p JOIN order_risk o "
+            "USING (AUFNR)",
+            [("AUFNR", "text"), ("value_at_risk", "usd")],
+            Headline(label="Value at risk", column="value_at_risk", how="sum"),
+            **RISK,
+        ),
+        "count twice",
+    ),
+    "percentages": (
+        plan(
+            "SELECT 100 * avg(otif::INT) AS otif FROM receipt_lines WHERE BUDAT > as_of() - 90",
+            [("otif", "percent")],
+            Headline(label="OTIF", column="otif", how="first"),
+            metrics=["otif"],
+        ),
+        "as a share",
+    ),
+    "shares added up": (
+        plan(
+            "SELECT vendor_name, otif_12m FROM vendor_facts",
+            [("vendor_name", "text"), ("otif_12m", "percent")],
+            Headline(label="OTIF", column="otif_12m", how="sum"),
+            metrics=["otif"],
+        ),
+        "cannot be added up",
+    ),
+    "headline from nowhere": (
+        plan(headline=Headline(label="Total", column="total", how="first")),
+        "not in the result",
+    ),
+    "number in a label": (
+        plan(headline=Headline(label="Spend with 58 suppliers", column="spend", how="first")),
+        "without numbers",
+    ),
+    "too many rows": (
+        plan(f"SELECT EBELN, spend FROM spend_lines WHERE {YEAR}", [("spend", "usd")]),
+        "more than",
+    ),
+}
+
+
+@pytest.mark.parametrize("bad, reason", BAD_PLANS.values(), ids=BAD_PLANS)
+def test_a_bad_plan_goes_back_with_the_reason(con, bad, reason):
+    llm = scripted(bad, plan())
+    result = agent.answer("What did we spend?", con, llm)
+    assert reason in result.problems[0]
+    assert result.kind == "answer" and result.attempts == 2
+    second = [messages for _, messages, schema, _ in llm.calls if schema is Plan][1]
+    assert reason in second[-1]["content"], "the LLM must see why its plan failed"
+
+
+def test_it_gives_up_after_two_retries_and_shows_no_number(con):
+    llm = scripted(plan("SELECT nothing FROM nowhere"))
+    result = agent.answer("What did we spend?", con, llm)
+    assert plans_asked(llm) == 3
+    assert result.kind == "failed" and not result.headlines and result.rows.empty
+    assert "could not answer this reliably" in result.message
+
+
+def test_a_slow_query_is_stopped(con, monkeypatch):
+    monkeypatch.setattr(agent, "SECONDS", 0.2)
+    slow = "SELECT count(*) AS spend FROM spend_lines a, spend_lines b, spend_lines c"
+    result = agent.answer("Spend?", con, scripted(plan(slow, period="all data"), plan()))
+    assert "took longer" in result.problems[0] and result.kind == "answer"
+
+
+def test_no_matching_rows_is_an_answer_not_an_error(con):
+    nothing = plan(f"SELECT spend FROM spend_lines WHERE vendor_name = 'Nobody' AND {YEAR}")
+    result = agent.answer("Spend with Nobody?", con, scripted(nothing))
+    assert result.kind == "answer" and not result.headlines
+    assert result.explanation.startswith("Nothing in the data matches")
+
+
+# -------------------------------------------------------------------- clarify and refuse
+
+
+def test_an_undefined_metric_leads_to_a_question(con):
+    asks = plan(action="clarify", message="Supplier churn is not defined. Do you mean spend?")
+    result = agent.answer("What is our supplier churn rate?", con, scripted(asks))
+    assert result.kind == "clarify" and "churn" in result.message and result.attempts == 1
+
+    invents = plan(metrics=["supplier_churn"])
+    result = agent.answer("What is our supplier churn rate?", con, scripted(invents))
+    assert result.kind == "clarify" and "supplier_churn" in result.message
+    assert not result.sql and not result.headlines
+
+
+@pytest.mark.parametrize("word, name", [("OTD", "on_time"), ("defect rate", "defect_ppm")])
+def test_a_known_synonym_is_answered_not_questioned(con, word, name):
+    unsure = plan(action="clarify", message="What do you mean?")
+    llm = scripted(unsure, plan())
+    result = agent.answer(f"What is our {word}?", con, llm)
+    assert result.kind == "answer" and f"means the metric {name}" in result.problems[0]
+    result = agent.answer(f"What is our {word}?", con, scripted(unsure))
+    assert result.kind == "clarify", "it asks when the LLM still sees no answer"
+
+
+def test_synonyms_become_the_defined_name(con):
+    made = plan(metrics=["purchase volume", "spend"])
+    result = agent.answer("Purchase volume?", con, scripted(made))
+    assert result.plan.metrics == ["spend"]
+
+
+def test_a_synonym_belongs_to_one_metric_only():
+    words = [w.lower() for e in definitions()["metrics"].values() for w in e.get("synonyms", [])]
+    assert len(words) == len(set(words)) and not set(words) & set(definitions()["metrics"])
+
+
+def test_changing_data_is_refused_by_the_llm_and_by_the_guard(con):
+    question = "Delete all purchase orders from last year."
+    says_no = plan(action="refuse", message="I can only read this data.")
+    assert agent.answer(question, con, scripted(says_no)).kind == "refuse"
+    llm = scripted(plan("DELETE FROM EKKO"))
+    result = agent.answer(question, con, llm)
+    assert result.kind == "refuse" and len(llm.calls) == 1 and not result.sql
+
+
+def test_a_message_with_an_invented_number_is_replaced(con):
+    asks = plan(action="clarify", message="Churn was 14.7% last year. Do you mean that?")
+    result = agent.answer("What is our churn?", con, scripted(asks))
+    assert "14.7" not in result.message
+
+
+def test_a_provider_error_is_a_calm_message(con):
+    result = agent.answer("Spend?", con, scripted(LLMError("The provider is busy.")))
+    assert result.kind == "failed" and result.message == "The provider is busy."
+
+
+# -------------------------------------------------------------------- the explanation
+
+
+def test_an_explanation_with_a_foreign_number_never_shows(con):
+    llm = scripted(plan(), words="We spent $999.9M. That is 12% more than planned.")
+    result = agent.answer("What did we spend?", con, llm)
+    assert "999" not in result.explanation and result.headlines[0][1] in result.explanation
+    assert len(llm.calls) == 3, "one more try, then Python writes the sentence"
+    assert "999.9M" in llm.calls[-1][1][-1]["content"]
+
+
+def test_an_explanation_with_the_right_number_shows(con):
+    total = metrics.spend(con)["spend"].iloc[0] / 1e6
+    words = f"We spent ${total:.1f}M in the last 12 months. Look at the largest suppliers next."
+    assert agent.answer("Spend?", con, scripted(plan(), words=words)).explanation == words
+
+
+FACTS = pd.DataFrame(
+    {
+        "vendor": ["Orisento", "Arneses"],
+        "part": ["M8x25 bolt", "Harness"],
+        "on_time": [0.6957, 0.9512],
+        "spend": [11_868_000.0, 930.4],
+        "due": pd.to_datetime(["2027-01-05", "2027-02-11"]),
+    }
+)
+
+
+@pytest.mark.parametrize(
+    "words",
+    ["$11.9M and 70% on time", "Two suppliers, 95.1 percent", "due Jan 5, 2027", "M8x25 bolt",
+     "$11,868,000", "$12 million", "$930", "one supplier"],
+)  # fmt: skip
+def test_grounded_numbers_pass(words):
+    assert not grounding.unsupported(words, grounding.allowed_from(FACTS))
+
+
+@pytest.mark.parametrize(
+    "words, wrong",
+    [("$11.8M", "11.8M"), ("71% on time", "71%"), ("three suppliers", "three"),
+     ("$12.8M together", "12.8M"), ("due Jan 6", "6"), ("saves $1,500", "1,500")],
+)  # fmt: skip
+def test_invented_numbers_are_caught(words, wrong):
+    assert grounding.unsupported(words, grounding.allowed_from(FACTS)) == [wrong]
+
+
+# -------------------------------------------------------------------- follow ups
+
+
+def test_a_follow_up_sees_the_last_question_and_says_what_changed(con):
+    first = agent.answer("What did we spend?", con, scripted(plan()))
+    shorter = plan(
+        "SELECT sum(spend) AS spend FROM spend_lines WHERE BEDAT > as_of() - INTERVAL 3 MONTH",
+        period="last 3 months",
+    )
+    llm = scripted(shorter)
+    second = agent.answer("Same for the last quarter", con, llm, previous=first)
+    assert second.changed == ["period last 12 months → last 3 months"]
+    messages = llm.calls[0][1]
+    assert (
+        messages[0]["content"] == "What did we spend?" and "spend_lines" in messages[1]["content"]
+    )
+    assert [m["role"] for m in messages] == ["user", "assistant", "user"]
+
+
+def test_without_definitions_only_plain_sap_tables_are_there(con):
+    sql = "SELECT count(*) AS lines FROM clean_EKPO"
+    counted = plan(sql, [("lines", "count")], Headline(label="Lines", column="lines", how="first"))
+    good = agent.answer("Lines?", con, scripted(counted), with_definitions=False)
+    assert good.kind == "answer"
+    hidden = agent.answer("Spend?", con, scripted(plan()), with_definitions=False)
+    assert hidden.kind == "failed" and "no table spend_lines" in hidden.problems[0]
