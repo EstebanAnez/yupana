@@ -14,7 +14,7 @@ Hackathon: ForgeHacks December 2026, Open Innovation track. Judged equally on im
 
 ## 1. Data model (synthetic, SAP style)
 
-Company: Northline Motors, a fictional electric vehicle maker ramping production. Two years of history ending today. Currency USD. One plant (WERKS = NL01).
+Company: Kestrova Motors, a fictional electric vehicle maker ramping production. Two years of history ending today. Currency USD. One plant (WERKS = NL01).
 
 Write each table as Parquet in data/raw/ and register DuckDB views over them in engine/db.py.
 
@@ -40,7 +40,7 @@ Open POs: items with EINDT in the future and no goods receipt yet.
 
 Raw vs clean: engine/db.py registers raw views (exactly as generated, errors included) and clean_* views (duplicate vendors merged, flagged lines left out per data/metrics.yaml data_quality_checks). Clean views keep every row and blank the bad field (NETPR or BUDAT) with a flag column beside it. The as_of() macro returns the date the data was generated for and replaces CURRENT_DATE. Metrics and the AI analyst use clean views. The Data health page uses raw views.
 
-Categories (MATKL): BATT battery cells and modules, PWR power electronics, SENS sensors (lidar, radar, cameras), COMP compute and chips, HARN wiring harnesses, SEAT seating and interior, GLAS glass, CAST castings and body structures, FAST fasteners, THRM thermal, TIRE tires and wheels, PACK packaging, MRO maintenance and supplies, ITSW IT and software. MRO and ITSW are non addressable for spend under management. Two more groups hold what Northline builds and never buys: VEHC vehicles and SUBA subassemblies.
+Categories (MATKL): BATT battery cells and modules, PWR power electronics, SENS sensors (lidar, radar, cameras), COMP compute and chips, HARN wiring harnesses, SEAT seating and interior, GLAS glass, CAST castings and body structures, FAST fasteners, THRM thermal, TIRE tires and wheels, PACK packaging, MRO maintenance and supplies, ITSW IT and software. MRO and ITSW are non addressable for spend under management. Two more groups hold what Kestrova builds and never buys: VEHC vehicles and SUBA subassemblies.
 
 Realism: log normal prices per category, realistic part names (for example "LFP cell 280Ah", "Front radar module 77GHz", "M8x25 flange bolt zinc"), seasonality in volumes, lead times by vendor region (domestic 2 to 4 weeks, Mexico 3 to 6, Asia 8 to 14), vendor names that sound real but are invented.
 

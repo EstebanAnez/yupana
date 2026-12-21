@@ -1,4 +1,4 @@
-"""Hand written master data for the fictional company Northline Motors.
+"""Hand written master data for the fictional company Kestrova Motors.
 
 Every company, person and product name here is invented.
 """
@@ -332,14 +332,14 @@ RADAR_PART = "Front radar module 77GHz"  # story 5
 HARNESS_PART = "Premium audio harness 14 speaker"  # stories 5 and 6
 
 VEHICLES = [
-    ("Northline Tern hatchback standard range", 38400),
-    ("Northline Tern hatchback long range", 43900),
-    ("Northline Vela sedan long range", 49800),
-    ("Northline Pallas SUV long range AWD", 58600),
-    ("Northline Pallas SUV standard range", 51200),
-    ("Northline Vela sedan performance", 61500),
+    ("Kestrova Tern hatchback standard range", 38400),
+    ("Kestrova Tern hatchback long range", 43900),
+    ("Kestrova Vela sedan long range", 49800),
+    ("Kestrova Pallas SUV long range AWD", 58600),
+    ("Kestrova Pallas SUV standard range", 51200),
+    ("Kestrova Vela sedan performance", 61500),
 ]
-RADAR_VEHICLE = "Northline Pallas SUV long range AWD"
+RADAR_VEHICLE = "Kestrova Pallas SUV long range AWD"
 
 SUBASSEMBLIES = [
     ("Battery pack assembly 82 kWh", 8900, ("BATT", "THRM", "HARN", "CAST", "FAST", "PWR")),

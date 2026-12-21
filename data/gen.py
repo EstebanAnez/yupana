@@ -1,4 +1,4 @@
-"""Generate the synthetic SAP style tables for Northline Motors.
+"""Generate the synthetic SAP style tables for Kestrova Motors.
 
 Run: uv run python -m data.gen [--as-of YYYY-MM-DD]
 
@@ -788,7 +788,7 @@ def default_as_of() -> date:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Generate the Northline Motors SAP tables.")
+    parser = argparse.ArgumentParser(description="Generate the Kestrova Motors SAP tables.")
     parser.add_argument("--as-of", type=date.fromisoformat, default=default_as_of())
     args = parser.parse_args()
     tables = write(args.as_of)
