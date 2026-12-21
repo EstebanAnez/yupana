@@ -409,10 +409,7 @@ def negotiation(con, weights: Weights) -> pd.DataFrame:
     ranked = scores.negotiation_priority(con, dict(weights))
     sql = ranked.attrs["sql"]
     factors = [name for name, _ in weights]
-    ranked["reasons"] = [
-        " · ".join(scores.factor_words(row, name) for name in scores.top_reasons(row, 3))
-        for row in ranked.to_dict("records")
-    ]
+    ranked["reasons"] = [scores.reason_words(row) for row in ranked.to_dict("records")]
     ranked["factors"] = [
         [(name, scores.factor_words(row, name), row[f"points_{name}"]) for name in factors]
         for row in ranked.to_dict("records")

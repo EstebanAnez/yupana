@@ -43,12 +43,13 @@ def kraljic(quadrants: pd.DataFrame, names: dict[str, str]) -> go.Figure:
             text=rows["category_name"].str.split(" ").str[0], textposition="top center",
             marker={"size": 13, "color": color}, showlegend=False, cliponaxis=False,
             customdata=rows[["category_name", "vendors", "approach"]],
-            hovertemplate="%{customdata[0]}<br>%{y:.1%} of spend, supply risk %{x:.2f}"
+            hovertemplate="%{customdata[0]}<br>%{y:.1%} of addressable spend, supply risk %{x:.2f}"
             "<br>%{customdata[1]} suppliers<br>Approach: %{customdata[2]}<extra></extra>",
         )  # fmt: skip
     line = {"dash": "dash", "width": 1, "color": NEUTRAL}
-    fig.add_vline(x=x, line=line)
-    fig.add_hline(y=y, line=line)
+    label = {"annotation_text": "median", "annotation_font": {"size": 12, "color": NEUTRAL}}
+    fig.add_vline(x=x, line=line, annotation_position="bottom right", **label)
+    fig.add_hline(y=y, line=line, annotation_position="bottom right", **label)
     corners = {
         "strategic": (1, 1),
         "leverage": (0, 1),
@@ -62,7 +63,7 @@ def kraljic(quadrants: pd.DataFrame, names: dict[str, str]) -> go.Figure:
             showarrow=False, font={"size": 13, "color": NEUTRAL},
         )  # fmt: skip
     fig.update_xaxes(title="Supply risk (0 low, 1 high)", range=[-0.05, 1.05])
-    fig.update_yaxes(title="Share of spend", tickformat=".0%", rangemode="tozero")
+    fig.update_yaxes(title="Share of addressable spend", tickformat=".0%", rangemode="tozero")
     return fig
 
 

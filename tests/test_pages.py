@@ -241,6 +241,7 @@ def test_page_shows_the_engine_numbers(app, con, page, kpis):
         ("data_health", "No flagged records match these filters."),
         ("supply_risk", "No orders at risk in the next 30 days for these filters."),
         ("spend", "No purchase orders match these filters."),
+        ("suppliers", "No supplier matches these filters."),
     ],
 )
 def test_page_says_why_it_is_empty(app, page, words):
@@ -320,6 +321,37 @@ def test_a_weight_slider_changes_the_ranking_and_reset_brings_it_back(app, con):
     assert first() == text.short_name(worst) != top
     next(b for b in app.button if b.label == "Reset weights").click().run()
     assert first() == top and not app.exception
+
+
+def test_all_weights_at_zero_fall_back_to_the_defaults(app, con):
+    show(app, "suppliers")
+    for name in scores.default_weights():
+        app.slider(key=f"weight_{name}").set_value(0)
+    app.run()
+    top = scores.negotiation_priority(con)["vendor_name"][0]
+    assert app.metric[0].value == text.short_name(top) and not app.exception
+    assert any("default weights are used" in c.value for c in app.caption)
+
+
+def test_own_weights_are_named_and_kept_in_the_drawers_of_other_pages(app, con):
+    show(app, "suppliers")
+    app.slider(key="weight_annual_spend").set_value(100).run()
+    assert any("own weights" in c.value for c in app.caption)
+    weights = tuple(
+        (n, 1.0 if n == "annual_spend" else w) for n, w in scores.default_weights().items()
+    )
+    top = queries.negotiation(con, weights).iloc[0]
+    show(app, "supply_risk")
+    app.session_state["drawer"] = ("supplier", top["LIFNR"], "Priority")
+    app.run()
+    assert any(f"{top['score']:.1f} of 100 points" in m.value for m in app.markdown)
+
+
+def test_a_link_brings_the_weights_along(app):
+    app.query_params["weight_annual_spend"] = "100"
+    show(app, "suppliers")
+    assert app.slider(key="weight_annual_spend").value == 100
+    assert any("own weights" in c.value for c in app.caption)
 
 
 def test_the_priority_tab_explains_the_score(app, con):

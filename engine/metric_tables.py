@@ -316,10 +316,7 @@ def vendor_facts(con, risky_parts: pd.DataFrame, drifting: pd.DataFrame) -> pd.D
         LEFT JOIN clean_T023T c USING (MATKL)
     """).df()  # fmt: skip
     ranked = scores.negotiation_priority(con)
-    ranked["negotiation_reasons"] = [
-        " · ".join(scores.factor_words(row, name) for name in scores.top_reasons(row, 3))
-        for row in ranked.to_dict("records")
-    ]
+    ranked["negotiation_reasons"] = [scores.reason_words(row) for row in ranked.to_dict("records")]
     top = metrics.supplier_concentration(con)["top_vendors"].iloc[0]
     ranked["top_20_percent"] = ranked["annual_spend"].rank(ascending=False, method="first") <= top
     trend = metrics.price_trend_12m(con, by="vendor")[["LIFNR", "price_trend_12m"]]

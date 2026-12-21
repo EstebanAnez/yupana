@@ -4,13 +4,15 @@ import streamlit as st
 
 from ui import charts, data, drawers, parts, queries, text
 from ui.filters import filter_bar
-from ui.weights import weight_sliders
+from ui.weights import are_custom, weight_sliders
 
 
 def page() -> None:
     parts.title_row("Suppliers", "Who should we talk to first, and what is the approach?")
     kpis = st.container()
-    filters = filter_bar("Scores always compare all suppliers over 12 months")
+    filters = filter_bar(
+        "Filters choose the suppliers. Spend and scores here always cover 12 months"
+    )
     heading = st.container()
     table = st.container()
     result = data.load(queries.suppliers, filters, weight_sliders())
@@ -18,6 +20,10 @@ def page() -> None:
     with kpis:
         _kpis(result)
     heading.markdown("#### Negotiation priority")
+    if are_custom():
+        heading.caption(
+            ":material/tune: With your own weights. The Analyst page uses the default weights."
+        )
     with table:
         _ranking(ranked)
     _kraljic(result["quadrants"])
@@ -44,7 +50,8 @@ def _kpis(result: dict) -> None:
             {
                 "label": "Suppliers without agreement",
                 "value": f"{missing}",
-                "help": "Neither a contract nor a valid info record.",
+                "help": "Neither a contract nor a valid info record. Counts all categories, also "
+                "maintenance and IT.",
             }
             | parts.note(f"{text.money(missing_spend)} spend in 12 months"),
             {
@@ -58,7 +65,9 @@ def _kpis(result: dict) -> None:
                 "value": f"{len(strategic)} of {len(quadrants)}",
                 "help": parts.definition("kraljic_quadrant"),
             }
-            | parts.note(f"{text.percent(strategic['profit_impact'].sum(), 0)} of spend"),
+            | parts.note(
+                f"{text.percent(strategic['profit_impact'].sum(), 0)} of addressable spend"
+            ),
         ]
     )
 
@@ -79,9 +88,11 @@ def _ranking(ranked) -> None:
                 help=parts.definition("negotiation_priority"),
             ),
             "reasons": st.column_config.TextColumn(
-                "Main reasons", width=290, help="What adds the most points, largest first"
+                "Main reasons", width=270, help="What adds the most points, largest first"
             ),
-            "annual_spend": parts.money_column("Spend", help=parts.definition("spend"), width=100),
+            "annual_spend": parts.money_column(
+                "Spend, 12 months", help=parts.definition("spend"), width=120
+            ),
             "contract": st.column_config.TextColumn(
                 "Contract", help=parts.definition("contract_status"), width=110
             ),
@@ -106,7 +117,11 @@ def _kraljic(quadrants) -> None:
     left, right = st.columns([1.1, 1])
     with left:
         names = [name.split(" ")[0] for name in strategic]
-        title = f"{', '.join(names)}: high spend and hard to replace, so partner with these"
+        title = (
+            f"{', '.join(names)}: high spend and hard to replace, so partner with these"
+            if names
+            else "No category is both high in spend and hard to replace"
+        )
         charts.draw(charts.kraljic(quadrants, text.QUADRANTS), title, key="kraljic", height=430)
     with right:
         shown = quadrants.assign(
@@ -121,7 +136,9 @@ def _kraljic(quadrants) -> None:
                     "Category", help="T023T.WGBEZ", width=165
                 ),
                 "quadrant": st.column_config.TextColumn("Quadrant and approach", width=165),
-                "profit_impact": parts.percent_column("Spend", width=60),
+                "profit_impact": parts.percent_column(
+                    "Spend", width=60, help="Share of addressable spend, 12 months"
+                ),
                 "vendors": st.column_config.NumberColumn("Suppliers", width=70),
                 "single_source_share": parts.percent_column(
                     "One source", width=80, help="Share of spend on parts with a single supplier"

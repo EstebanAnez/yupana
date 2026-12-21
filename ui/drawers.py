@@ -298,7 +298,10 @@ def _supplier_priority(lifnr: str) -> None:
         hide_index=True,
         row_height=parts.ROW_HEIGHT,
     )
-    st.caption("Points compare this supplier with all others: the highest value gets full weight.")
+    st.caption(
+        "Points are the weight of a factor times the share of suppliers with a lower value. "
+        "Suppliers with the same value get the same points."
+    )
     parts.how_calculated({"negotiation_priority": ranked.attrs.get("sql", "")})
 
 

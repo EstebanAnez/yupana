@@ -10,7 +10,7 @@ import pandas as pd
 from duckdb import DuckDBPyConnection
 
 from engine import metrics
-from engine.config import definitions
+from engine.config import definitions, param
 from engine.sql import query
 
 
@@ -30,7 +30,9 @@ def negotiation_priority(
     unknown = set(weights) - set(default_weights())
     if unknown or min(weights.values()) < 0:
         raise ValueError(f"Weights must be zero or more, for {list(default_weights())}")
-    total = sum(weights.values()) or 1.0
+    total = sum(weights.values())
+    if total == 0:
+        raise ValueError("At least one weight must be above zero")
     share = {name: weight / total for name, weight in weights.items()}
 
     spend = metrics.spend(con, by="vendor").attrs["sql"]
@@ -40,8 +42,10 @@ def negotiation_priority(
     by_part = metrics.spend(con, by=["vendor", "material"]).attrs["sql"]
     otif = metrics.otif(con, by="vendor").attrs["sql"]
     ppm = metrics.defect_ppm(con, by="vendor").attrs["sql"]
+    everyone = metrics.defect_ppm(con).attrs["sql"]
     points = ",\n            ".join(
-        f"100 * {share[name]:.6f} * percent_rank() OVER (ORDER BY {name}) AS points_{name}"
+        f"100 * {share[name]:.6f} * percent_rank() OVER (ORDER BY coalesce({name}, 0)) "
+        f"AS points_{name}"
         for name in share
     )
     score = " + ".join(f"points_{name}" for name in share)
@@ -61,10 +65,11 @@ def negotiation_priority(
                 CASE WHEN c.contract_status = 'expiring' THEN 1
                     WHEN c.contract_status = 'none' AND i.LIFNR IS NULL THEN 1
                     ELSE 0 END AS contract_gap_or_expiring,
-                coalesce(t.price_trend_12m, 0) AS price_trend_12m,
+                t.price_trend_12m,
                 coalesce(d.price_spread, 0) AS price_spread,
                 o.otif, coalesce(1 - o.otif, 0) AS poor_otif,
-                q.defect_ppm, coalesce(q.defect_ppm, 0) AS high_defect_ppm
+                q.defect_ppm, coalesce(q.defect_ppm, 0) AS high_defect_ppm,
+                (SELECT defect_ppm FROM ({everyone})) AS average_defect_ppm
             FROM spend s JOIN contracts c USING (LIFNR) LEFT JOIN trend t USING (LIFNR)
             LEFT JOIN spread d USING (LIFNR) LEFT JOIN otif o USING (LIFNR)
             LEFT JOIN ppm q USING (LIFNR)
@@ -82,10 +87,18 @@ def negotiation_priority(
 
 
 def top_reasons(row: Mapping, count: int = 2) -> list[str]:
-    """The factors that add the most points to one vendor's score, largest first."""
+    """The factors that add the most points to one vendor's score, largest first.
+
+    Good values are left out: "OTIF 96%" is no reason to renegotiate, whatever points it adds.
+    """
+    good = {
+        "price_trend_12m": not row["price_trend_12m"] >= 0.0005,  # shown as +0.1% or more
+        "poor_otif": not row["otif"] < param("negotiation_priority", "otif_target"),
+        "high_defect_ppm": not row["defect_ppm"] > row["average_defect_ppm"],
+    }
     points = {name: row[f"points_{name}"] for name in default_weights()}
     ranked = sorted(points, key=points.get, reverse=True)
-    return [name for name in ranked if points[name] > 0][:count]
+    return [name for name in ranked if points[name] > 0 and not good.get(name)][:count]
 
 
 def factor_words(row: dict, factor: str) -> str:
@@ -94,17 +107,22 @@ def factor_words(row: dict, factor: str) -> str:
         return f"#{row['spend_rank']} by spend"
     if factor == "contract_gap_or_expiring":
         if row["contract_status"] == "expiring":
-            return f"Contract ends in {row['days_left']:.0f} days"
+            return f"Expires in {row['days_left']:.0f} days"
         return "No agreement" if row[factor] else "Has an agreement"
     if factor == "price_trend_12m":
-        return f"Prices {row[factor]:+.1%}"
+        return "No price history" if pd.isna(row[factor]) else f"Prices {row[factor]:+.1%}"
     if factor == "price_spread":
         return f"Price spread {row[factor]:.0%}" if row[factor] else "No second source to compare"
     if factor == "poor_otif":
         return "No deliveries yet" if pd.isna(row["otif"]) else f"OTIF {row['otif']:.0%}"
     if pd.isna(row["defect_ppm"]):
         return "Not inspected"
-    return f"{row['defect_ppm']:,.0f} defects per million"
+    return f"{row['defect_ppm']:,.0f} PPM defects"
+
+
+def reason_words(row: Mapping) -> str:
+    """The three main reasons for a score in one line."""
+    return " · ".join(factor_words(row, name) for name in top_reasons(row, 3))
 
 
 def kraljic_quadrant(con: DuckDBPyConnection) -> pd.DataFrame:

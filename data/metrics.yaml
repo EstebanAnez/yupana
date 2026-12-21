@@ -217,7 +217,8 @@ metrics:
       price_spread: 0.10
       poor_otif: 0.10
       high_defect_ppm: 0.05
-    notes: Show each factor's contribution as the reason. Percentile rank is the share of the other vendors with a lower value, so the lowest value adds 0. Vendors are those bought from in the last 12 months. contract_gap_or_expiring is 1 when the vendor has neither a contract nor a valid info record (story 1), or its contract is expiring. price_spread for a vendor is the price_spread of its materials weighted by spend, 0 for a material with one source. poor_otif is 1 - otif. A vendor without receipts or inspections gets 0 for that factor.
+    params: {otif_target: 0.90}
+    notes: Show each factor's contribution as the reason, largest first. Prices that did not rise, an OTIF at or above the target, and a defect rate at or below the average of all vendors are never named as a reason, even when they add points. Percentile rank is the share of the other vendors with a lower value, so the lowest value adds 0. Vendors are those bought from in the last 12 months. contract_gap_or_expiring is 1 when the vendor has neither a contract nor a valid info record (story 1), or its contract is expiring. price_spread for a vendor is the price_spread of its materials weighted by spend, 0 for a material with one source. poor_otif is 1 - otif. A vendor without receipts, inspections or a price trend gets 0 for that factor before ranking. At least one weight must be above 0.
     unit: points, 0 to 100
     grain: vendor
 

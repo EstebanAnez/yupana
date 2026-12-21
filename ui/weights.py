@@ -11,10 +11,15 @@ def _default(name: str) -> int:
 
 
 def current_weights() -> queries.Weights:
-    return tuple(
-        (name, st.session_state.get(f"weight_{name}", _default(name)) / 100)
-        for name in default_weights()
-    )
+    """The sliders' weights. All sliders at zero rank nobody, so then the defaults count."""
+    picked = {n: st.session_state.get(f"weight_{n}", _default(n)) for n in default_weights()}
+    if not any(picked.values()):
+        picked = {name: _default(name) for name in picked}
+    return tuple((name, weight / 100) for name, weight in picked.items())
+
+
+def are_custom() -> bool:
+    return current_weights() != tuple((n, _default(n) / 100) for n in default_weights())
 
 
 def _reset() -> None:
@@ -28,9 +33,12 @@ def weight_sliders() -> queries.Weights:
         for index, name in enumerate(default_weights()):
             columns[index % 3].slider(
                 text.FACTORS[name], 0, 100, _default(name), step=5, format="%d%%",
-                key=f"weight_{name}", persist_state="session",
+                key=f"weight_{name}", bind="query-params", persist_state="session",
             )  # fmt: skip
         with st.container(horizontal=True, vertical_alignment="center"):
             st.button("Reset weights", on_click=_reset)
-            st.caption("Weights are scaled to add up to 100%. The table changes right away.")
+            if any(st.session_state[f"weight_{name}"] for name in default_weights()):
+                st.caption("Weights are scaled to add up to 100%. The table changes right away.")
+            else:
+                st.caption("All weights are zero, so the default weights are used.")
     return current_weights()
