@@ -3,7 +3,7 @@
 import duckdb
 import pytest
 
-from engine import config, metrics, quality
+from engine import config, db, metrics, quality
 from tests.conftest import day
 
 LINE_CHECKS = ["price_unit_error", "gr_before_po", "missing_schedule_line"]
@@ -122,3 +122,11 @@ def test_total_spend_at_stake_counts_each_line_once(one_world):
     total = quality.spend_at_stake(con)
     assert total["spend_at_stake"] == pytest.approx(lines[keep]["spend"].sum())
     assert total["expected_spend"] < total["spend_at_stake"]
+
+
+def test_a_second_connection_is_locked_down_too(one_world):
+    """The app opens a new connection while the old one may still be alive."""
+    with db.connect(one_world.raw_dir) as con:
+        assert con.execute("SELECT count(*) FROM EKPO").fetchall()[0][0] > 0
+        with pytest.raises(duckdb.Error):
+            con.execute("SET enable_external_access = true")

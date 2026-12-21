@@ -150,7 +150,7 @@ def run_all_checks(con: DuckDBPyConnection) -> dict[str, CheckResult]:
 
 def spend_at_stake(con: DuckDBPyConnection) -> dict:
     """Spend on all flagged lines, each counted once, as keyed and at normal prices."""
-    row = query(
+    rows = query(
         con,
         """
         WITH flagged AS (
@@ -165,13 +165,14 @@ def spend_at_stake(con: DuckDBPyConnection) -> dict:
         FROM flagged JOIN EKPO p USING (EBELN, EBELP)
         LEFT JOIN dq_price_unit_error e USING (EBELN, EBELP)
         """,
-    ).iloc[0]
-    return {name: float(row[name]) for name in ("spend_at_stake", "expected_spend")}
+    )
+    totals = {name: float(rows[name][0]) for name in ("spend_at_stake", "expected_spend")}
+    return totals | {"sql": rows.attrs["sql"]}
 
 
 def data_health_score(con: DuckDBPyConnection) -> dict:
     """Share of 12 month PO lines that pass every check."""
-    total, flagged = query(
+    rows = query(
         con,
         """
         SELECT count(*), count(f.EBELN)
@@ -180,8 +181,14 @@ def data_health_score(con: DuckDBPyConnection) -> dict:
             ON f.EBELN = p.EBELN AND f.EBELP = p.EBELP
         WHERE k.BSTYP = 'F' AND k.BEDAT > as_of() - INTERVAL 12 MONTH AND k.BEDAT <= as_of()
     """,
-    ).iloc[0]
-    return {"score": 1 - flagged / total, "flagged_lines": flagged, "total_lines": total}
+    )
+    total, flagged = rows.iloc[0]
+    return {
+        "score": 1 - flagged / total,
+        "flagged_lines": flagged,
+        "total_lines": total,
+        "sql": rows.attrs["sql"],
+    }
 
 
 def duplicate_vendor_rank(con: DuckDBPyConnection) -> pd.DataFrame:

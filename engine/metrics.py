@@ -168,15 +168,19 @@ def pareto_curve(con, months: int | None = 12, only: Only = None) -> pd.DataFram
 
 def supplier_concentration(con, months: int | None = 12, only: Only = None) -> pd.DataFrame:
     curve = pareto_curve(con, months, only)
+    if curve.empty:
+        return pd.DataFrame(columns=["supplier_concentration", "top_vendors", "vendors"])
     share = param("supplier_concentration", "top_vendor_share")
     top = max(1, round(len(curve) * share))
-    return pd.DataFrame(
+    result = pd.DataFrame(
         {
             "supplier_concentration": [curve["cumulative_share"].iloc[top - 1]],
             "top_vendors": [top],
             "vendors": [len(curve)],
         }
     )
+    result.attrs["sql"] = curve.attrs["sql"]
+    return result
 
 
 # -------------------------------------------------------------------- savings and prices

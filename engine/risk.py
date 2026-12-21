@@ -105,6 +105,7 @@ def production_order_risk(con: DuckDBPyConnection) -> pd.DataFrame:
     `reasons` can be empty: the part is short but nothing is wrong with its vendor.
     """
     rows = _short_components(con)
+    sql = rows.attrs["sql"]
     delivery = metrics.on_time(con, by="vendor", days=int(_risk("recent_days")))
     trend = metrics.lead_time_trend(con)
     contracts = metrics.contract_status(con, by="material")
@@ -123,6 +124,7 @@ def production_order_risk(con: DuckDBPyConnection) -> pd.DataFrame:
     }
     order = definitions()["metrics"]["production_order_risk"]["reasons"]
     rows["reasons"] = [[r for r in order if flags[r][i]] for i in rows.index]
+    rows.attrs["sql"] = sql
     return rows
 
 
@@ -153,3 +155,20 @@ def risk_summary(con: DuckDBPyConnection, details: pd.DataFrame | None = None) -
     return orders.sort_values(
         ["at_risk", "GSTRP", "AUFNR"], ascending=[False, True, True], ignore_index=True
     )
+
+
+def unreceived_lines(con: DuckDBPyConnection, materials: list[str]) -> pd.DataFrame:
+    """PO lines still to be received for these parts: open, overdue or without a promised date."""
+    if not materials:
+        return pd.DataFrame()
+    marks = ", ".join("?" for _ in materials)
+    return con.execute(
+        f"""
+        SELECT u.EBELN, u.EBELP, k.BEDAT, u.LIFNR, v.NAME1 AS vendor_name, u.MATNR,
+            m.MAKTX AS material_name, u.MENGE, u.EINDT, u.state
+        FROM ({UNRECEIVED}) u JOIN clean_EKKO k USING (EBELN)
+        JOIN clean_vendors v ON v.LIFNR = u.LIFNR JOIN clean_MARA m ON m.MATNR = u.MATNR
+        WHERE u.MATNR IN ({marks}) ORDER BY u.EINDT NULLS LAST, u.EBELN, u.EBELP
+        """,
+        materials,
+    ).df()
