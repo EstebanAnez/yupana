@@ -2,6 +2,8 @@
 
 Users are supply chain analysts, buyers and planners who live in SAP (Fiori and classic GUI), Excel or Google Sheets, and Power BI. Yupana should feel like those tools on a good day: familiar layouts, familiar colors, no learning curve. Build every page from these rules.
 
+Brand colors, type and voice: [BRAND.md](BRAND.md). What each brand piece is and how it is built in Streamlit: [UI_DESIGN.md](UI_DESIGN.md). Target screens: [design/](design/). Where this guide and BRAND.md disagree on color, BRAND.md wins.
+
 ## 0. Keep what users like, drop what frustrates them
 
 Users like SAP for its dense, reliable data and Excel for its flexibility. They dislike the clicks, the hunting and the black boxes. Every rule below comes from real complaints about SAP GUI, Fiori, Ariba and Coupa.
@@ -62,15 +64,17 @@ Semantic colors carry meaning, the same meaning everywhere, matching SAP Fiori a
 
 | Meaning | Use for | Color | Icon + word (always with the color) |
 |---|---|---|---|
-| Bad / negative | At risk order, failed check, OTIF below 90%, p chart drift | #BB0000 | 🔴 "At risk" / "Fail" |
-| Warning / critical | Expiring contract, lead time rising, PPM above plant average | #E9730C | 🟠 "Watch" |
-| Good / positive | Covered order, check passed, OTIF at or above target | #107E3E | 🟢 "OK" |
-| Neutral | Everything without a status | #6A6D70 | none |
+| Bad / negative | Production order at risk, and the supplier reasons behind it (late supplier, quality drift) | #BB0000 | Red dot, "At risk" |
+| Warning / critical | Data quality check with findings, expiring contract, lead time rising, OTIF below 90%, PPM above plant average | #E9730C | Orange dot, "Needs review" |
+| Good / positive | Covered order, check passed, OTIF at or above target | #107E3E | Green dot, "OK" |
+| Neutral | No status, or nothing to measure | #6A6D70 | Gray dot, "No data" |
+
+The words are fixed (BRAND.md, Voice 7): At risk, Needs review, OK, No data. Red "At risk" is only for production orders that will stop a line. The app uses no emoji: the icon is a colored dot or a colored chip.
 
 Rules:
 - Never rely on color alone: always pair it with an icon and a word (color blind users, printed screenshots).
 - Use semantic colors only when there is a status. Decoration never uses red, amber or green.
-- One brand accent for buttons, links and the selected state: #0F5C8C (deep blue). Charts use the accent for the main series and grays for context; status colors only when the chart shows status.
+- One brand accent for buttons, links and the selected state: Indigo #2A2470 (BRAND.md). Charts use Indigo for the focus series and gray #C5CDD4 for comparison; status colors only when the chart shows status. Gold #F5B700 marks only a checked answer (the Verified badge), never charts or decoration.
 - Light theme by default (business users and screenshots); dark theme can exist but is not the demo theme.
 
 ## 5. Tables (users judge the app by its tables)
@@ -79,7 +83,7 @@ Use st.dataframe with st.column_config on every table:
 - Money: NumberColumn(format="$%,d") for whole dollars, format="dollar" when cents matter; KPI totals as $1.2M (format the string in Python, or format="compact" in tables).
 - Percent: one decimal ("87.4%"). OTIF and health score can use ProgressColumn.
 - Trends: LineChartColumn sparkline (for example 12 months of OTIF per vendor).
-- Status: a text column with icon + word ("🔴 At risk"), sortable.
+- Status: a colored chip with its word ("At risk", "Needs review", "OK", "No data"), sortable.
 - Dates: "Jan 5, 2027".
 - Headers in plain English; the SAP field goes in the column help tooltip ("PO number", help "EKKO.EBELN"). This shows SAP fluency without making the table hard to read.
 - Default sort = most urgent first (by dollar impact where it exists). Hide the index. Open the drawer from the row's "Open" ButtonColumn.
@@ -96,7 +100,7 @@ Data health
 
 Supply risk
 - KPIs: Orders at risk (next 30 days), Value at risk ($), Short components, Suppliers involved.
-- At risk orders table first: order, start date, product, short component, supplier, reasons as chips (🔴 Late supplier, 🟠 Lead time rising, 🔴 Quality drift, 🟠 No contract), value at risk.
+- At risk orders table first: order, start date, product, short component, supplier, reasons as chips (red Late supplier, orange Lead time rising, red Quality drift, orange No contract), value at risk.
 - The row's "Open" button opens the drawer with the root cause trail drawn as a short left to right chain: Order → Component → Supplier → Reasons, each reason showing its number (on time 95% → 70%, lead time +30%, p chart flag, contract status). Draw it with st.graphviz_chart (rankdir=LR, boxes colored by status) or, if graphviz is unavailable, as a row of st.container(border=True) cards joined by "→". Every box is clickable through a button below the chain ("Open supplier", "Open p chart").
 - Below: supplier lead time trend chart (line per selected supplier, shaded normal range) and on time trend.
 
@@ -136,21 +140,26 @@ Suppliers (if built)
 
 ## 9. Theme (.streamlit/config.toml)
 
+The same block as in BRAND.md, "Streamlit theme":
+
 ```toml
 [theme]
 base = "light"
-primaryColor = "#0F5C8C"
-font = "sans-serif"
+primaryColor = "#2A2470"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F2F2F6"
+textColor = "#17153A"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
+headingFont = "'Space Grotesk':https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
 baseFontSize = 15
 baseRadius = "medium"
 showSidebarBorder = true
-# Semantic colors match section 4, so st.badge, colored markdown and status chips agree with the tables
 redColor = "#BB0000"
 orangeColor = "#E9730C"
 greenColor = "#107E3E"
 grayColor = "#6A6D70"
-# Accent first, then grays, so charts stay calm; status colors are applied explicitly per chart
-chartCategoricalColors = ["#0F5C8C", "#7A8B99", "#A9B4BE", "#5B7A93", "#C5CDD4"]
+chartCategoricalColors = ["#2A2470", "#726EA1", "#7A8B99", "#BFBDD4", "#C5CDD4"]
 ```
 These option names are from the Streamlit config.toml reference for 1.68. If the installed version rejects one, check `uv run streamlit config show` and drop only that line.
 

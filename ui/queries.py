@@ -38,6 +38,14 @@ class Filters:
         return frame.reset_index(drop=True)
 
 
+def health_card(con) -> dict:
+    """The sidebar card on every page: the data health score and the data date."""
+    return {
+        "score": quality.data_health_score(con)["score"],
+        "as_of": con.execute("SELECT as_of()").fetchall()[0][0],
+    }
+
+
 def options(con) -> dict:
     """Choices for the filter bar: key -> name. Only what Kestrova buys."""
 

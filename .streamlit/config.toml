@@ -1,18 +1,22 @@
 [theme]
 base = "light"
-primaryColor = "#0F5C8C"
-font = "sans-serif"
+primaryColor = "#2A2470"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F2F2F6"
+textColor = "#17153A"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
+headingFont = "'Space Grotesk':https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
 baseFontSize = 15
 baseRadius = "medium"
 showSidebarBorder = true
-# Semantic colors match docs/UI.md section 4, so st.badge, colored markdown and status chips agree
-# with the tables
+# Status colors from docs/UI.md section 4, so st.badge, colored markdown and chips agree with tables
 redColor = "#BB0000"
 orangeColor = "#E9730C"
 greenColor = "#107E3E"
 grayColor = "#6A6D70"
-# Accent first, then grays, so charts stay calm; status colors are applied explicitly per chart
-chartCategoricalColors = ["#0F5C8C", "#7A8B99", "#A9B4BE", "#5B7A93", "#C5CDD4"]
+# docs/BRAND.md: Indigo first, then Indigo 400 and grays. Gold never appears in charts
+chartCategoricalColors = ["#2A2470", "#726EA1", "#7A8B99", "#BFBDD4", "#C5CDD4"]
 
 [client]
 # No Deploy button and developer menu for visitors

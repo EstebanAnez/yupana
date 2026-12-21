@@ -2,49 +2,39 @@
 
 import streamlit as st
 
+from ui import brand, data, queries, text
 from ui.data import ensure_data
 
-st.set_page_config(page_title="Yupana", page_icon="🧮", layout="wide", initial_sidebar_state=200)
-# Dense tables need the room: less empty space around the page than Streamlit's default.
-st.html("<style>.stMainBlockContainer {padding: 2.5rem 1rem 3rem}</style>")
+st.set_page_config(
+    page_title="Yupana", page_icon=str(brand.ICON), layout="wide", initial_sidebar_state=248
+)
+st.html(brand.style())
+st.logo(str(brand.LOGO), icon_image=str(brand.MARK), size="large")
 ensure_data()
 
-st.navigation(
-    [
-        st.Page(
-            "views/data_health.py",
-            title="Data health",
-            icon=":material/fact_check:",
-            help="Can we trust the data?",
-            default=True,
-        ),
-        st.Page(
-            "views/supply_risk.py",
-            title="Supply risk",
-            icon=":material/warning:",
-            url_path="supply-risk",
-            help="What will break next month, and why?",
-        ),
-        st.Page(
-            "views/analyst.py",
-            title="Analyst",
-            icon=":material/chat:",
-            url_path="analyst",
-            help="Ask a question in plain English",
-        ),
-        st.Page(
-            "views/spend.py",
-            title="Spend and savings",
-            icon=":material/payments:",
-            url_path="spend",
-            help="Where does the money go?",
-        ),
-        st.Page(
-            "views/suppliers.py",
-            title="Suppliers",
-            icon=":material/handshake:",
-            url_path="suppliers",
-            help="Who should we talk to first?",
-        ),
-    ]
-).run()
+# The demo flow in order. The counter icons number the steps in the sidebar.
+PAGES = [
+    ("views/data_health.py", "Data health", "", "Can we trust the data?"),
+    ("views/supply_risk.py", "Supply risk", "supply-risk", "What breaks next month?"),
+    ("views/analyst.py", "Analyst", "analyst", "Ask in plain English"),
+    ("views/spend.py", "Spend and savings", "spend", "Where does the money go?"),
+    ("views/suppliers.py", "Suppliers", "suppliers", "Who to call first?"),
+]
+page = st.navigation(
+    {
+        "Demo flow": [
+            st.Page(
+                path,
+                title=title,
+                icon=f":material/counter_{number}:",
+                url_path=url or None,
+                help=purpose,
+                default=number == 1,
+            )
+            for number, (path, title, url, purpose) in enumerate(PAGES, start=1)
+        ]
+    }
+)
+card = data.load(queries.health_card)
+st.sidebar.html(brand.health_card(card["score"], text.day(card["as_of"])))
+page.run()
