@@ -686,9 +686,7 @@ def trust(plan: Plan, checked: guard.Checked, rows: pd.DataFrame) -> None:
       by itself, or by a key that keeps it in order, such as its rank (q22); a name by a number or
       a date. Without ORDER BY the first row is any row; sorted by another number it is not the
       top; a rank read from a list is always the first place.
-    - count of a column that already holds counts: one value in every row is the count (a
-      COUNT(...) OVER () beside each row); counts of separate rows made by COUNT(*) add up;
-      different counts of different things, such as suppliers per part, do not.
+    - count or sum of a column that already holds counts: see _count_of_counts.
     """
     unit = {name.lower(): kind for name, kind in units(plan).items()}
     keys = _sorted_by(checked)
@@ -700,21 +698,38 @@ def trust(plan: Plan, checked: guard.Checked, rows: pd.DataFrame) -> None:
             pass
         elif headline.how == "first" and rows[column].nunique() > 1:
             why = _unranked(plan, checked, rows, column, keys, unit)
-        elif (headline.how == "count" and not yes_no(rows[column])
+        elif (headline.how in ("count", "sum") and not yes_no(rows[column])
               and pd.api.types.is_numeric_dtype(rows[column])
               and _is_count(plan, checked, column)):  # fmt: skip
-            if rows[column].nunique() == 1:
-                _read_the_count(plan, checked, headline)
-            elif _adds_up(checked, column):
-                _read_the_count(plan, checked, headline)
-                headline.how = "sum"
-            else:
-                why = "the rows hold counts of different things, which do not add up"
+            why = _count_of_counts(plan, checked, rows, headline)
         if why:
             plan._dropped.append(headline.model_dump() | {"why": why})
         else:
             kept.append(headline)
     plan.headlines = kept
+
+
+def _count_of_counts(plan: Plan, checked: guard.Checked, rows: pd.DataFrame,
+                     headline: Headline) -> str:  # fmt: skip
+    """A count or sum headline on a column of counts, made right or dropped with why.
+
+    Counts of separate rows made by COUNT(*) add up, even when they are equal. One value in every
+    row is the count when COUNT(...) OVER () put it beside each row, or when the query does not
+    count it itself. Counts of different things, such as different suppliers per part, add up to
+    nothing, as a count or as a sum. The sum of a ready made count column is the plan's choice."""
+    column = headline.column
+    made = _made_by(checked, column)
+    counted = made is not None and made.find(exp.Count) is not None
+    if headline.how == "sum" and not counted:
+        return ""
+    if _adds_up(checked, column):
+        _read_the_count(plan, checked, headline)
+        headline.how = "sum"
+        return ""
+    if rows[column].nunique() == 1 and (not counted or made.find(exp.Window) is not None):
+        _read_the_count(plan, checked, headline)
+        return ""
+    return "the rows hold counts of different things, which do not add up"
 
 
 def _unranked(plan, checked, rows, column: str, keys: list[str], unit: dict) -> str:
@@ -772,7 +787,7 @@ def _rows_are(plan: Plan, checked: guard.Checked) -> str:
     by = plan.group_by.strip().lower()
     if by and entity(by) != "row":
         return entity(by)
-    if by and len(by.split()) == 1:
+    if by and len(by.split()) == 1 and not by.endswith("s"):  # "status" has no plural to add
         return by
     tree = checked.tree
     source = tree.args.get("from_") if isinstance(tree, exp.Select) else None

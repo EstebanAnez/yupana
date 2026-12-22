@@ -1375,6 +1375,33 @@ def test_counts_of_separate_lines_add_up(con):
     assert result.headlines == [("PO lines", f"{total:,}")]
 
 
+def test_equal_counts_of_separate_lines_still_add_up(con):
+    """COUNT(*) per group with the same count in every row is not one count beside each row:
+    two categories of 5 lines each are 10 lines, not 5 (found by the review)."""
+    made = plan(
+        f"SELECT MATKL, count(*) AS n FROM (SELECT MATKL FROM spend_lines WHERE {YEAR} "
+        "AND MATKL IN ('FAST', 'BATT') QUALIFY row_number() OVER (PARTITION BY MATKL "
+        "ORDER BY EBELN, EBELP) <= 5) AS l GROUP BY MATKL ORDER BY MATKL",
+        [("MATKL", "text"), ("n", "number")],
+        headline=Headline(label="Lines", column="n", how="count"),
+    )  # fmt: skip
+    result = agent.answer("How many lines by category?", con, scripted(made))
+    assert result.rows["n"].tolist() == [5, 5]
+    assert result.headlines == [("Lines", "10")]
+
+
+def test_a_sum_of_different_counts_is_dropped_like_a_count(con):
+    """Suppliers per part, summed: 268 "fastener suppliers" for 9 (found by the review)."""
+    made = plan(
+        f"SELECT MATNR, count(DISTINCT LIFNR) AS suppliers FROM spend_lines "
+        f"WHERE MATKL = 'FAST' AND {YEAR} GROUP BY MATNR ORDER BY suppliers DESC, MATNR",
+        [("MATNR", "text"), ("suppliers", "count")], group_by="part",
+        headline=Headline(label="Fastener suppliers", column="suppliers", how="sum"),
+    )  # fmt: skip
+    result = agent.answer("How many fastener suppliers?", con, scripted(made))
+    no_headline(result, "parts", "do not add up")
+
+
 def test_a_column_called_a_count_is_not_one_unless_it_is_made_as_one(con):
     made = by_supplier(
         f"SELECT LIFNR, sum(spend) AS line_count FROM spend_lines WHERE {YEAR} GROUP BY LIFNR",
@@ -1441,6 +1468,34 @@ def test_rows_with_no_grouping_are_named_by_their_table(con, sql, things):
                           scripted(made))  # fmt: skip
     n = len(result.rows)
     assert agent.lead(result) == f"Here are the {n} {things} in the last 12 months."
+
+
+def test_a_first_column_that_repeats_does_not_name_the_rows(con):
+    """PO lines of 2 orders read "Here are the 5 purchase orders" (found by the review)."""
+    made = plan(
+        f"SELECT EBELN, EBELP, spend FROM spend_lines WHERE {YEAR} AND EBELN IN (SELECT EBELN "
+        f"FROM spend_lines WHERE {YEAR} GROUP BY EBELN HAVING count(*) > 1 ORDER BY EBELN "
+        "LIMIT 2)",
+        [("EBELN", "text"), ("EBELP", "number"), ("spend", "usd")],
+        headline=Headline(label="Spend", column="spend", how="first"),
+    )  # fmt: skip
+    result = agent.answer("Show me the lines of two orders", con, scripted(made))
+    n = len(result.rows)
+    assert n > 2 and result.rows["EBELN"].nunique() == 2
+    assert agent.lead(result).startswith(f"Here are the {n} PO lines")
+
+
+def test_a_one_word_grouping_ending_in_s_is_not_used_as_a_noun():
+    """group_by "status" read "Here are the 3 status" (found by the review)."""
+    from types import SimpleNamespace
+
+    from ai import checks
+
+    no_table = SimpleNamespace(tree=SimpleNamespace(args={}))
+    made = plan("SELECT 1", [("x", "number")], group_by="status")
+    assert checks._rows_are(made, no_table) == ""
+    made.group_by = "region"
+    assert checks._rows_are(made, no_table) == "region"
 
 
 def test_the_model_is_told_to_count_and_sort_by_what_is_asked():

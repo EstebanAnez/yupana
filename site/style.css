@@ -261,6 +261,11 @@ code {
   order: 2;
 }
 
+.shot {
+  display: block;
+  border-radius: 10px;
+}
+
 .step img {
   border-radius: 10px;
   border: 1px solid var(--indigo-100);

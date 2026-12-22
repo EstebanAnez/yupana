@@ -5,9 +5,11 @@ Nothing is written to disk, logged, cached or sent to a language model. The chec
 as on the demo data (engine/quality.py), over raw views built from the file.
 """
 
+import csv
 import io
 
 import duckdb
+import numpy as np
 import pandas as pd
 
 from engine import quality
@@ -267,21 +269,47 @@ def template_csv() -> bytes:
     return template().to_csv(index=False).encode("utf-8")
 
 
+def _csv(data: bytes) -> pd.DataFrame:
+    """The table in the file: comma or semicolon (as Excel saves in many countries), UTF-8 or the
+    Windows encoding Excel uses."""
+    for encoding in ("utf-8-sig", "cp1252"):
+        try:
+            return pd.read_csv(io.BytesIO(data), dtype=str, keep_default_na=False, sep=None,
+                               engine="python", encoding=encoding)  # fmt: skip
+        except UnicodeDecodeError:
+            continue
+        except (pd.errors.ParserError, pd.errors.EmptyDataError, csv.Error):
+            break
+    raise UploadError("This is not a CSV file Yupana can read. Start from the template.")
+
+
+def _same_everywhere(frame: pd.DataFrame, key: str, fields: list[str], what: str) -> None:
+    """One supplier has one name and place, one order one date and supplier: a file that says
+    two things is refused, never settled by picking one."""
+    split = frame.groupby(key)[fields].nunique(dropna=False).gt(1).any(axis=1)
+    if split.any():
+        first = split[split].index[0]
+        raise UploadError(
+            f"{key} {first} has two different {what} in the file; one row per PO line, "
+            "with the same values on every line of an order and of a supplier."
+        )
+
+
 def read(data: bytes) -> pd.DataFrame:
-    """The PO lines in an uploaded CSV, or UploadError with one plain line saying what is wrong."""
+    """The PO lines in an uploaded CSV, or UploadError with one plain line saying what is wrong.
+    Nothing is fixed silently: a file with a problem is refused and the line names it."""
     if len(data) > MAX_BYTES:
         raise UploadError(f"The file is {len(data) / 1024 / 1024:.1f} MB; the limit is 5 MB.")
     if not data.strip():
         raise UploadError("The file is empty. Start from the template.")
-    try:
-        frame = pd.read_csv(io.BytesIO(data), dtype=str, keep_default_na=False,
-                            encoding="utf-8-sig")  # fmt: skip
-    except (pd.errors.ParserError, UnicodeDecodeError, pd.errors.EmptyDataError):
-        raise UploadError(
-            "This is not a CSV file Yupana can read. Start from the template."
-        ) from None
+    frame = _csv(data)
     frame.columns = [str(c).strip().upper() for c in frame.columns]
+    twice = sorted({c for c in frame.columns if list(frame.columns).count(c) > 1})
+    if twice:
+        raise UploadError(f"Column {twice[0]} appears twice. Keep one.")
     missing = [c for c in COLUMNS if c not in frame.columns]
+    if len(missing) == len(COLUMNS):
+        raise UploadError("This is not a CSV file Yupana can read. Start from the template.")
     if missing:
         raise UploadError(f"Missing columns: {', '.join(missing)}. The template has all of them.")
     frame = frame[list(COLUMNS)].apply(lambda column: column.str.strip())
@@ -290,13 +318,20 @@ def read(data: bytes) -> pd.DataFrame:
     for name in [c for c in COLUMNS if c not in OPTIONAL]:
         if (frame[name] == "").any():
             raise UploadError(f"{name} is empty in {int((frame[name] == '').sum())} rows.")
-    for name in NUMBERS:
+    frame["BSTYP"] = frame["BSTYP"].str.upper()
+    for name in (*NUMBERS, "EBELP"):
         values = pd.to_numeric(frame[name], errors="coerce")
-        if values.isna().any():
+        if values.isna().any() or not np.isfinite(values).all():
             raise UploadError(f"{name} holds something that is not a number.")
         frame[name] = values
     if (frame["PEINH"] <= 0).any():
         raise UploadError("PEINH must be above 0: it is the quantity the price is for.")
+    if (frame["MENGE"] <= 0).any() or (frame["NETPR"] < 0).any():
+        raise UploadError("MENGE must be above 0 and NETPR 0 or more on every line.")
+    items = frame["EBELP"]
+    if ((items % 1 != 0) | (items < 1) | (items > 99999)).any():
+        raise UploadError("EBELP is the item number: a whole number from 1 to 99999.")
+    frame["EBELP"] = items.astype(int)
     for name in DATES:
         values = pd.to_datetime(frame[name].replace("", None), format="%Y-%m-%d", errors="coerce")
         if (values.isna() & (frame[name] != "")).any():
@@ -305,19 +340,20 @@ def read(data: bytes) -> pd.DataFrame:
     repeated = frame.duplicated(["EBELN", "EBELP"]).sum()
     if repeated:
         raise UploadError(f"One row per PO line: EBELN and EBELP repeat in {repeated} rows.")
-    frame["EBELP"] = pd.to_numeric(frame["EBELP"], errors="coerce")
-    if frame["EBELP"].isna().any():
-        raise UploadError("EBELP holds something that is not a number.")
+    _same_everywhere(frame, "LIFNR", ["NAME1", "LAND1", "ORT01"], "names or places")
+    _same_everywhere(frame, "EBELN", ["BEDAT", "BSTYP", "LIFNR"], "dates or suppliers")
+    if not (frame["BSTYP"] == "F").any():
+        raise UploadError("No purchase order lines to check: BSTYP is F on none of them.")
     return frame
 
 
 def connect(lines: pd.DataFrame) -> duckdb.DuckDBPyConnection:
     """An in-memory database with the raw SAP views the checks read, built from the PO lines.
-    The data date is the latest date in the file."""
+    The data date is the latest order date in the file, so the 12 months always hold lines."""
     con = duckdb.connect(":memory:")
     con.register("upload", lines)
     statements = [
-        "CREATE TABLE _meta AS SELECT greatest(max(BEDAT), max(BUDAT))::DATE AS as_of FROM upload",
+        "CREATE TABLE _meta AS SELECT max(BEDAT)::DATE AS as_of FROM upload WHERE BSTYP = 'F'",
         "CREATE MACRO as_of() AS (SELECT as_of FROM _meta)",
         """CREATE VIEW LFA1 AS SELECT LIFNR, any_value(NAME1) AS NAME1, any_value(LAND1) AS LAND1,
             any_value(ORT01) AS ORT01 FROM upload GROUP BY LIFNR""",

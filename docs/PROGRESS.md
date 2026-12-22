@@ -31,7 +31,7 @@
 
 Why the regular set dropped, from the saved plans: q26 was not asked (the limit of 40 calls for this run was reached first). q05 asked another way, the price trend of each of the battery supplier's 11 parts with no ORDER BY, so the rule showed 11 rows; before the fix it would have shown the first part's 6.0%, right by luck of the row order. q11 (no late supplier filter), q27 (a rank of all suppliers used within one category, no rows) and q28 (a count instead of the list) are the model's own different queries. One line each in [eval/results.md](../eval/results.md).
 
-Robustness after the fix: q01 and q06 asked indirectly and q28 in Spanish turned right, from what the model wrote, not the rule. q03 casual now shows 3, but still lists all ten suppliers, so it stays wrong. The second run is not held out: the fix came from the first run's misses.
+Robustness after the fix: q01 and q06 asked indirectly turned right, from what the model wrote, not the rule. (An earlier version of this line also named q28 in Spanish; it was not asked in the second run, as the review found.) q03 casual now shows 3, but still lists all ten suppliers, so it stays wrong. The second run is not held out: the fix came from the first run's misses.
 
 **Numbers**
 

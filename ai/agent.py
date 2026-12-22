@@ -646,8 +646,11 @@ def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
         n = len(rows)
         first = plan.columns[0]
         thing = _entity(first.name, first.label)
+        if first.name in rows and rows[first.name].nunique() < n:
+            thing = "row"  # it repeats, so a row is not one of it: PO lines of 2 orders
         if thing == "row":  # the column does not say: the grouping or the table does, or nothing
-            thing = plan._rows_are or "result"
+            lines = {"ebeln", "ebelp"} <= {str(c).lower() for c in rows.columns}
+            thing = plan._rows_are or ("PO line" if lines else "result")
         subject = f"{n} {_plural(thing, n)}"
         if not plan.headlines:  # no number the rows support: say what is shown, not a total
             subject = f"Here are the {subject}"

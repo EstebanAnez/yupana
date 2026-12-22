@@ -88,8 +88,10 @@ def _issue(check: str, row) -> tuple[str, str]:
             return "Entered twice", "Keep this record"
         return f"Same supplier as {row.golden_LIFNR}", f"Merge into {row.golden_LIFNR}"
     if check == "price_unit_error":
-        unit = 10 ** round(math.log10(row.times_median))
         usual = text.price(row.median_price)
+        if not (math.isfinite(row.times_median) and row.times_median > 0):  # a usual price of 0
+            return f"{text.price(row.NETPR)} each, usually {usual}", "Check the price"
+        unit = 10 ** round(math.log10(row.times_median))
         return (
             f"{text.price(row.NETPR)} each, usually {usual}",
             f"Price unit to {unit:,}",

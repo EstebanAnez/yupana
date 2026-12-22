@@ -106,7 +106,8 @@ def test_the_checks_are_the_same_sql_as_on_the_demo_data():
     con = upload.connect(upload.read(upload.template_csv()))
     names = {row[0] for row in con.execute("SELECT view_name FROM duckdb_views()").fetchall()}
     assert set(quality.view_sql()) <= names
-    assert con.execute("SELECT as_of()").fetchall()[0][0].isoformat() == "2026-12-10"
+    # the latest order date, so a receipt dated far ahead cannot empty the 12 months
+    assert con.execute("SELECT as_of()").fetchall()[0][0].isoformat() == "2026-12-08"
 
 
 def test_the_file_is_never_stored_logged_cached_or_sent_to_a_model():
@@ -121,3 +122,73 @@ def test_the_file_is_never_stored_logged_cached_or_sent_to_a_model():
                 continue
             assert word not in code, (path, word)
     assert 'duckdb.connect(":memory:")' in (ROOT / "engine/upload.py").read_text(encoding="utf-8")
+
+
+# Cases found by the review: each crashed, gave a wrong result or settled a conflict silently.
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        ({"NETPR": "1e400"}, "NETPR holds something that is not a number."),
+        ({"MENGE": "-5"}, "MENGE must be above 0"),
+        ({"EBELP": "99999999999"}, "EBELP is the item number"),
+        ({"EBELP": "10.5"}, "EBELP is the item number"),
+        ({"NAME1": "Another Name Ltd."}, "LIFNR 300102 has two different names or places"),
+        ({"BEDAT": "2026-02-04"}, "EBELN 4500100002 has two different dates or suppliers"),
+    ],
+)
+def test_a_value_that_would_crash_or_be_settled_silently_is_refused(change, said):
+    frame = upload.template().astype(str)
+    for column, value in change.items():
+        frame.loc[3, column] = value  # row 3 is item 20 of order 4500100002, supplier 300102
+    with pytest.raises(upload.UploadError, match=re.escape(said)):
+        upload.read(_csv(frame))
+
+
+def test_no_purchase_order_line_is_refused_and_a_lower_case_type_counts():
+    frame = upload.template().astype(str)
+    frame["BSTYP"] = "K"
+    with pytest.raises(upload.UploadError, match="BSTYP is F on none of them"):
+        upload.read(_csv(frame))
+    frame["BSTYP"] = "f"
+    assert page_upload.check(upload.read(_csv(frame)))["score"]["total_lines"] == 20
+
+
+def test_a_receipt_dated_far_ahead_does_not_empty_the_12_months():
+    frame = upload.template().astype(str)
+    frame.loc[0, "BUDAT"] = "2099-01-01"
+    checked = page_upload.check(upload.read(_csv(frame)))
+    assert checked["score"]["total_lines"] == 20
+
+
+def test_item_10_and_10_0_are_the_same_line():
+    frame = upload.template().astype(str)
+    frame.loc[1, "EBELP"] = "10.0"  # order 4500100001 has items 10 and 20
+    with pytest.raises(upload.UploadError, match="EBELN and EBELP repeat in 1 rows"):
+        upload.read(_csv(frame))
+
+
+def test_a_column_given_twice_is_refused():
+    frame = upload.template().assign(ebeln="x")
+    with pytest.raises(upload.UploadError, match="Column EBELN appears twice"):
+        upload.read(_csv(frame))
+
+
+def test_semicolons_and_the_windows_encoding_excel_uses_are_read():
+    frame = upload.template()
+    frame.loc[0, "NAME1"] = "Vellicor Fasteners Ltd."
+    semicolons = frame.to_csv(index=False, sep=";").encode("cp1252")
+    assert len(upload.read(semicolons)) == 20
+    accented = upload.template()
+    accented["ORT01"] = accented["ORT01"].replace("Monterrey", "León")
+    assert "León" in set(upload.read(accented.to_csv(index=False).encode("cp1252"))["ORT01"])
+
+
+def test_a_usual_price_of_zero_gives_a_fix_line_not_a_crash():
+    frame = upload.template()
+    part = frame["MATNR"] == "FAST-0102"
+    frame.loc[part, "NETPR"] = 0.0
+    frame.loc[frame.index[part][0], "NETPR"] = 5.0
+    fixes = page_upload.check(upload.read(_csv(frame)))["fixes"]
+    assert "Check the price" in set(fixes["fix"])

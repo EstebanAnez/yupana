@@ -184,6 +184,7 @@ def _fix_list(fixes) -> None:
     )
 
 
+CANNOT = "Yupana could not check this file. Start from the template and paste your lines in."
 PRIVACY = (
     "Checked in memory on this page. The file is never stored, logged or sent to a language model."
 )
@@ -212,11 +213,13 @@ def _own_export() -> None:
         if file is None:
             return
         try:
-            lines = upload.read(file.getvalue())
+            checked = own_file.check(upload.read(file.getvalue()))
         except upload.UploadError as error:
             st.warning(str(error), icon=":material/error:")
             return
-        checked = own_file.check(lines)
+        except Exception:  # never a traceback: it would carry the file's values into the log
+            st.warning(CANNOT, icon=":material/error:")
+            return
         score, fixes = checked["score"], checked["fixes"]
         st.markdown(
             f"**Your file is {text.percent(score['score'])} healthy.** "

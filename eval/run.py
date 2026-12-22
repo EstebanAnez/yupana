@@ -113,14 +113,16 @@ def _shown(answer: agent.Answer) -> list[tuple[str, object]]:
 
 def _has_headlines(answer: agent.Answer, combinations: list[list[float]]) -> bool:
     """The numbers of one combination are the headlines, or for several of them, in one row.
-    An answer with no headline, because the rows could not support one, is graded on its rows:
-    the numbers must stand in one row. There is no headline to grade."""
+    An answer with no headline, because the rows could not support one, is graded on its rows,
+    by the same rule: several numbers must stand in one row, and one number must be the only row.
+    A list with the number somewhere in it leaves the reader to pick, so it is not the answer."""
     headlines = [value for _, value in _shown(answer)]
     if not answer.plan.headlines:
+        rows = answer.rows.values.tolist()
         return any(
             all(any(_same(value, number) for value in row) for number in numbers)
             for numbers in combinations
-            for row in answer.rows.values.tolist()
+            for row in (rows if len(numbers) > 1 or len(rows) == 1 else [])
         )
     places = [headlines]
     return any(
@@ -200,6 +202,12 @@ def _has_table(rows: pd.DataFrame, wanted: dict[str, float]) -> bool:
 # -------------------------------------------------------------------- running
 
 
+def _cells(rows: pd.DataFrame) -> list[dict]:
+    """The rows as text for the run file, a missing cell as null: pandas 3 keeps NaN through
+    astype(str), and a bare NaN is not JSON a strict reader accepts."""
+    return rows.astype(str).astype(object).where(rows.notna(), None).to_dict("records")
+
+
 def first_sentence(answer: agent.Answer, vendors: list[str] = ()) -> str:
     """The answer's first sentence for the record, with the supplier names the app gives it. One
     that cannot be written is kept as its error: the answer and its grade stand, and the run keeps
@@ -254,7 +262,7 @@ def run(con, model: llm.LLM, questions: list[dict], with_definitions: bool, work
             "lead": first_sentence(answer, vendors),
             "plan": agent.plan_record(answer.plan),
             "sql": answer.sql or (answer.plan.sql if answer.plan else ""),
-            "rows": answer.rows.head(20).astype(str).to_dict("records"),
+            "rows": _cells(answer.rows.head(20)),
         }
 
     with ThreadPoolExecutor(workers) as pool:

@@ -700,14 +700,24 @@ def test_a_recount_changes_the_counting_only(tmp_path, monkeypatch):
 
 
 def test_an_answer_with_no_headline_is_graded_on_its_rows():
-    """When the rows could not support a headline, there is none to grade: the expected number
-    has to stand in the rows, and several numbers in one row."""
+    """When the rows could not support a headline, there is none to grade: one expected number
+    has to be the only row, and several numbers have to stand in one row. A list that holds the
+    number somewhere is not the answer (n02 listed 58 suppliers, one of them at rank 4)."""
     found = answer({"part": ["a", "b"], "trend": [0.0601, 0.0602]})
     found.plan.headlines = []
-    assert grade({"numbers": [[0.0601]]}, found)
-    assert not grade({"numbers": [[762275500.0]]}, found)
+    assert not grade({"numbers": [[0.0601]]}, found), "the reader would have to pick the row"
+    alone = answer({"part": ["a"], "trend": [0.0601]})
+    alone.plan.headlines = []
+    assert grade({"numbers": [[0.0601]]}, alone)
+    assert not grade({"numbers": [[762275500.0]]}, alone)
     both = answer({"hard": [10.0, 3.0], "avoid": [5.0, 7.0]})
     both.plan.headlines = []
     assert grade({"numbers": [[3.0, 7.0]]}, both) and not grade({"numbers": [[10.0, 7.0]]}, both)
     shown = answer({"trend": [0.0601, 0.0602]}, ("trend", "sum"))
     assert not grade({"numbers": [[0.0601]]}, shown), "a headline that is there is still graded"
+
+
+def test_a_missing_cell_is_saved_as_null_so_the_run_file_is_strict_json():
+    rows = runner._cells(pd.DataFrame({"name": ["a", None], "value": [1.5, float("nan")]}))
+    assert rows == [{"name": "a", "value": "1.5"}, {"name": None, "value": None}]
+    json.dumps(rows, allow_nan=False)
