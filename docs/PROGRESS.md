@@ -1,5 +1,64 @@
 # Progress
 
+## Summary of the polish batch (Dec 21): Part 1, Part 2 and Part 3
+
+**Done.** 754 tests pass on Python 3.12 and 3.14. One commit per part, each pushed when green: 8f08914 (.xlsx), a8692d3 (Part 1, polish from review), ea12164 (your POLISH.md and designs 07 to 10, as is), then Part 2: 5990155 (motion), f255b0d (what-if), 0992c11 (charts), 9bf4947 (tour), a332440 (ƒx how?), 0b42840 (jump), 8332655 (act on it), f8d6818 (brief card), d6b4c90 (share), c90b380 (first start), 9f5a404 (demo reset), 94793c8 (keyboard); Part 3: 90c08e0 (screenshots, README), 0715d29 (a docstring cut to the line limit) and 7e2f21f (fixes from the fresh review).
+
+**Part 1, from review**
+
+- **Analyst sentence.** The engine writes the lead from the answer's own rows: count, value (three significant figures) and the main supplier. The model may add one sentence of at most 20 words saying why. It is refused if it has a digit, a number word, a code of 4 or more capitals, snake_case or an SAP name; one retry, then the lead stands alone. `data/demo_answers.json` was regenerated with this and records the tries and the model per answer.
+- **Analyst rows** fit the card at 1440 px: no "At risk: Yes" column, short headers, set widths.
+- **Data health fix list** shows full Record and Issue values with shorter fixes; "Open duplicate" sits right of the merge sentence.
+- **Send to Sheets** in the Supply risk title row and the drawer's action row.
+- **Money:** sentences use 3 significant figures ($4.47M), KPIs one decimal ($11.9M), tables whole dollars.
+- **KPI notes:** a mono source line under each metric, in place of the gray delta pill.
+
+**Part 2, POLISH.md**
+
+- **Motion** (`ui/motion.py`, CSS only): timing tokens, loader, sentence fade, headline count up, Verified stamp, counters fill, cause trace. `prefers-reduced-motion` turns every animation and transition off.
+- **What-if** (`engine/scenario.py`): delay, expedite, quality back to normal and safety stock run the same risk SQL as the baseline; an empty scenario gives byte-identical SQL. Before and after KPIs, baseline vs scenario bars, saved A and B, `?scenario=` in the link, a Scenario tab in Sheets.
+- **Charts** on `st.echarts_chart`: supplier trend lines (page and drawer) and the scenario bars, stable keys, BRAND colors, dashed red threshold, Indigo 50 normal-range band.
+- **Guided tour:** sidebar button and `?tour=1`, four steps with engine numbers, ring on the page sentence, the saved answer at step 3, so no API key is needed.
+- **Should items, all done:** ƒx how? popovers on all 16 KPIs, Jump to anything, Status/Owner/Note in the order drawer synced to Open_PO_Exceptions and the .xlsx, the Cream brief card with "Numbers checked", Copy, Open as email and Add to workbook, Share link, first-start skeleton, Demo reset.
+- **Keyboard (Could):** `/`, `g h`, `g r`, `g a`; checked in Chromium that typing in a field is left alone.
+
+**Timings** (first visit / warm rerun, demo data, after the review fixes): Data health 0.07 / 0.06 s, Supply risk 0.60 / 0.07 s (0.37 s first visit before the what-if), Analyst 0.13 / 0.04 s, Spend 0.35 / 0.09 s, Suppliers 0.30 / 0.09 s. The whole app's warm rerun with the sidebar: 0.06 to 0.07 s.
+
+**Eval: not rerun yet.** The published scores are from Dec 21: 26 of 30 with metrics.yaml, 6 of 30 with SAP tables only, 9 of 10 held out. The eval scores the plan, SQL and numbers with the explanation turned off, so the new why prompt is never called. But the planner reads the whole metrics.yaml, which gained the what-if section and the check summaries, so the two runs with metrics.yaml can change. The SAP tables only prompt has not changed. A full rerun needs about 91 calls; with the 17 already made, that is about 108, over the 80 allowed, so it waits for Esteban. The held-out script also refuses to run while its results file exists.
+
+**Live model calls this batch:** 17, all to regenerate `data/demo_answers.json`.
+
+**Review (fresh agent)**
+
+A new agent that had seen none of this work read the code and ran 181 tests. It found:
+
+- **Scenario math.** A zero scenario is the baseline and more delay never lowers the count. But an expedite date later than the line's own date made it later. Now the earlier date wins (DECISIONS 117).
+- **Scenario link.** Reading the link added the expedite quote once per expedited line, and cutting a long link could split a number. The quote is now written once, and the cut falls between whole parts (118).
+- **Lead sentence.** It said "1 orders", listed components as if they were orders when one order had two rows, and said "led by" on a list sorted smallest first. Fixed (119).
+- **Why filter.** It missed ordinals ("fourth"), lowercase SAP names ("lifnr"), camelCase and a second sentence after a closing quote. All four are now caught (119).
+- **Workbook.** Setting a status in the app wiped an owner or note typed in the Sheet. Now only the status is replaced, and owner and note only when the app has one (120).
+- **Voice.** The what-if sentence opened with "If", spelled numbers out and ran past 20 words. It now leads with the result in digits, and the levers are named under it (121). Tour step 3 quoted Supply risk totals before the answer was checked, so it now says how the check works (122). The Jump docstring cited the wrong rule.
+- **No change needed.** Verified and "Numbers checked" show only on a passed check for the same window. Within the Analyst limits, the brief buttons and the tour replay saved work, and the what-if makes no model calls. The why sentence adds at most 2 calls to a counted question. Page timing is fine.
+- **Known, left as is.** ECharts draws its own entry animation, so reduced motion cannot stop it (DECISIONS 99).
+
+A test now guards each fix: 12 more tests, 754 in all.
+
+**Doesn't match the designs, and why**
+
+- **Data health (01):** Download CSV and Send fix list to Sheets sit under the fix list, not in the title row. Long supplier names are cut in the fix list at 1440 px.
+- **Supply risk (02):** the what-if panel sits between the KPIs and the orders table. No gold "Checks passed" (accepted).
+- **Order drawer (03):** it adds "Take it from here" (design 10) above the purchase orders.
+- **Analyst (04):** no "Change" link after the reading chips; the Ask next chips differ.
+- **What-if (08):** Expedite PO is a select box with a date and a cost, not a toggle; saved scenarios show once one is saved; no "Compare with baseline" link; the bars show the orders at risk before or after, not every order.
+- **Tour (09):** the card sits at the top of the page, with no dimmed backdrop (POLISH.md says top of the page). At step 2 the drawer covers the card's Next until it is closed.
+- **Finishing touches (10):** "ƒx how?" sits on its own line under the note; Copy and Copy SQL are `st.code` copy icons, not buttons; Jump to anything is one select box with the group word first, not grouped headers.
+- **Charts:** ECharts draws its entry animation inside the canvas, so `prefers-reduced-motion` cannot stop it.
+- **The .xlsx** has no Scenario tab: the scenario lives in one visitor's session.
+
+**Needs you**
+
+- **The eval rerun.** It needs about 91 calls, which takes the batch to about 108, over the 80 allowed. It also needs a new held-out results file beside the old one, because the script refuses to run the held-out set a second time.
+
 ## Summary of the brand batch (Dec 21): phases K to P
 
 **Done.** 633 tests pass (`bash scripts/check.sh`), on Python 3.14 and 3.12. Commits: c87b262 (your brand kit, as is), 296af12 (K), cd16699 (L), 24635bc (M), c69f4b2 (N), b3fbadb (O), cbe0c84 and the review fixes (P).
