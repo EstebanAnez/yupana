@@ -29,6 +29,11 @@ dev = [
     "ruff>=0.17",
 ]
 
+[tool.uv]
+# A plain `uv sync`, as on Streamlit Community Cloud, installs the app only. Tests and tools:
+# `uv sync --group dev`.
+default-groups = []
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"

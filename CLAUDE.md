@@ -3,7 +3,7 @@
 AI supply chain data analyst for SAP style data (procurement, logistics, production, quality), built solo for ForgeHacks December 2026 (deadline Sun Dec 27, 12:00 PM ET). Full spec: docs/SPEC.md. UI rules for every page: docs/UI.md. Metric definitions and data quality checks: data/metrics.yaml (single source of truth for code AND the AI).
 
 # Commands
-- Install: uv sync
+- Install: uv sync --group dev (tests, ruff, Playwright; a plain uv sync installs the app only, as the server does)
 - Generate data: uv run python -m data.gen
 - Run app: uv run streamlit run app.py
 - All checks: bash scripts/check.sh

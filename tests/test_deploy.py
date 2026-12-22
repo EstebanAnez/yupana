@@ -71,6 +71,24 @@ def test_community_cloud_installs_from_the_lock_file():
     assert wanted <= locked
 
 
+def test_a_plain_uv_sync_installs_the_app_without_the_dev_tools():
+    """Community Cloud runs a plain uv sync: pytest, ruff and Playwright stay in the dev group,
+    which only `uv sync --group dev` installs, as CI and scripts/check.sh do."""
+    settings_ = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert settings_["tool"]["uv"]["default-groups"] == []
+    dev = {name.split(">")[0] for name in settings_["dependency-groups"]["dev"]}
+    assert {"pytest", "ruff", "playwright"} <= dev
+    runtime = " ".join(settings_["project"]["dependencies"])
+    assert not any(tool in runtime for tool in ("pytest", "ruff", "playwright"))
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    project = next(p for p in lock["package"] if p["name"] == "yupana")
+    assert project["default-groups"] == [], "run uv lock after changing pyproject.toml"
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "uv sync --locked --group dev" in ci
+    check = (ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+    assert "uv run --group dev pytest" in check and "uv run --group dev ruff" in check
+
+
 def test_first_start_shows_the_page_outline_and_the_loader(tmp_path, monkeypatch):
     """Design 10, 6: not a blank page. The outline goes away once the data is there."""
     from streamlit.testing.v1 import AppTest

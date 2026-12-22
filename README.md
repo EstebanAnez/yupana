@@ -139,7 +139,7 @@ You need [uv](https://docs.astral.sh/uv/).
 ```bash
 git clone https://github.com/EstebanAnez/yupana.git
 cd yupana
-uv sync
+uv sync --group dev   # with the tests and tools; plain uv sync installs the app only
 uv run python -m data.gen --as-of 2026-12-20
 uv run streamlit run app.py
 ```

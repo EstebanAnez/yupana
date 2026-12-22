@@ -18,8 +18,8 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
-      - name: Install from uv.lock
-        run: uv sync --locked
+      - name: Install from uv.lock, with the dev tools
+        run: uv sync --locked --group dev
       - name: Lint
         run: |
           uv run ruff check .

@@ -2017,6 +2017,7 @@ wheels = [
 name = "yupana"
 version = "0.1.0"
 source = { virtual = "." }
+default-groups = []
 dependencies = [
     { name = "anthropic" },
     { name = "duckdb" },
