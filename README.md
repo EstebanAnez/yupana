@@ -218,3 +218,5 @@ Built by Esteban, orchestrating parallel Claude Code agents for implementation a
 - **Tests guard the stories.** If a change makes one of the eight planted stories disappear, `scripts/check.sh` fails.
 - **Every phase had a separate review.** A second agent compared the finished code with the specification, without changing it. What mattered was fixed, with tests, and the rest is written down as a limit. Examples: an order value that could be counted twice, a grader that failed right answers, and a filter that blamed the wrong supplier.
 - **Choices are written down.** [docs/DECISIONS.md](docs/DECISIONS.md) lists each one with its alternatives, and [docs/PROGRESS.md](docs/PROGRESS.md) is the build log.
+
+The longer story, with the reviews, the fix commits and the test counts: [docs/HOW_IT_WAS_BUILT.md](docs/HOW_IT_WAS_BUILT.md).
