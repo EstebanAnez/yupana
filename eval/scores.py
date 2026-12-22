@@ -23,15 +23,15 @@ def _read(name: str) -> dict:
     return json.loads((FOLDER / name).read_text(encoding="utf-8"))
 
 
-def _main_score(name: str) -> Score:
-    rows = _read(name)["runs"][WITH]
+def _main_score(name: str, folder: Path = FOLDER) -> Score:
+    rows = json.loads((folder / name).read_text(encoding="utf-8"))["runs"][WITH]
     return Score(sum(bool(row["correct"]) for row in rows), len(rows))
 
 
 def stable_runs(folder: Path = FOLDER) -> list[Score]:
     """The regular set with temperature 0 and 2 tries a question: results_<day>_stable-<n>.json."""
     files = sorted(folder.glob("results_*_stable-*.json"))
-    return [_main_score(file.name) for file in files]
+    return [_main_score(file.name, folder) for file in files]
 
 
 def spread(runs: list[Score]) -> str:
@@ -63,14 +63,19 @@ class Robustness:
 ROBUSTNESS_RUNS = (
     ("robustness_results_2026-12-22.json", "Dec 22, first run"),
     ("robustness_results_2026-12-22_after-fix.json", "Dec 22, after the headline fix"),
+    ("robustness_results_2026-12-22_stable-3.json", "Dec 22, temperature 0"),
 )
 
 
-def robustness() -> list[Robustness]:
-    """Every robustness run, oldest first: questions right in all 5 phrasings, new phrasings."""
+def robustness(folder: Path = FOLDER) -> list[Robustness]:
+    """Every robustness run, oldest first: questions right in all 5 phrasings, new phrasings.
+    A run whose file is not in `folder` is left out."""
     found = []
     for name, label in ROBUSTNESS_RUNS:
-        saved = _read(name)
+        file = folder / name
+        if not file.exists():
+            continue
+        saved = json.loads(file.read_text(encoding="utf-8"))
         rows, table = saved["rows"], saved["consistency"]
         found.append(
             Robustness(

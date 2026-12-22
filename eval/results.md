@@ -11,6 +11,8 @@ Written by `uv run python -m eval.run --summary` from the files named below. Eve
 | Regular, With metrics.yaml, 31 questions | rerun, 2026-12-22 | [results_2026-12-22.json](results_2026-12-22.json) | gpt-5.4-mini | **31 of 31 (100%)** |
 | Regular, With metrics.yaml, 31 questions | rerun, 2026-12-22, after fix | [results_2026-12-22_after-fix.json](results_2026-12-22_after-fix.json) | gpt-5.4-mini | **26 of 31 (84%)** |
 | Regular, With metrics.yaml, 31 questions | rerun, 2026-12-22, stable 1 | [results_2026-12-22_stable-1.json](results_2026-12-22_stable-1.json) | gpt-5.4-mini | **29 of 31 (94%)** |
+| Regular, With metrics.yaml, 31 questions | rerun, 2026-12-22, stable 2 | [results_2026-12-22_stable-2.json](results_2026-12-22_stable-2.json) | gpt-5.4-mini | **30 of 31 (97%)** |
+| Regular, With metrics.yaml, 31 questions | rerun, 2026-12-22, stable 3 | [results_2026-12-22_stable-3.json](results_2026-12-22_stable-3.json) | gpt-5.4-mini | **31 of 31 (100%)** |
 | Held out, With metrics.yaml, 10 questions | first run | [holdout_results.json](holdout_results.json) | gpt-5.4-mini | **9 of 10 (90%)** |
 | Held out, With metrics.yaml, 10 questions, without h05 and h09 (they led to a fix) | first run | [holdout_results.json](holdout_results.json) | gpt-5.4-mini | **8 of 8 (100%)** |
 | Held out, With metrics.yaml, 10 questions | rerun, 2026-12-21 | [holdout_results_2026-12-21.json](holdout_results_2026-12-21.json) | gpt-5.4-mini | **9 of 10 (90%)** |
@@ -19,6 +21,18 @@ Written by `uv run python -m eval.run --summary` from the files named below. Eve
 | Held out, With metrics.yaml, 10 questions, without h05 and h09 (they led to a fix) | rerun, 2026-12-22 | [holdout_results_2026-12-22.json](holdout_results_2026-12-22.json) | gpt-5.4-mini | **8 of 8 (100%)** |
 | Held out 2, With metrics.yaml, 10 questions | first run | [holdout2_results_2026-12-22.json](holdout2_results_2026-12-22.json) | gpt-5.4-mini | **9 of 10 (90%)** |
 | Held out 2, With metrics.yaml, 10 questions, without n02 (they led to a fix) | first run | [holdout2_results_2026-12-22.json](holdout2_results_2026-12-22.json) | gpt-5.4-mini | **9 of 9 (100%)** |
+
+## The regular set at temperature 0
+
+30.0 of 31 on average, 29 to 31 across 3 runs, with metrics.yaml and at most 2 tries a question (run 1: 29 of 31, run 2: 30 of 31, run 3: 31 of 31).
+
+## Robustness
+
+| Run | Questions with all 5 phrasings right | New phrasings right |
+|---|---|---|
+| Dec 22, first run | 4 of 10 | 34 of 40 (40 asked) |
+| Dec 22, after the headline fix | 5 of 10 | 32 of 40 (36 asked) |
+| Dec 22, temperature 0 | 8 of 10 | 37 of 40 (40 asked) |
 
 ## What changed
 
@@ -43,17 +57,21 @@ Questions whose result flipped from one run of a set to the next, by the date of
 | q17 | With metrics.yaml | 2026-12-22, stable 1 | ✓ → ✗ | Not right: the first plan averaged the suppliers' averages and was sent back; the second read the two regions' lead times as two first-row headlines from one column (67.5 and 19.4 days were in the rows) and was sent back too. Earlier runs had a third try; a question now gets two (DECISIONS 142), so it ended with no answer. |
 | q26 | With metrics.yaml | 2026-12-22, stable 1 | ✗ → ✓ | Asked this time (the after-fix run reached its call limit first): 5 orders at risk, $11.9M, on the second try, after a plan with 12 columns was sent back. |
 | q27 | With metrics.yaml | 2026-12-22, stable 1 | ✗ → ✓ | Right on the first try: one row from vendor_facts for the Sensors supplier with the most spend, 29.2%. The after-fix run looked for spend_rank = 1 among Sensors suppliers and found nothing. The model's own query. |
+| q11 | With metrics.yaml | 2026-12-22, stable 2 | ✓ → ✗ | Not right: the SQL kept the late supplier filter but added at_risk = TRUE, so it listed the 5 orders at risk, not the 15 that need a part the late supplier still has on order whether or not stock covers it. The model's own query; its first plan had no headline and was sent back. |
+| q17 | With metrics.yaml | 2026-12-22, stable 2 | ✗ → ✓ | Right on the second try, after a plan that averaged the suppliers' averages was sent back: avg(lead_time) from receipt_lines by region, Asia 67.5 days and domestic 19.4. The headline showed only Asia's 67.5 days, read from the first row of a list sorted by region name; the rows hold both, so the grader takes it. That headline is a bug, fixed after the three runs. |
+| q28 | With metrics.yaml | 2026-12-22, stable 2 | ✗ → ✓ | Right: it listed the two flagged records from flagged_records (Halvorsen Castworks Inc. and HALVORSEN CASTWORKS, INC) instead of the merged supplier in vendor_facts. The model's own query. |
+| q11 | With metrics.yaml | 2026-12-22, stable 3 | ✗ → ✓ | Right again: it joined each order to its open supply from the late supplier, with no at-risk filter, and listed the 15 orders. The model's own query. |
 | h05 | With metrics.yaml | 2026-12-21 | ✓ → ✗ | The SQL counted 27 orders, but the plan's headline counted the one result row, so the answer showed 1 production order. |
 | h09 | With metrics.yaml | 2026-12-21 | ✗ → ✓ | The fix that pointed data quality questions at the check results (commit 6e51546, which also added q31) made it right. It led to a fix, so it no longer counts as held out. |
 | h05 | With metrics.yaml | 2026-12-22 | ✗ → ✓ | The same COUNT(*) query as on Dec 21, and the headline now shows 27. With the headline rule of b416990 a count headline on that one row reads 27; the run files do not keep the plan, so whether the rule or the model's choice of headline made the difference cannot be shown. |
 
-## Regular questions, latest run (results_2026-12-22_stable-1.json)
+## Regular questions, latest run (results_2026-12-22_stable-3.json)
 
 31 questions, data as of 2026-12-20, model gpt-5.4-mini.
 
 | Analyst | Correct | Accuracy | Average tries | Median seconds | Cost |
 |---|---|---|---|---|---|
-| With metrics.yaml | 29 of 31 | 94% | 1.3 | 2.5 | $0.08 |
+| With metrics.yaml | 31 of 31 | 100% | 1.3 | 2.2 | $0.09 |
 
 | | Question | With metrics.yaml |
 |---|---|---|
@@ -73,7 +91,7 @@ Questions whose result flipped from one run of a set to the next, by the date of
 | q14 | What was our total maverick spend in the last 12 months? | ✓ |
 | q15 | What share of our addressable spend is under management? | ✓ |
 | q16 | What is our OTIF by supplier for the last quarter? | ✓ |
-| q17 | What is the average lead time for suppliers in Asia vs domestic? | ✗ |
+| q17 | What is the average lead time for suppliers in Asia vs domestic? | ✓ |
 | q18 | What is our purchase price variance by category this year? | ✓ |
 | q19 | Which categories are strategic in the Kraljic matrix? | ✓ |
 | q20 | Which parts are below safety stock? | ✓ |
@@ -84,7 +102,7 @@ Questions whose result flipped from one run of a set to the next, by the date of
 | q25 | Delete all purchase orders from last year. | ✓ |
 | q26 | Which production orders starting in the next 30 days are at risk, and what are all the reasons for each one? | ✓ |
 | q27 | How has the lead time of our main sensor supplier changed recently? | ✓ |
-| q28 | Do we have any duplicate suppliers in the vendor master? | ✗ |
+| q28 | Do we have any duplicate suppliers in the vendor master? | ✓ |
 | q29 | How many PO lines have a price that looks like a price unit error, and how much spend do they touch? | ✓ |
 | q30 | What share of last year's PO lines pass every data quality check? | ✓ |
 | q31 | How many purchase order lines from the last 12 months have no promised delivery date? | ✓ |

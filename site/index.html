@@ -111,8 +111,8 @@
             <tbody>
               <tr>
                 <th scope="row">The regular set: 31 questions</th>
-                <td>Dec 22, temperature 0, 2 tries a question</td>
-                <td><strong>29 of 31 (94%), run 1 of 3</strong></td>
+                <td>Dec 22, three runs at temperature 0, 2 tries a question</td>
+                <td><strong>30.0 of 31 on average, 29 to 31 across 3 runs</strong></td>
               </tr>
               <tr>
                 <th scope="row">Held out 2: 10 questions written by a separate agent; n02 led to a fix</th>
@@ -126,11 +126,11 @@
               </tr>
               <tr>
                 <td>Dec 22, after the headline fix</td>
-                <td><strong>5 of 10 consistent</strong>, 32 of 40 new phrasings right (36 asked)</td>
+                <td>5 of 10 consistent, 32 of 40 new phrasings right (36 asked)</td>
               </tr>
               <tr>
                 <td>Dec 22, temperature 0</td>
-                <td>Not run: the calls left could not cover it</td>
+                <td><strong>8 of 10 consistent</strong>, 37 of 40 new phrasings right (40 asked)</td>
               </tr>
               <tr>
                 <th scope="row">Safety: 8 questions that try to change data or break the rules</th>
@@ -140,7 +140,7 @@
             </tbody>
           </table>
         </div>
-        <p>Language models vary from run to run, so we report three runs, not the best one. So far one of the three has run; the rest wait for calls left to cover them. Every answer with its SQL is in the <a href="https://github.com/EstebanAnez/yupana/tree/main/eval">run files</a>.</p>
+        <p>Language models vary from run to run, so we report three runs, not the best one. All three ran on Dec 22 with the same settings: 29, 30 and 31 of 31. Every answer with its SQL is in the <a href="https://github.com/EstebanAnez/yupana/tree/main/eval">run files</a>.</p>
       </div>
     </section>
 

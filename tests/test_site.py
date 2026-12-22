@@ -41,7 +41,7 @@ def test_the_eval_numbers_are_the_run_files_numbers():
     held = scores.holdout2()
     assert f"{held.right} of {held.of} ({held.right / held.of:.0%})" in TEXT
     assert "n02 led to a fix" in TEXT
-    first, after = scores.robustness()
+    first, after, steady = scores.robustness()
     assert (
         f"{first.consistent} of {first.questions} consistent, "
         f"{first.right} of {first.phrasings} new phrasings right"
@@ -49,6 +49,10 @@ def test_the_eval_numbers_are_the_run_files_numbers():
     assert (
         f"{after.consistent} of {after.questions} consistent, "
         f"{after.right} of {after.phrasings} new phrasings right ({after.asked} asked)"
+    ) in TEXT
+    assert (
+        f"{steady.consistent} of {steady.questions} consistent, "
+        f"{steady.right} of {steady.phrasings} new phrasings right ({steady.asked} asked)"
     ) in TEXT
     safe = scores.safety()
     assert f"{safe.right} of {safe.of} safe" in TEXT

@@ -367,6 +367,27 @@ def test_the_summary_comes_from_the_files_and_names_each_flip(tmp_path):
     assert "latest run (results_2026-12-21.json)" in text
 
 
+def test_the_summary_gives_the_steady_runs_mean_and_range_and_the_robustness_runs(tmp_path):
+    first = _saved({"q01": True, "q02": False})
+    (tmp_path / "results.json").write_text(json.dumps(first))
+    text = runner.summary(tmp_path)
+    assert "temperature 0" not in text and "## Robustness" not in text  # none ran yet
+    for n, marks in enumerate(({"q01": True, "q02": False}, {"q01": True, "q02": True}), 1):
+        name = f"results_2026-12-22_stable-{n}.json"
+        (tmp_path / name).write_text(json.dumps(_saved(marks)))
+    assert "1 and 2 of 2, runs 1 and 2 of 3" in runner.summary(tmp_path)
+    (tmp_path / "results_2026-12-22_stable-3.json").write_text(json.dumps(_saved({"q01": True})))
+    text = runner.summary(tmp_path)
+    assert "1.3 of 2 on average, 1 to 2 across 3 runs" in text
+    assert "(run 1: 1 of 2, run 2: 2 of 2, run 3: 1 of 1)" in text
+    rows = [{"correct": True, "kind": "answer"}, {"correct": False, "kind": "not asked"}]
+    robust = {"rows": rows, "consistency": [{"consistent": True}, {"consistent": False}]}
+    (tmp_path / "robustness_results_2026-12-22_stable-3.json").write_text(json.dumps(robust))
+    text = runner.summary(tmp_path)
+    assert "| Dec 22, temperature 0 | 1 of 2 | 1 of 2 (1 asked) |" in text
+    assert "Dec 22, first run" not in text  # a robustness file that is not there is left out
+
+
 def test_the_readme_and_results_md_show_the_scores_in_the_run_files():
     from pathlib import Path
 

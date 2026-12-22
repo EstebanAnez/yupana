@@ -35,7 +35,7 @@ import yaml
 from ai import agent, llm
 from engine import db
 from engine.config import definitions
-from eval import hold_up, reference
+from eval import hold_up, reference, scores
 from eval.fill_expected import FILE, HOLDOUT, HOLDOUT2
 
 RESULTS = Path(__file__).parent / "results.json"
@@ -535,6 +535,7 @@ def summary(folder: Path = RESULTS.parent, notes: dict[str, str] | None = None,
                     lines.append(f"| {count}, without {which} (they led to a fix) "
                                  f"| {label} | [{name}]({name}) | {saved['model']} "
                                  f"| **{_score(kept)}** |")  # fmt: skip
+    lines += _steady(folder)
     flips = []
     for _, group in groups:
         for (_, before_run), (name, latest) in zip(group, group[1:], strict=False):
@@ -558,6 +559,25 @@ def summary(folder: Path = RESULTS.parent, notes: dict[str, str] | None = None,
             name, saved = group[-1]
             lines += ["", f"## {title} questions, latest run ({name})", "", report(saved).rstrip()]
     return "\n".join(lines) + "\n"
+
+
+def _steady(folder: Path) -> list[str]:
+    """The regular set at temperature 0 as a mean and a range, run by run, and every robustness
+    run, oldest first: the numbers the README and the landing page must show (eval/scores.py)."""
+    lines, runs = [], scores.stable_runs(folder)
+    if runs:
+        each = ", ".join(f"run {i}: {run.right} of {run.of}" for i, run in enumerate(runs, 1))
+        lines += ["", "## The regular set at temperature 0", "",
+                  f"{scores.spread(runs)}, with metrics.yaml and at most 2 tries a question "
+                  f"({each})."]  # fmt: skip
+    held = scores.robustness(folder)
+    if held:
+        lines += ["", "## Robustness", "",
+                  "| Run | Questions with all 5 phrasings right | New phrasings right |",
+                  "|---|---|---|"]  # fmt: skip
+        lines += [f"| {run.label} | {run.consistent} of {run.questions} | {run.right} of "
+                  f"{run.phrasings} ({run.asked} asked) |" for run in held]  # fmt: skip
+    return lines
 
 
 def _originals(rerun: Path) -> dict[str, bool | None]:

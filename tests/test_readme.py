@@ -71,7 +71,7 @@ def test_the_video_and_devpost_drafts_never_go_into_git():
 
 
 def test_the_eval_numbers_are_the_run_files_numbers():
-    """The regular set's steady runs, both robustness runs and held out 2, from eval/scores.py."""
+    """The steady runs, the three robustness runs and held out 2, from eval/scores.py."""
     from eval import scores
 
     assert scores.spread(scores.stable_runs()) in TOP.replace("**", "")
@@ -79,10 +79,13 @@ def test_the_eval_numbers_are_the_run_files_numbers():
     held = scores.holdout2()
     assert f"**{held.right} of {held.of} ({held.right / held.of:.0%})**" in TOP
     assert "n02 led to a fix" in TOP
-    first, after = scores.robustness()
+    first, after, steady = scores.robustness()
     assert (
         f"| {first.consistent} of {first.questions} | {first.right} of {first.phrasings} |"
         in README
     )
-    assert f"**{after.consistent} of {after.questions} consistent**" in README
+    assert f"| {after.consistent} of {after.questions} consistent |" in README
     assert f"{after.right} of {after.phrasings} new phrasings right ({after.asked} asked" in README
+    assert f"**{steady.consistent} of {steady.questions} consistent**" in README
+    shown = f"{steady.right} of {steady.phrasings} new phrasings right ({steady.asked} asked"
+    assert shown in README

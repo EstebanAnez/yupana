@@ -1,5 +1,36 @@
 # Progress
 
+## The eval finished, and the "says no" moments, Dec 22 evening
+
+**What shipped**
+
+| Part | Commit |
+|---|---|
+| 1. The eval finished: regular runs 2 and 3, the third robustness run | the commit after 895faf0 |
+
+Live calls so far: **142 of 215** (43 + 41 + 58).
+
+**The eval** (gpt-5.4-mini, with metrics.yaml, temperature 0, at most 2 tries a question)
+
+| Run | Score | Misses | Calls |
+|---|---|---|---|
+| Regular set, run 1 | 29 of 31 | q17, q28 | 40 |
+| Regular set, run 2 | 30 of 31 | q11 | 43 |
+| Regular set, run 3 | 31 of 31 | none | 41 |
+| **Mean and range** | **30.0 of 31 on average, 29 to 31 across 3 runs** | | |
+
+Run 1 ran on 6549964; runs 2 and 3 on 481944f, after the review, which reads a few more headlines right and grades a list with no headline more strictly. Three questions differ between the runs, all the model's own queries: q11 (run 2 added at_risk = TRUE and listed 5 orders, not 15), q17 (wrong in run 1, right in 2 and 3) and q28 (wrong in run 1, right in 2 and 3). One line each in [eval/changes.yaml](../eval/changes.yaml).
+
+**Robustness, all three runs** (questions with all 5 phrasings right; new phrasings right)
+
+| Run | Consistent | New phrasings |
+|---|---|---|
+| Dec 22, first run | 4 of 10 | 34 of 40 |
+| Dec 22, after the headline fix | 5 of 10 | 32 of 40 (36 asked) |
+| Dec 22, temperature 0 | **8 of 10** | 37 of 40 (40 asked) |
+
+The third run is not held out: the count rule that made q08 asked indirectly right (9, not 1) came from the second run. q03 asked casually turned right by the model's own query. Still wrong: q12 asked indirectly (all three runs), q28 in Spanish and q28 asked indirectly (the merged supplier as one row). Calls: 58.
+
 ## Stable eval, landing page, backup host, Dec 22 evening
 
 **What shipped**
