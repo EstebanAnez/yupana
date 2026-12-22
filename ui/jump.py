@@ -33,5 +33,6 @@ def sidebar() -> None:
         placeholder="Order, PO or supplier",
         on_change=_choose,
         args=(targets,),
-        help="Type an order, a PO number or a supplier. Choosing one opens its drawer.",
+        help="Type an order, a PO number or a supplier. Choosing one opens its drawer. Press / "
+        "to search from any page, and g h, g r or g a to open Data health, Supply risk or Analyst.",
     )
