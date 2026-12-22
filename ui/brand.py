@@ -100,6 +100,18 @@ CSS = f"""
 .yp-checks div {{padding: 4px 0; font-size: 14px}}
 .yp-state {{display: flex; gap: 14px; align-items: flex-start}}
 .yp-state img {{width: 30px; height: 30px; flex: none}}
+.yp-ba-row {{display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px}}
+.yp-ba {{border: 1px solid {INDIGO_100}; border-radius: 10px; padding: 14px 18px; background: #FFF}}
+.yp-ba-label {{font-size: 14px; color: {NIGHT}}}
+.yp-ba-value {{font-family: {HEADING}, sans-serif; font-weight: 600; font-size: 34px;
+  color: {NIGHT}; margin: 2px 0 6px}}
+.yp-ba-value s {{font-size: 22px; color: {INDIGO_400}; font-weight: 500}}
+.yp-scenarios {{border: 1px solid {INDIGO_100}; border-radius: 10px; background: #FFF;
+  padding: 6px 14px}}
+.yp-scenarios div {{display: flex; justify-content: space-between; gap: 12px; padding: 5px 0;
+  font-size: 14px}}
+.yp-scenarios div span:last-child {{font-family: {MONO}, monospace; white-space: nowrap}}
+.st-key-what_if_panel {{background: {INDIGO_50}}}
 """
 
 
@@ -365,3 +377,27 @@ def check_list(lines: list[tuple[bool, str]]) -> str:
         for passed, words in lines
     )
     return f'<div class="yp-checks">{rows}</div>'
+
+
+def before_after(cards: list[tuple[str, str, str, str, str]]) -> str:
+    """KPI cards that show a scenario: label, value before (struck through), value after, a note
+    and its kind ("needs_review", "ok" or "" for gray)."""
+    shown = []
+    for label, before, after, note, kind in cards:
+        chip_html = chip(kind, note) if kind else f'<span class="yp-tag">{e(note)}</span>'
+        changed = before != after
+        shown.append(
+            f'<div class="yp-ba"><div class="yp-ba-label">{e(label)}</div><div class="yp-ba-value">'
+            + (f"<s>{e(before)}</s> " if changed else "")
+            + f"<span>{e(after)}</span></div>{chip_html if note else ''}</div>"
+        )
+    return f'<div class="yp-ba-row">{"".join(shown)}</div>'
+
+
+def scenario_list(rows: list[tuple[str, str, str]]) -> str:
+    """Saved scenarios with their totals: (letter or "Baseline", what changed, totals)."""
+    lines = "".join(
+        f"<div><span><b>{e(name)}</b> {e(words)}</span><span>{e(totals)}</span></div>"
+        for name, words, totals in rows
+    )
+    return f'<div class="yp-scenarios">{lines}</div>'

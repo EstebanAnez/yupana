@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from engine.config import param
-from ui import charts, data, drawers, parts, queries, sentences, sheets, text
+from ui import charts, data, drawers, parts, queries, sentences, sheets, text, whatif
 from ui.filters import PERIODS, filter_bar
 
 ASK = "Which production orders next month are at risk, and why?"  # a suggested question
@@ -19,11 +19,26 @@ def _actions() -> None:
         st.switch_page("views/analyst.py")
 
 
+def _scenario_actions(result) -> None:
+    """With a scenario on, the title row hands the scenario on (design 08)."""
+    if st.button("Send scenario to Sheets", key="send_scenario", icon=":material/table_view:"):
+        whatif.send(result)
+    if st.button("Save scenario", key="save_scenario", type="primary",
+                 icon=":material/bookmark_add:"):  # fmt: skip
+        whatif.save(result)
+
+
 def page() -> None:
     days = int(param("production_order_risk", "horizon_days"))
-    parts.title_row("Supply risk", "What will break next month, and why?", step=2, actions=_actions)
+    slot = parts.title_row("Supply risk", "What will break next month, and why?", step=2)
     said, kpis = st.container(), st.container()
     filters = filter_bar(note="the period applies to the trend charts")
+    scenario = whatif.active(filters)
+    with slot:
+        if scenario:
+            _scenario_actions(scenario)
+        else:
+            _actions()
     risk = data.load(queries.supply_risk, filters)
     orders = risk["orders"]
     with said:
@@ -63,6 +78,7 @@ def page() -> None:
                 | parts.note(f"of {risk['active_suppliers']} active suppliers"),
             ]
         )
+    whatif.section(filters)
     _orders_table(risk, days)
     _trends(risk, filters)
     _delivery_table(risk["delivery"])

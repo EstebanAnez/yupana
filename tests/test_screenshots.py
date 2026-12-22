@@ -13,7 +13,7 @@ spec.loader.exec_module(screenshots)
 
 def test_every_page_has_a_picture():
     pages = {path.stem for path in (ROOT / "views").glob("*.py")}
-    paths = {path for path, _ in screenshots.PICTURES.values()}
+    paths = {path.split("?")[0] for path, _ in screenshots.PICTURES.values()}
     assert len(paths) == len(pages) == 5
     assert {"supply_risk_drawer", "analyst_answer"} <= set(screenshots.PICTURES)
 

@@ -54,6 +54,9 @@ PICTURES: dict[str, tuple[str, Callable[[Page], None] | None]] = {
     "data_health": ("/", None),
     "supply_risk": ("/supply-risk", None),
     "supply_risk_drawer": ("/supply-risk", open_first_order),
+    # The radar supplier ships 10 days later and its first open PO is expedited to Dec 29, at the
+    # prefilled quote. The app computes everything else.
+    "what_if": ("/supply-risk?scenario=d100633.10~e4500002911.10.20261229.12800", None),
     "analyst": ("/analyst", None),
     "analyst_answer": ("/analyst", ask_demo_question),
     "sheets_dialog": ("/analyst", hand_off),

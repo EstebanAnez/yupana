@@ -287,3 +287,13 @@ data_quality_checks:
     unit: percent
     notes: For duplicate_vendor, the lines posted to a record that is not the golden one count as flagged.
 
+
+what_if:  # Supply risk's what-if panel: production_order_risk run again on changed inputs. No new metric.
+  description: A scenario changes the inputs of production_order_risk and runs the same engine again. The data is never edited and the baseline is the same run with no changes.
+  levers:
+    supplier_delay: days added to the expected date of every open PO line of one vendor, 0 to max_delay_days.
+    expedite: one open PO line gets a new expected date, earlier than its EINDT and after as_of(). The vendor's usual delay no longer applies to it. Its cost is the planner's quote, prefilled with default_expedite_share times the line's value (MENGE times price).
+    quality_back_to_normal: the vendor no longer counts as drifting in defect_p_chart, so the quality_drift reason goes away. Stock and supply do not change, so an order short of that vendor's part stays at risk.
+    safety_stock: units added to MARD.LABST of one component, 0 to max_safety_stock.
+  params: {max_delay_days: 30, max_safety_stock: 200, default_expedite_share: 0.25}
+  outputs: Orders at risk and value at risk before and after, the orders that are now at risk (at risk only in the scenario) and those saved (at risk only in the baseline), and the expedite cost.

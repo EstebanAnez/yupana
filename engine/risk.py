@@ -5,6 +5,7 @@ from duckdb import DuckDBPyConnection
 
 from engine import metrics
 from engine.config import definitions, param
+from engine.scenario import BASELINE, Scenario
 from engine.sql import query
 
 
@@ -22,13 +23,16 @@ UNRECEIVED = """
 """
 
 
-def _short_components(con: DuckDBPyConnection) -> pd.DataFrame:
+def _short_components(con: DuckDBPyConnection, scenario: Scenario = BASELINE) -> pd.DataFrame:
     """One row per order, uncovered component and vendor responsible for the component.
 
     Orders draw on supply in start date order. An order is short when stock plus open PO quantity
     expected by its need date is less than everything needed up to and including that order.
+    A what-if `scenario` changes expected dates and stock here; the baseline changes nothing.
     """
     recent = int(_risk("recent_days"))
+    expected = scenario.expected_sql("u.EINDT + coalesce(d.usual_delay, 0)")
+    stock = scenario.stock_sql("coalesce(any_value(s.LABST), 0)")
     return query(
         con,
         f"""
@@ -37,7 +41,7 @@ def _short_components(con: DuckDBPyConnection) -> pd.DataFrame:
             FROM delivery_lines
             WHERE days_late IS NOT NULL AND BUDAT > as_of() - {recent} GROUP BY LIFNR
         ), unreceived AS (
-            SELECT u.*, u.EINDT + coalesce(d.usual_delay, 0) AS expected
+            SELECT u.*, {expected} AS expected
             FROM ({UNRECEIVED}) u LEFT JOIN vendor_delay d USING (LIFNR)
         ), needs AS (
             SELECT o.AUFNR, o.GSTRP, r.MATNR, sum(r.BDMNG) AS need, min(r.BDTER) AS need_date
@@ -51,7 +55,7 @@ def _short_components(con: DuckDBPyConnection) -> pd.DataFrame:
             FROM needs
         ), covered AS (
             SELECT q.AUFNR, q.MATNR, q.need, q.need_date, q.total_need,
-                coalesce(any_value(s.LABST), 0) AS stock,
+                {stock} AS stock,
                 coalesce(sum(u.MENGE), 0) AS arriving_in_time
             FROM queued q LEFT JOIN clean_MARD s USING (MATNR)
             LEFT JOIN unreceived u
@@ -99,17 +103,17 @@ def _short_components(con: DuckDBPyConnection) -> pd.DataFrame:
     )
 
 
-def production_order_risk(con: DuckDBPyConnection) -> pd.DataFrame:
+def production_order_risk(con: DuckDBPyConnection, scenario: Scenario = BASELINE) -> pd.DataFrame:
     """At risk orders: one row per order, short component and vendor, with reasons and evidence.
 
     `reasons` can be empty: the part is short but nothing is wrong with its vendor.
     """
-    rows = _short_components(con)
+    rows = _short_components(con, scenario)
     sql = rows.attrs["sql"]
     delivery = metrics.on_time(con, by="vendor", days=int(_risk("recent_days")))
     trend = metrics.lead_time_trend(con)
     contracts = metrics.contract_status(con, by="material")
-    drifting = set(metrics.drifting_vendors(con)["LIFNR"])
+    drifting = set(metrics.drifting_vendors(con)["LIFNR"]) - set(scenario.quality)
 
     rows = rows.merge(delivery[["LIFNR", "on_time"]], on="LIFNR", how="left")
     rows = rows.merge(trend[["LIFNR", "lead_time_trend"]], on="LIFNR", how="left")
@@ -156,7 +160,9 @@ def open_supply(con: DuckDBPyConnection) -> pd.DataFrame:
     return rows.assign(late_supplier=rows["on_time_recent"] < _risk("late_supplier_below"))
 
 
-def risk_summary(con: DuckDBPyConnection, details: pd.DataFrame | None = None) -> pd.DataFrame:
+def risk_summary(
+    con: DuckDBPyConnection, details: pd.DataFrame | None = None, scenario: Scenario = BASELINE
+) -> pd.DataFrame:
     """Every order starting in the next 30 days, at risk ones first, with value at risk.
 
     Pass the production_order_risk result as `details` if you already have it.
@@ -171,7 +177,7 @@ def risk_summary(con: DuckDBPyConnection, details: pd.DataFrame | None = None) -
         WHERE o.GSTRP BETWEEN as_of() AND as_of() + {int(_risk("horizon_days"))}
     """,
     )
-    details = production_order_risk(con) if details is None else details
+    details = production_order_risk(con, scenario) if details is None else details
     order = list(definitions()["metrics"]["production_order_risk"]["reasons"])
     found = details.groupby("AUFNR")["reasons"].agg(lambda x: {r for reasons in x for r in reasons})
     parts = details.groupby("AUFNR")["component"].agg(lambda x: sorted(set(x)))

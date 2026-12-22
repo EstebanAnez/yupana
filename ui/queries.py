@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from ai import brief
-from engine import metrics, quality, risk, scores
+from engine import metrics, quality, risk, scenario, scores
 from engine.config import param
 from engine.sql import query
 from ui import text
@@ -293,6 +293,41 @@ def supply_risk(con, filters: Filters) -> dict:
         "delivery": delivery,
         "sql": {"production_order_risk": risky.attrs["sql"]} | delivery.attrs["sql"],
     }
+
+
+def what_if_options(con) -> dict:
+    """What the what-if panel offers, all from the baseline run: who to delay, which open PO
+    lines to expedite, which drifting suppliers to set back to normal, which part to stock."""
+    details = risk.production_order_risk(con)
+    summary = risk.risk_summary(con, details)
+    value = details.merge(summary[["AUFNR", "value_at_risk"]], on="AUFNR")
+    by_vendor = value.groupby(["LIFNR", "vendor_name"])["value_at_risk"].sum()
+    vendors = by_vendor.sort_values(ascending=False).reset_index()
+    by_part = value.groupby(["MATNR", "component"])["value_at_risk"].sum()
+    components = by_part.sort_values(ascending=False).reset_index()
+    needed = details.groupby("MATNR")["need_date"].min()
+    lines = risk.unreceived_lines(con, sorted(details["MATNR"].unique()))
+    lines = lines[lines["state"] == "open"].reset_index(drop=True) if len(lines) else lines
+    if len(lines):
+        lines["needed_by"] = lines["MATNR"].map(needed)
+    drift = metrics.drifting_vendors(con)
+    drift = drift[drift["LIFNR"].isin(set(details["LIFNR"]))]
+    latest = drift.sort_values("month").groupby(["LIFNR", "vendor_name"]).last().reset_index()
+    names = con.sql("SELECT LIFNR, NAME1 FROM clean_vendors").df()
+    return {
+        "as_of": con.execute("SELECT as_of()").fetchone()[0],
+        "vendors": vendors,  # at risk suppliers, most value first
+        "names": dict(zip(names["LIFNR"], names["NAME1"], strict=True)),
+        "components": components,
+        "lines": lines,
+        "drifting": latest[["LIFNR", "vendor_name", "defect_share", "pbar"]],
+        "baseline": summary,
+    }
+
+
+def what_if(con, scenario_text: str) -> scenario.Result:
+    """A scenario against the baseline, cached by its URL text."""
+    return scenario.run(con, scenario.Scenario.from_text(scenario_text))
 
 
 def orders_with_details(con) -> list[str]:

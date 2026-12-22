@@ -514,3 +514,36 @@ def test_without_google_sheets_the_workbook_is_offered_as_xlsx(app):
     next(b for b in app.button if b.label == "Send fix list to Sheets").click().run()
     assert not app.exception and "not set up" in app.info[0].value
     assert "Download .xlsx" in [b.label for b in app.get("download_button")]
+
+
+def _kpis(app) -> list[str]:
+    return [m.value for m in app.metric]
+
+
+def test_a_what_if_scenario_shows_before_and_after_and_saving_keeps_the_baseline(app):
+    show(app, "supply_risk")
+    baseline = _kpis(app)
+    assert any("Move a control to try a scenario" in h.proto.body for h in app.get("html"))
+    line = app.selectbox(key="wi_line")
+    line.select(line.options[0]).run()
+    assert not app.exception
+    bodies = [h.proto.body for h in app.get("html")]
+    assert any("yp-ba-row" in b and "<s>" in b for b in bodies), "before struck through"
+    assert any(b.startswith('<div class="yp-say">') and "expedite" in b for b in bodies)
+    assert app.query_params["scenario"][0].startswith("e")
+    app.button(key="save_scenario").click().run()
+    assert any("yp-scenarios" in h.proto.body and "<b>A</b>" in h.proto.body
+               for h in app.get("html"))  # fmt: skip
+    assert _kpis(app) == baseline, "saving a scenario never changes the page's baseline"
+    app.button(key="wi_reset").click().run()
+    assert "scenario" not in app.query_params and _kpis(app) == baseline
+
+
+def test_a_scenario_in_the_link_sets_the_controls(app, con):
+    from engine.scenario import Scenario
+
+    vendor = risk.production_order_risk(con)["LIFNR"].iloc[0]
+    app.query_params["scenario"] = Scenario(delay=((vendor, 12),)).text()
+    show(app, "supply_risk")
+    assert app.slider(key=f"wi_delay_{vendor}").value == 12
+    assert app.button(key="save_scenario").label == "Save scenario"

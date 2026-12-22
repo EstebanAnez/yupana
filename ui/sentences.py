@@ -85,3 +85,44 @@ def suppliers(ranked) -> tuple[str, list[str]]:
     if first.get("reasons"):
         words += f" Main reasons: {str(first['reasons']).lower()}."
     return words, sources
+
+
+def what_if(result, names: dict[str, str], parts: dict[str, str]) -> tuple[str, list[str]]:
+    """The what-if sentence: what the scenario changes, what happens, the net at risk.
+
+    `names` maps LIFNR to supplier names and `parts` MATNR to component names, for the levers.
+    """
+    plan = result.scenario
+    short = {v: text.short_name(names.get(v, v)) for v in names}
+    changes = [f"{short.get(v, v)} ships {d} days later" for v, d in plan.delay]
+    changes += [f"PO {e} arrives {text.day(d)}" for e, _, d in plan.expedite]
+    changes += [f"{short.get(v, v)} quality is back to normal" for v in plan.quality]
+    changes += [f"{parts.get(m, m)} gets {u} more units" for m, u in plan.stock]
+    said = changes[0] if len(changes) == 1 else ", ".join(changes[:-1]) + " and " + changes[-1]
+    happens = []
+    if result.added:
+        happens.append(f"**{_number(result.added)} more {_orders(result.added)}** miss their start")
+    if result.saved:
+        happens.append(f"**{_number(result.saved)} {_orders(result.saved)}** are saved")
+    words = f"If {said}, " + (" and ".join(happens) if happens else "no order changes") + "."
+    if plan.quality and result.reasons_cleared:
+        words += (f" The quality drift reason leaves {_number(result.reasons_cleared)} "
+                  f"{_orders(result.reasons_cleared)}.")  # fmt: skip
+    count, value = result.after
+    words += f" Net: **{text.count(count, 'order')}, {text.money3(value)}** at risk."
+    sources = ["scenario", *levers(plan), "same engine as the page"]
+    return words[:1].upper() + words[1:], sources
+
+
+def _orders(n: int) -> str:
+    return "order" if n == 1 else "orders"
+
+
+def levers(plan) -> list[str]:
+    """The levers in mono, short: delay +10 d · expedite 4500002911 · stock +50."""
+    return (
+        [f"delay +{d} d" for _, d in plan.delay]
+        + [f"expedite {e}" for e, _, _ in plan.expedite]
+        + ["quality normal" for _ in plan.quality]
+        + [f"stock +{u}" for _, u in plan.stock]
+    )

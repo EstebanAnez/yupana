@@ -386,6 +386,47 @@ def send_table(
     return book
 
 
+SCENARIO = "Scenario"
+
+
+def scenario_rows(orders: pd.DataFrame, levers: str, cost: float) -> list[list]:
+    """The Scenario tab: the levers, totals as live formulas over the order rows, then the rows.
+
+    `orders` is engine/scenario.py's comparison: one row per order at risk before or after.
+    """
+    first, last = 8, 7 + max(len(orders), 1)
+    before, after = f"E{first}:E{last}", f"G{first}:G{last}"
+    rows = [
+        [f"Scenario: {levers}"],
+        ["Same engine as the Supply risk page. The data is never edited."],
+        ["", "Baseline", "Scenario"],
+        ["Orders at risk", f'=COUNTIFS({before},"Yes")', f'=COUNTIFS({after},"Yes")'],
+        ["Value at risk", f"=SUM(D{first}:D{last})", f"=SUM(F{first}:F{last})"],
+        ["Expedite cost", 0, wb.cell(cost, "money")],
+        ["Order", "Product", "Starts", "Value at risk before", "At risk before",
+         "Value at risk after", "At risk after", "Change"],
+    ]  # fmt: skip
+    for order in orders.itertuples(index=False):
+        rows.append(
+            [
+                wb.cell(order.AUFNR, "id"), order.product, wb.cell(order.GSTRP, "date"),
+                wb.cell(order.before, "money"), "Yes" if order.at_risk_before else "No",
+                wb.cell(order.after, "money"), "Yes" if order.at_risk_after else "No", order.change,
+            ]
+        )  # fmt: skip
+    return rows
+
+
+def send_scenario(
+    client, orders: pd.DataFrame, levers: str, cost: float, spreadsheet_id: str = "",
+    share_with: str = "",
+):  # fmt: skip
+    """The what-if scenario in its own Scenario tab, which each send replaces."""
+    book = open_workbook(client, spreadsheet_id, share_with)
+    Tabs(book).write(Tab(SCENARIO, scenario_rows(orders, levers, cost)))
+    return book
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build or refresh the Google Sheets workbook.")
     parser.parse_args()

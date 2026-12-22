@@ -76,6 +76,15 @@ def send_table(title: str, frame, note: str) -> None:
                  icon=":material/check_circle:", duration="long")  # fmt: skip
 
 
+def send_scenario(orders, levers: str, cost: float) -> None:
+    """The what-if scenario in the workbook's Scenario tab."""
+    book = run(lambda client, key, email: export.send_scenario(client, orders, levers, cost, key,
+                                                               email))  # fmt: skip
+    if book is not None:
+        st.toast(f"Sent to Sheets · tab {export.SCENARIO} · [Open]({book.url})",
+                 icon=":material/check_circle:", duration="long")  # fmt: skip
+
+
 def send_workbook(con) -> None:
     """Build or refresh the whole workbook: fix list, tracker, Scorecard and its Check tab."""
     counts = {}
