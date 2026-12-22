@@ -1,7 +1,7 @@
 [project]
 name = "yupana"
 version = "0.1.0"
-description = "AI procurement analyst for SAP style purchasing data"
+description = "AI supply chain analyst for SAP style data"
 requires-python = ">=3.12"
 dependencies = [
     "duckdb>=2.0",
