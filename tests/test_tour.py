@@ -227,3 +227,44 @@ def test_the_same_order_opened_off_the_tour_page_has_no_tour_button(app):
     assert not any(b.key == "tour_drawer_next" for b in app.button)
     click(app, "Resume the tour")  # back on its page, the tour opens the drawer with its Next
     assert any(b.key == "tour_drawer_next" for b in app.button)
+
+
+# ------------------------------------------------------------------ first visit banner
+
+
+def banner_buttons(app):
+    return [b.key for b in app.button if b.key in ("banner_tour", "banner_close")]
+
+
+def test_a_first_visit_shows_the_banner_and_it_starts_the_tour(app):
+    app.run()
+    assert not app.exception
+    assert any(tour.BANNER in h.proto.body for h in app.get("html"))
+    assert banner_buttons(app) == ["banner_tour", "banner_close"]
+    next(b for b in app.button if b.key == "banner_tour").click().run()
+    assert not app.exception and app.session_state["tour"] == 1
+    assert not banner_buttons(app)
+    click(app, "Skip tour")
+    assert not banner_buttons(app), "a tour once started: the banner does not come back"
+
+
+def test_the_banner_can_be_dismissed_for_the_session(app):
+    app.run()
+    next(b for b in app.button if b.key == "banner_close").click().run()
+    assert not app.exception and not banner_buttons(app)
+    app.switch_page("views/spend.py").run()
+    app.switch_page("views/data_health.py").run()
+    assert not banner_buttons(app)
+
+
+def test_a_link_with_tour_in_it_shows_no_banner(app):
+    app.query_params["tour"] = "1"
+    app.run()
+    click(app, "Skip tour")
+    assert not banner_buttons(app)
+
+
+def test_the_banner_is_on_data_health_only(app):
+    app.run()
+    app.switch_page("views/supply_risk.py").run()
+    assert not banner_buttons(app)

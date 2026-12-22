@@ -145,6 +145,7 @@ def go(number: int, f: dict | None = None) -> None:
     f = f or facts()
     step = steps(f)[number - 1]
     st.session_state["tour"] = number
+    st.session_state[BANNER_DONE] = True
     st.session_state.pop("drawer", None)
     st.session_state.pop(DRAWER, None)
     if step.name == "Find" and f["first_order"]:
@@ -187,6 +188,32 @@ def in_drawer(target: tuple) -> None:
             if number == len(all_steps):
                 finish()
             go(number + 1, f)
+
+
+BANNER = "Demo company with synthetic SAP data."
+BANNER_DONE = "yp_banner_done"  # dismissed, or the tour started: not again in this session
+
+
+def note_first_link() -> None:
+    """Remember whether the session's first link carried ?tour=, before anything changes it."""
+    st.session_state.setdefault("yp_first_link_tour", "tour" in st.query_params)
+
+
+def banner() -> None:
+    """Data health on a session's first visit: one slim line that starts the tour or goes away."""
+    state = st.session_state
+    if state.get("yp_first_link_tour") or state.get(BANNER_DONE) or current():
+        return
+    with st.container(key="yp_banner", horizontal=True, vertical_alignment="center", gap="small"):
+        st.html(f'<div class="yp-banner-text">{BANNER}</div>', width="content")
+        if st.button(f"Take the {SECONDS} second tour", key="banner_tour", type="tertiary",
+                     icon=":material/arrow_forward:", icon_position="right"):  # fmt: skip
+            go(1)
+        st.space("stretch")
+        if st.button("Hide", key="banner_close", type="tertiary", icon=":material/close:",
+                     help="Hide this note for this visit"):  # fmt: skip
+            state[BANNER_DONE] = True
+            st.rerun()
 
 
 def from_url() -> None:

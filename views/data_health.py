@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from ui import brand, charts, data, drawers, parts, queries, sentences, sheets, text
+from ui import brand, charts, data, drawers, parts, queries, sentences, sheets, text, tour
 from ui.filters import filter_bar
 
 FIX_STATUSES = ["Open", "Fixed in SAP", "Not an error"]
@@ -13,6 +13,7 @@ def _actions() -> None:
 
 
 def page() -> None:
+    tour.banner()
     parts.title_row(
         "Data health",
         "Can we trust the data? Four checks run on the raw SAP tables before anything else.",

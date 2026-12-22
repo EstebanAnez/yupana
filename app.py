@@ -35,6 +35,7 @@ page = st.navigation(
         ]
     }
 )
+tour.note_first_link()
 tour.from_url()
 jump.sidebar()
 tour.sidebar_button(page.title)

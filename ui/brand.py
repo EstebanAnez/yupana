@@ -128,6 +128,11 @@ CSS = f"""
 .yp-tour-head {{font-family: {HEADING}, sans-serif; font-size: 22px; line-height: 28px;
   font-weight: 600; color: {NIGHT}}}
 .yp-tour-body {{font-size: 15.5px; line-height: 23px; color: {NIGHT}; margin-top: 8px}}
+.st-key-yp_banner {{background: {INDIGO_50}; border: 1px solid {INDIGO_100}; border-radius: 10px;
+  padding: 2px 6px 2px 16px; animation: yp-fade-up var(--yp-small) var(--yp-ease-small) both}}
+.yp-banner-text {{font-size: 14px; color: {NIGHT}}}
+.st-key-banner_tour button p {{color: {INDIGO}; font-weight: 600; font-size: 14px}}
+.st-key-banner_close button p {{color: #6A6D70; font-size: 13px}}
 .st-key-tour_start button {{border: 1.5px dashed {INDIGO_200}; background: transparent;
   color: {INDIGO}; padding-left: 8px; padding-right: 8px}}
 .st-key-tour_start button p {{white-space: nowrap; font-size: 13px; font-weight: 600}}
