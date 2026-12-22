@@ -115,6 +115,10 @@ CSS = f"""
   font-size: 14px}}
 .yp-scenarios div span:last-child {{font-family: {MONO}, monospace; white-space: nowrap}}
 .st-key-what_if_panel {{background: {INDIGO_50}}}
+.yp-first-start {{border: 1px solid {INDIGO_100}; border-radius: 14px; padding: 18px 22px;
+  max-width: 640px; background: #FFFFFF}}
+.yp-first-start .yp-skeleton {{display: flex; flex-direction: column; gap: 12px; margin-top: 18px}}
+.yp-skeleton-row {{display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px}}
 .st-key-yp_brief_card {{background: {CREAM}; border-radius: 14px; padding: 18px 22px}}
 .yp-brief-head {{display: flex; justify-content: space-between; align-items: center; gap: 12px;
   font-family: {HEADING}, sans-serif; font-size: 19px; font-weight: 600; color: {NIGHT}}}
@@ -346,6 +350,19 @@ def loader(step: int, of: int, words: str) -> str:
     """The counting loader: counters light up one by one, the gold one last, with real words."""
     lit = round(6 * step / of) if of else 0
     return f'<div class="yp-loader">{loader_mark(lit)}<span>{_bold(words)}</span></div>'
+
+
+def first_start() -> str:
+    """Design 10, 6: while the demo data builds, the page's outline shimmers under the loader."""
+    cards = "".join('<i style="height:64px"></i>' for _ in range(4))
+    return (
+        '<div class="yp-first-start">'
+        f'<div class="yp-loader">{loader_mark(6)}<span><b>Building the demo data</b><br>'
+        "About 5 seconds, only the first time</span></div>"
+        '<div class="yp-skeleton"><i style="height:14px;width:55%"></i>'
+        f'<div class="yp-skeleton-row">{cards}</div>'
+        '<i style="height:14px"></i><i style="height:14px;width:85%"></i></div></div>'
+    )
 
 
 def merge_story(before: list[int], after: int, sentence: str) -> str:

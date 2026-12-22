@@ -65,3 +65,36 @@ def test_community_cloud_installs_from_the_lock_file():
     locked = {package["name"] for package in lock["package"]}
     wanted = {name.split(">")[0].split("=")[0].split("[")[0] for name in project["dependencies"]}
     assert wanted <= locked
+
+
+def test_first_start_shows_the_page_outline_and_the_loader(tmp_path, monkeypatch):
+    """Design 10, 6: not a blank page. The outline goes away once the data is there."""
+    from streamlit.testing.v1 import AppTest
+
+    def write(as_of, folder):
+        (folder / "_meta.parquet").write_bytes(b"done")
+
+    def first_page():
+        import streamlit as st
+
+        from ui import data
+
+        data.ensure_data()
+        st.markdown("ready")
+
+    monkeypatch.setattr(gen, "RAW_DIR", tmp_path)
+    monkeypatch.setattr(gen, "write", write)
+    monkeypatch.setattr(data.db, "build", lambda folder: None)
+    shown = []
+    real = data.brand.first_start
+
+    def record():
+        shown.append(real())
+        return shown[-1]
+
+    monkeypatch.setattr(data.brand, "first_start", record)
+    app = AppTest.from_function(first_page).run()
+    assert not app.exception and app.markdown[0].value == "ready"
+    assert shown and "Building the demo data" in shown[0] and "yp-skeleton" in shown[0]
+    assert "About 5 seconds" in shown[0] and "yp-loader-mark" in shown[0]
+    assert not [h for h in app.get("html") if "Building the demo data" in h.proto.body]

@@ -7,7 +7,7 @@ import streamlit as st
 
 from data import gen
 from engine import db
-from ui import queries
+from ui import brand, queries
 
 _FIRST_START = threading.Lock()  # one per server process, shared by every visitor
 
@@ -24,11 +24,13 @@ def ensure_data() -> None:
     """
     if _ready():
         return
-    with st.spinner("First start: generating the demo data, once. It takes a few seconds."):
-        with _FIRST_START:
-            if not _ready():
-                gen.write(gen.default_as_of(), gen.RAW_DIR)
-                db.build(gen.RAW_DIR)
+    outline = st.empty()
+    outline.html(brand.first_start())
+    with _FIRST_START:
+        if not _ready():
+            gen.write(gen.default_as_of(), gen.RAW_DIR)
+            db.build(gen.RAW_DIR)
+    outline.empty()
 
 
 def version() -> int:
