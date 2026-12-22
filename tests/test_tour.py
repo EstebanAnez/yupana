@@ -175,3 +175,27 @@ def test_away_from_the_step_page_the_sidebar_resumes_the_tour(app):
     click(app, "Resume the tour")
     assert app.session_state["tour"] == 1
     assert any(b.label == "Next: what breaks" for b in app.button)
+
+
+def test_the_drawer_the_tour_opens_carries_its_own_next(app):
+    """The order drawer is a dialog over the card (and over the whole page on a phone), so the
+    step's Next is inside it too, and it moves on and closes the drawer."""
+    app.query_params["tour"] = "1"
+    app.run()
+    click(app, "Next: what breaks")
+    inside = [b for b in app.button if b.key == "tour_drawer_next"]
+    assert [b.label for b in inside] == ["Next: ask why"]
+    inside[0].click().run()
+    assert not app.exception
+    assert app.session_state["tour"] == 3 and "tour_drawer" not in app.session_state
+    assert not any(b.key == "tour_drawer_next" for b in app.button), "the drawer closed"
+
+
+def test_a_drawer_the_visitor_opens_has_no_tour_button(app):
+    app.query_params["tour"] = "1"
+    app.run()
+    click(app, "Next: what breaks")
+    app.session_state["drawer"] = ("rows", "none")  # another drawer, while the tour is on
+    app.run()
+    assert app.session_state["tour"] == 2
+    assert not any(b.key == "tour_drawer_next" for b in app.button)

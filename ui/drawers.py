@@ -11,7 +11,7 @@ import streamlit as st
 
 from ai import brief, llm
 from engine.config import param
-from ui import brand, charts, data, echarts, limits, parts, queries, sheets, text
+from ui import brand, charts, data, echarts, limits, parts, queries, sheets, text, tour
 from ui.weights import current_weights
 
 STEADY = 0.05  # smaller changes are called steady in chart titles
@@ -33,7 +33,12 @@ def show() -> None:
         "record": ("Flagged record", _record),
         "rows": ("Rows behind the number", _rows),
     }[kind]
-    st.dialog(title, position="right", width=640)(body)(*arguments)
+
+    def with_tour(*args) -> None:
+        tour.in_drawer(target)  # first, so the tour's Next is in view without scrolling
+        body(*args)
+
+    st.dialog(title, position="right", width=640)(with_tour)(*arguments)
 
 
 def _rows(slug: str) -> None:

@@ -17,6 +17,7 @@ from ui import brand, data, queries, sheets, text
 
 ASK = "Which production orders next month are at risk, and why?"  # has a saved answer
 SECONDS = 60
+DRAWER = "tour_drawer"  # (step, drawer target): the drawer this step of the tour opened
 
 
 @dataclass(frozen=True)
@@ -145,18 +146,41 @@ def go(number: int, f: dict | None = None) -> None:
     step = steps(f)[number - 1]
     st.session_state["tour"] = number
     st.session_state.pop("drawer", None)
+    st.session_state.pop(DRAWER, None)
     if step.name == "Find" and f["first_order"]:
         st.session_state["drawer"] = ("order", f["first_order"])
     if step.name == "Explain" and not _asked(ASK):
         st.session_state["ask"] = ASK
     if step.name == "Hand off" and step.page == "Suppliers":
         st.session_state["drawer"] = ("brief", f["lifnr"])  # facts only: it asks no model
+    if "drawer" in st.session_state:
+        st.session_state[DRAWER] = (number, st.session_state["drawer"])
     st.switch_page(step.path)
 
 
 def end() -> None:
     st.session_state.pop("tour", None)
     st.session_state.pop("drawer", None)
+    st.session_state.pop(DRAWER, None)
+
+
+def in_drawer(target: tuple) -> None:
+    """The step's Next at the top of the drawer the tour opened. The drawer is a dialog: at 1440 px
+    it covers the card's buttons, and on a phone the whole page. Other drawers get nothing."""
+    number = current()
+    if not number or st.session_state.get(DRAWER) != (number, target):
+        return
+    f = facts()
+    all_steps = steps(f)
+    step = all_steps[number - 1]
+    with st.container(key="yp_tour_drawer", horizontal=True, vertical_alignment="center"):
+        st.caption(f"Tour · step {number} of {len(all_steps)}", width="stretch")
+        if st.button(step.next_label, key="tour_drawer_next", type="primary",
+                     icon=":material/arrow_forward:", icon_position="right"):  # fmt: skip
+            if number == len(all_steps):
+                end()
+                st.rerun()
+            go(number + 1, f)
 
 
 def from_url() -> None:

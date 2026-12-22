@@ -4,7 +4,7 @@ visitor. Statuses, owners, notes, scenarios and the tour live in the session; no
 import streamlit as st
 
 PREFIXES = ("take_", "wi_")  # the order drawer's Status, Owner and Note; every what-if widget
-KEYS = ("tracker", "order_lines", "tour", "drawer", "yp_rows", "write_brief", "ask")
+KEYS = ("tracker", "order_lines", "tour", "tour_drawer", "drawer", "yp_rows", "write_brief", "ask")
 
 
 def clear() -> None:

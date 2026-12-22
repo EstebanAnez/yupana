@@ -93,7 +93,7 @@ def test_first_start_shows_the_page_outline_and_the_loader(tmp_path, monkeypatch
         return shown[-1]
 
     monkeypatch.setattr(data.brand, "first_start", record)
-    app = AppTest.from_function(first_page).run()
+    app = AppTest.from_function(first_page, default_timeout=60).run()  # a cold worker imports
     assert not app.exception and app.markdown[0].value == "ready"
     assert shown and "Building the demo data" in shown[0] and "yp-skeleton" in shown[0]
     assert "About 5 seconds" in shown[0] and "yp-loader-mark" in shown[0]
