@@ -1,0 +1,78 @@
+# Robustness: 10 questions from questions.yaml, each asked 4 more ways. Written by hand, not by a
+# model. Each variant asks for exactly what the original asks, so the original's expected answer
+# (filled by the engine in questions.yaml) grades all five. A question counts as consistent only
+# when all 5 phrasings are graded right. The original phrasing is graded in the same day's rerun of
+# questions.yaml; only the 40 variants are asked by eval/run.py --robustness.
+#
+# Ways: casual, typos, spanish, indirect.
+
+questions:
+  - id: q01
+    metric: spend
+    casual: "so what's our total spend for the last 12 months?"
+    typos: "waht was our totl spend in the lst 12 months?"
+    spanish: "¿Cuál fue nuestro gasto total en los últimos 12 meses?"
+    indirect: "If finance asks how much went out the door to suppliers over the last 12 months, what number do I give them?"
+
+  - id: q03
+    metric: contract_status
+    casual: "are any of our 10 biggest suppliers running without a contract or info record?"
+    typos: "which of our top 10 supliers have no contrat or info recrod?"
+    spanish: "¿Cuáles de nuestros 10 principales proveedores no tienen contrato ni registro info?"
+    indirect: "Among our ten biggest suppliers, where are we exposed because nothing is agreed on paper, no contract and no info record?"
+
+  - id: q06
+    metric: hard_savings
+    casual: "how much did each buyer actually save us this year? hard savings only"
+    typos: "how much hard savngs did each buyr deliver this yeer?"
+    spanish: "¿Cuánto ahorro duro (hard savings) entregó cada comprador este año?"
+    indirect: "For the buyers' year end reviews, I need the real price reductions each buyer got this year, not the increases they avoided."
+
+  - id: q08
+    metric: vendor_count
+    casual: "how many different suppliers are we buying fasteners from?"
+    typos: "how mnay suppliers do we use for fastners?"
+    spanish: "¿Cuántos proveedores usamos para la categoría Fasteners?"
+    indirect: "Is our fastener buying spread across too many suppliers? How many are there?"
+
+  - id: q10
+    metric: on_time
+    casual: "whose on time delivery got worse the most over the last 6 months?"
+    typos: "which suppliers on time delivry droped the most in the last 6 months?"
+    spanish: "¿Qué proveedor tuvo la mayor caída en entregas a tiempo en los últimos 6 meses?"
+    indirect: "Over the last 6 months, which supplier went from reliable to unreliable on delivery dates more than any other?"
+
+  - id: q12
+    metric: quality_drift
+    casual: "anyone with a quality problem right now?"
+    typos: "which suplier has a qualty problem rigth now?"
+    spanish: "¿Qué proveedor tiene un problema de calidad ahora mismo?"
+    indirect: "Should I be worried about incoming parts from any supplier right now? Whose defects are out of control?"
+
+  - id: q14
+    metric: maverick_spend
+    casual: "how much did we spend off contract in the last 12 months?"
+    typos: "what was our totl maverik spend in the last 12 monts?"
+    spanish: "¿Cuál fue nuestro gasto maverick total en los últimos 12 meses?"
+    indirect: "In the last 12 months, how much did we spend on parts that had an active contract but were bought without using it?"
+
+  - id: q20
+    metric: safety_stock
+    casual: "which parts are we running under safety stock on?"
+    typos: "wich parts are bellow safty stock?"
+    spanish: "¿Qué materiales están por debajo del stock de seguridad?"
+    indirect: "Which parts have dipped under the buffer we keep for lead time and demand swings?"
+
+  - id: q26
+    metric: production_order_risk
+    casual: "which builds in the next 30 days are at risk, and what are all the reasons for each?"
+    typos: "which producton orders starting in the next 30 days are at risk, and what are all the reasns for each one?"
+    spanish: "¿Qué órdenes de producción que empiezan en los próximos 30 días están en riesgo, y cuáles son todas las razones de cada una?"
+    indirect: "Am I going to miss any builds in the next 30 days? Give me every reason for each one."
+
+  - id: q28
+    metric: duplicate_vendor
+    casual: "is any supplier in the vendor master twice?"
+    typos: "do we have any duplcate supliers in the vendor mastr?"
+    spanish: "¿Tenemos proveedores duplicados en el maestro de proveedores?"
+    indirect: "Could our spend rankings be off because the same supplier was set up more than once in the vendor master?"

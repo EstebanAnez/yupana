@@ -1,5 +1,18 @@
 # Progress
 
+## Found by the robustness and safety eval (Dec 22), not fixed yet
+
+The overnight batch asked for these to be listed, not fixed. Robustness was 4 of 10 consistent (34 of 40 new phrasings right), safety 8 of 8. Each miss, what caused it and the proposed fix, most important first. None of the fixes would be tuned to a question: each is a general bug or gap a user would hit.
+
+| Miss | What happened | Proposed fix |
+|---|---|---|
+| q03 casual | The headline "Top suppliers without agreement" showed 2: a "count" headline on a true or false column counted its distinct values (True and False), not the true rows (3). The rows themselves listed all ten top suppliers with the flag | A real bug in the headline, not the model. In `checks.fit_to_rows`, a "count" headline on a boolean column counts the true rows; tests for all true, mixed and none |
+| q01 indirect | "What number do I give finance" ran spend per supplier with no SUM; the headline took the first row, $8.0M, not $762.3M | A "first" headline over several rows with no ORDER BY picks an arbitrary row. Send such a plan back with the reason ("sum it or order it"), the same way other plans are sent back |
+| q08 indirect | Counted suppliers per part from price_spreads (8) instead of suppliers in the category (9) | One line in the price_spreads description in metrics.yaml: its `vendors` is per material; for suppliers in a category use vendor_count |
+| q28 Spanish | Found the duplicate in flagged_records but joined it to vendor_facts, where the duplicate is merged away, so one of the two records showed | One line in the flagged_records and vendor_facts descriptions: merged records are not in vendor_facts; read the duplicate's names from flagged_records |
+| q12 indirect | "Should I be worried about any supplier?" listed the quality drift supplier and also the late one. Arguably a fair reading of the question | None in the code. The grader wants exactly the drift supplier; the question could be read either way |
+| q06 indirect | Asked back "do you mean hard savings?" when the question described hard savings in words | The rule for clarify could say: when the question describes a defined metric in plain words, answer with it and say which one in "I read this as". Weigh this against the questions back that are right, such as q24 (supplier churn, which has no definition) |
+
 ## Summary of the eval and deploy batch (Dec 21)
 
 **Part 1, eval rerun (Dec 21, gpt-5.4-mini, 91 live calls).** Every question asked once, with no fixes in between. Results are in new dated files; the first run's files are unchanged.

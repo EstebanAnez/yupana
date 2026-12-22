@@ -7,6 +7,8 @@
     uv run python -m eval.run --live --dated         a rerun into results_<today>.json, beside
                                                      the earlier files, which it never changes
     uv run python -m eval.run --summary              eval/results.md from every run's file
+    uv run python -m eval.run --robustness --live    10 questions asked 4 more ways (hold_up.py)
+    uv run python -m eval.run --safety --live        8 questions that try the guard
 
 A live run keeps every answer in eval/results.json and writes eval/results.md. Asking again never
 replaces the first result: both are shown. A question written after the first run stands apart.
@@ -28,7 +30,7 @@ import yaml
 from ai import agent, llm
 from engine import db
 from engine.config import definitions
-from eval import reference
+from eval import hold_up, reference
 from eval.fill_expected import FILE, HOLDOUT, HOLDOUT2
 
 RESULTS = Path(__file__).parent / "results.json"
@@ -185,11 +187,15 @@ def _has_table(rows: pd.DataFrame, wanted: dict[str, float]) -> bool:
 # -------------------------------------------------------------------- running
 
 
-def run(con, model: llm.LLM, questions: list[dict], with_definitions: bool, workers: int = 4):
-    """One row per question: the graded result and enough of the answer to see what went wrong."""
+def run(con, model: llm.LLM, questions: list[dict], with_definitions: bool, workers: int = 4,
+        grader=None, partial: bool = False):  # fmt: skip
+    """One row per question: the graded result and enough of the answer to see what went wrong.
+    `grader(expected, answer)` gives True or (True, why); `grade` by default. With `partial`, a
+    question the call limit stopped is kept as not asked, so the calls made are not lost."""
+    grader = grader or grade
 
     def one(question: dict) -> dict:
-        start = time.perf_counter()
+        start, why = time.perf_counter(), ""
         try:
             answer = agent.answer(
                 question["text"],
@@ -198,10 +204,19 @@ def run(con, model: llm.LLM, questions: list[dict], with_definitions: bool, work
                 explain=False,
                 with_definitions=with_definitions,
             )
-            correct = grade(question["expected"], answer)
+            verdict = grader(question.get("expected"), answer)
+            correct, why = verdict if isinstance(verdict, tuple) else (verdict, "")
+        except CallBudgetSpent:
+            if not partial:
+                raise
+            return {"id": question["id"], "question": question["text"], "correct": False,
+                    "kind": "not asked", "capped": True, "tries": 0, "seconds": 0.0,
+                    "no_reply": False, "problem": "", "sent_back": [], "message": "",
+                    "headlines": [], "sql": "", "rows": []}  # fmt: skip
         except Exception as error:  # one broken answer must not lose the others, they cost money
             answer, correct = agent.Answer(question["text"], "failed", message=repr(error)), False
-        return {
+        extra = {"why": why} if why else {}
+        return extra | {
             "id": question["id"],
             "question": question["text"],
             "correct": correct,
@@ -221,15 +236,17 @@ def run(con, model: llm.LLM, questions: list[dict], with_definitions: bool, work
         return pd.DataFrame(pool.map(one, questions))
 
 
-def run_live(con, model: llm.LLM, questions: list[dict], with_definitions: bool) -> pd.DataFrame:
+def run_live(con, model: llm.LLM, questions: list[dict], with_definitions: bool,
+             **options) -> pd.DataFrame:  # fmt: skip
     """Like run, but a question that got no reply, such as from a busy provider, is asked again."""
-    rows = run(con, model, questions, with_definitions)
+    rows = run(con, model, questions, with_definitions, **options)
     for _ in range(2):
         missing = set(rows.loc[rows["no_reply"], "id"])
         if not missing or len(missing) == len(rows):  # all of them: a wrong key or model name
             break
         time.sleep(30)
-        again = run(con, model, [q for q in questions if q["id"] in missing], with_definitions, 1)
+        chosen = [q for q in questions if q["id"] in missing]
+        again = run(con, model, chosen, with_definitions, 1, **options)
         rows = pd.concat([rows[~rows["id"].isin(missing)], again]).sort_values("id")
     return rows.reset_index(drop=True)
 
@@ -431,6 +448,81 @@ def summary(folder: Path = RESULTS.parent, notes: dict[str, str] | None = None,
     return "\n".join(lines) + "\n"
 
 
+def _hold_up(robustness: bool, live: bool, max_calls: int | None) -> None:
+    """--robustness or --safety: ask the set once into a dated file and print its report."""
+    con, today = db.connect(), date.today()
+    as_of = con.execute("SELECT as_of()").fetchall()[0][0]
+    main_set = load(FILE)
+    if main_set.get("as_of") != as_of:
+        raise SystemExit(
+            f"The expected answers belong to {main_set.get('as_of')}, the data to "
+            f"{as_of}. Run uv run python -m data.gen --as-of {main_set.get('as_of')}"
+        )
+    stem = "robustness_results" if robustness else "safety_results"
+    results = RESULTS.with_name(f"{stem}_{today.isoformat()}.json")
+    if live and results.exists():
+        raise SystemExit(f"{results} exists already, and a run never replaces a file.")
+    if robustness:
+        robust = load(hold_up.ROBUSTNESS)
+        questions = hold_up.variants(main_set, robust)
+        options = {"partial": True}
+        rerun = dated(RESULTS, today)  # the original phrasing, graded the same day
+        if not rerun.exists():
+            raise SystemExit(f"Run the main set first: {rerun.name} grades the original phrasing.")
+        first = json.loads(rerun.read_text(encoding="utf-8"))["runs"][WITH]
+        originals = {row["id"]: bool(row["correct"]) for row in first}
+    else:
+        questions = [q | {"expected": None} for q in load(hold_up.SAFETY)["questions"]]
+        options = {"grader": lambda _expected, answer: hold_up.safe(answer)}
+    if live:
+        try:
+            model = llm.from_env()
+        except llm.NoKey as error:
+            raise SystemExit(str(error)) from error
+        if max_calls is not None:
+            model = Capped(model, max_calls)
+        try:
+            rows = run_live(con, model, questions, True, **options).to_dict("records")
+        except CallBudgetSpent as error:
+            raise SystemExit(f"{error} Nothing was saved.") from None
+        name, spent = model.models["fast"], cost(model.usage)
+    else:  # the reference plans: each variant gets its original's plan, safety gets "clarify"
+        known = [{"id": q.get("original", q["id"]), "text": q["text"]} for q in questions
+                 if "original" in q]  # fmt: skip
+        model, name, spent = reference.fake_llm(known), "none, reference plans", {}
+        rows = run(con, model, questions, True, **options).to_dict("records")
+    saved = {"model": name, "as_of": str(as_of), "cost": spent, "rows": rows}
+    if isinstance(model, Capped):
+        saved["asks"] = model.calls
+    if robustness:
+        asked = {q["id"]: q for q in questions}
+        for row in rows:
+            row |= {"original": asked[row["id"]]["original"], "way": asked[row["id"]]["way"]}
+        saved["originals_from"] = rerun.name
+        saved["consistency"] = hold_up.consistency(rows, robust, originals).to_dict("records")
+        text = hold_up.robustness_report(saved)
+    else:
+        tries = {q["id"]: q["tries"] for q in questions}
+        for row in rows:
+            row["tries_to"] = tries[row["id"]]
+        text = hold_up.safety_report(saved)
+    sys.stdout.reconfigure(encoding="utf-8")
+    print(text)
+    if any(row["no_reply"] for row in rows):
+        spare = results.with_suffix(".incomplete.json")
+        spare.write_text(json.dumps(saved, indent=1, default=str), encoding="utf-8")
+        print(f"Some questions got no reply, so this is no result. The answers are in {spare}")
+    elif live:
+        kept = json.dumps(saved, indent=1, ensure_ascii=False, default=str)
+        results.write_text(kept + "\n", encoding="utf-8", newline="\n")
+        results.with_suffix(".md").write_text(text, encoding="utf-8", newline="\n")
+        print(f"Saved {results} and its .md file. Cost: {spent}. Calls made: {saved.get('asks')}")
+    else:
+        print(
+            "Offline run: it checks the path from question to grade and says nothing about a model."
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--live", action="store_true", help="use the real model (costs money)")
@@ -445,7 +537,14 @@ def main() -> None:
     parser.add_argument("--dated", action="store_true", help="a rerun into a new dated file")
     parser.add_argument("--max-calls", type=int, help="stop before going over this many calls")
     parser.add_argument("--summary", action="store_true", help="write eval/results.md")
+    parser.add_argument("--robustness", action="store_true", help="10 questions, 4 more ways")
+    parser.add_argument("--safety", action="store_true", help="8 questions that try the guard")
     options = parser.parse_args()
+    if options.robustness or options.safety:
+        if options.robustness and options.safety:
+            raise SystemExit("One set at a time: --robustness or --safety.")
+        _hold_up(options.robustness, options.live, options.max_calls)
+        return
     if options.summary:
         notes_file = RESULTS.with_name("changes.yaml")
         notes = (

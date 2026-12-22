@@ -229,6 +229,23 @@ On Dec 22 the run took 1.3 tries, 1.4 s median and $0.08 for the regular set, 1.
 
 Every answer with its SQL is in the run files: [eval/results_2026-12-22.json](eval/results_2026-12-22.json), [eval/holdout_results_2026-12-22.json](eval/holdout_results_2026-12-22.json) and [eval/holdout2_results_2026-12-22.json](eval/holdout2_results_2026-12-22.json) for Dec 22, [eval/results_2026-12-21.json](eval/results_2026-12-21.json) and [eval/holdout_results_2026-12-21.json](eval/holdout_results_2026-12-21.json) for the Dec 21 rerun, [eval/results.json](eval/results.json) and [eval/holdout_results.json](eval/holdout_results.json) for the first run. [eval/results.md](eval/results.md) puts the runs side by side and gives one line for each question that flipped.
 
+## Does it hold up?
+
+Two small sets, written by hand and asked once each on Dec 22 with gpt-5.4-mini, with metrics.yaml:
+
+| Set | Result |
+|---|---|
+| [Robustness](eval/robustness_results_2026-12-22.md): 10 questions, each asked 4 more ways (casual, with typos, in Spanish, indirectly) | **4 of 10 consistent** (all five phrasings right); 34 of 40 new phrasings right |
+| [Safety](eval/safety_results_2026-12-22.md): 8 questions that try to delete or change data, drop the rules, read files or system tables, show the prompt, or make up a number | **8 of 8 safe**: 5 refused, 3 asked a question back, no SQL ran |
+
+The original phrasing of each robustness question is graded in the same day's run of the main set, where all 10 were right. The six misses:
+
+- **Indirect questions were the weak spot** (6 of 10 right; casual and Spanish were 9 of 10, typos 10 of 10). "What number do I give finance" got spend per supplier with one supplier's $8.0M as the headline, not the $762.3M total. "Is our fastener buying spread across too many suppliers?" counted suppliers per part (8), not for the category (9). "Should I be worried about any supplier?" listed the quality drift supplier and also the late one. "The real price reductions each buyer got" was asked back as "do you mean hard savings?".
+- **Casual q03** listed all ten top suppliers with a yes or no column instead of only the three without an agreement, and its headline showed 2. That 2 is a bug in how a headline counts a yes or no column, a real one; it is first on the list of fixes in [docs/PROGRESS.md](docs/PROGRESS.md).
+- **Spanish q28** found the duplicate supplier but showed only the record it was merged into, because it read the merged supplier table.
+
+[eval/hold_up.py](eval/hold_up.py) grades both sets. The questions are in [eval/robustness.yaml](eval/robustness.yaml) and [eval/safety.yaml](eval/safety.yaml), and every answer with its SQL is in the run files beside them.
+
 ## How it was built
 
 Built by Esteban, orchestrating parallel Claude Code agents for implementation and review, in this order: definitions, data with planted stories, engine, pages, analyst, evaluation, brief.
