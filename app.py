@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from ui import brand, data, jump, queries, text, tour
+from ui import brand, data, jump, queries, reset, text, tour
 from ui.data import ensure_data
 
 st.set_page_config(
@@ -40,6 +40,7 @@ jump.sidebar()
 tour.sidebar_button(page.title)
 card = data.load(queries.health_card)
 st.sidebar.html(brand.health_card(card["score"], text.day(card["as_of"])))
+reset.sidebar_button()
 st.session_state["yp_page_path"] = (page.url_path, {url for _, _, url, _ in PAGES if url})
 tour.card(page.title)
 page.run()

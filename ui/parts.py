@@ -247,6 +247,7 @@ def table(
         locked = [c for c in shown if c not in ("Owner", "Status")]
         # Streamlit keeps edits by row number, so a different list of records needs its own editor.
         key += "_" + hashlib.md5("|".join(records).encode()).hexdigest()[:8]
+        st.session_state.setdefault("yp_editors", set()).add(key)  # Demo reset clears them
         st.data_editor(
             shown, key=key, disabled=locked, on_change=_save_edits, args=(key, list(records)),
             **settings,
