@@ -100,3 +100,22 @@ def test_first_start_shows_the_page_outline_and_the_loader(tmp_path, monkeypatch
     assert shown and "Building the demo data" in shown[0] and "yp-skeleton" in shown[0]
     assert "About 5 seconds" in shown[0] and "yp-loader-mark" in shown[0]
     assert not [h for h in app.get("html") if "Building the demo data" in h.proto.body]
+
+
+def test_every_runtime_dependency_is_imported_by_the_app_or_needed_by_one_that_is():
+    """The deploy installs these. Anything only scripts, data generation by hand or tests need
+    belongs in the dev group, and a package nothing imports does not belong at all."""
+    import re
+
+    root = Path(__file__).resolve().parent.parent
+    needed = tomllib.loads((root / "pyproject.toml").read_text())["project"]["dependencies"]
+    names = {re.split(r"[<>=!~\[ ]", d)[0].lower() for d in needed}
+    imports = {"pyyaml": "yaml", "python-dotenv": "dotenv"}
+    indirect = {"pyarrow": "pandas writes parquet", "google-auth": "gspread signs in with it"}
+    code = subprocess.run(
+        ["git", "grep", "-h", "-E", r"^\s*(import|from) \w+", "--", "*.py", ":!tests", ":!scripts"],
+        cwd=root, capture_output=True, text=True, check=True,
+    ).stdout  # fmt: skip
+    used = set(re.findall(r"^\s*(?:import|from) (\w+)", code, re.M))
+    unused = [n for n in names if n not in indirect and imports.get(n, n) not in used]
+    assert not unused
