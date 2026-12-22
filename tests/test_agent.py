@@ -1498,6 +1498,43 @@ def test_a_one_word_grouping_ending_in_s_is_not_used_as_a_noun():
     assert checks._rows_are(made, no_table) == "region"
 
 
+def test_two_rows_sorted_by_a_name_do_not_rank_the_first(con):
+    """q17 at temperature 0: lead time by region sorted by region read "Average lead time 67.5
+    days", Asia's alone, because any two values are in order; the lead said "2 suppliers" from the
+    label "Supplier region"."""
+    made = plan(
+        "SELECT region, avg(lead_time) AS avg_lead_time FROM receipt_lines "
+        "WHERE region IN ('Asia', 'domestic') AND received_on > as_of() - INTERVAL '12' MONTH "
+        "AND received_on <= as_of() GROUP BY region ORDER BY region",
+        [("region", "text"), ("avg_lead_time", "days")], metrics=["lead_time"],
+        group_by="region", headline=Headline(label="Average lead time", column="avg_lead_time",
+                                             how="first"),
+    )  # fmt: skip
+    made.columns[0].label = "Supplier region"
+    result = agent.answer("What is the average lead time in Asia vs domestic?", con,
+                          scripted(made))  # fmt: skip
+    assert len(result.rows) == 2
+    no_headline(result, "regions", "sorted by a name")
+    assert agent.lead(result) == "Here are the 2 regions in the last 12 months: Asia and domestic."
+
+
+def test_a_number_the_same_in_every_row_is_not_a_ranking_in_the_lead(con):
+    """q08 said indirectly at temperature 0: "9 suppliers ..., starting with Threadwell at 9", as
+    if 9 were Threadwell's own number."""
+    made = plan(
+        f"SELECT LIFNR, vendor_name, count(DISTINCT LIFNR) OVER () AS supplier_count "
+        f"FROM spend_lines WHERE MATKL = 'FAST' AND {YEAR} GROUP BY LIFNR, vendor_name "
+        "ORDER BY sum(spend) DESC",
+        [("LIFNR", "text"), ("vendor_name", "text"), ("supplier_count", "count")],
+        group_by="supplier",
+        headline=Headline(label="Supplier count", column="supplier_count", how="count"),
+    )  # fmt: skip
+    result = agent.answer("How many suppliers do we buy fasteners from?", con, scripted(made))
+    n = len(result.rows)
+    assert n > 3 and result.headlines == [("Supplier count", str(n))]
+    assert agent.lead(result) == f"{n} suppliers in the last 12 months."
+
+
 def test_the_model_is_told_to_count_and_sort_by_what_is_asked():
     rules = agent.RULES
     assert "count(DISTINCT key) only when it asks how many different ones" in rules

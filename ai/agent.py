@@ -646,6 +646,8 @@ def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
         n = len(rows)
         first = plan.columns[0]
         thing = _entity(first.name, first.label)
+        if plan._rows_are and first.name.lower() == plan.group_by.strip().lower():
+            thing = plan._rows_are  # "Supplier region" grouped by region: 2 regions
         if first.name in rows and rows[first.name].nunique() < n:
             thing = "row"  # it repeats, so a row is not one of it: PO lines of 2 orders
         if thing == "row":  # the column does not say: the grouping or the table does, or nothing
@@ -669,7 +671,7 @@ def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
     if value and value.how == "sum":
         words += f": {_amount(headline_value(value, rows), unit.get(value.column, 'number'))} "
         words += _lower(value.label.strip())
-    elif value and names.iloc[0]:
+    elif value and names.iloc[0] and rows[value.column].nunique() > 1:  # 9 in every row ranks none
         amount = _amount(headline_value(value, rows), unit.get(value.column, "number"))
         words += f", {_rank_word(rows[value.column])} {names.iloc[0]} at {amount}"
     elif n <= 3 and n == len(rows) and names.iloc[0]:  # one row per thing counted: name them

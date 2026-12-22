@@ -683,9 +683,10 @@ def trust(plan: Plan, checked: guard.Checked, rows: pd.DataFrame) -> None:
     than a wrong one. The rows are shown either way, and the sentence says how many there are.
 
     - first: one row stands for all only when the SQL sorts the rows by what is ranked: a number
-      by itself, or by a key that keeps it in order, such as its rank (q22); a name by a number or
-      a date. Without ORDER BY the first row is any row; sorted by another number it is not the
-      top; a rank read from a list is always the first place.
+      by itself, or by a key that keeps it in order, such as its rank (q22), never by a name (q17:
+      two regions sorted by name); a name by a number or a date. Without ORDER BY the first row
+      is any row; sorted by another number it is not the top; a rank read from a list is always
+      the first place.
     - count or sum of a column that already holds counts: see _count_of_counts.
     """
     unit = {name.lower(): kind for name, kind in units(plan).items()}
@@ -743,6 +744,8 @@ def _unranked(plan, checked, rows, column: str, keys: list[str], unit: dict) -> 
         return ""
     if _is_rank(plan, checked, column):
         return "a rank read from a list is always the first place"
+    if unit.get(key) == "text":  # two values are always in order, so the order says nothing
+        return "the rows are sorted by a name, so the first row is not the top"
     values = rows[column]
     if key == column.lower() or values.is_monotonic_decreasing or values.is_monotonic_increasing:
         return ""
