@@ -36,7 +36,7 @@ Before any answer, Yupana checks the raw SAP tables. Nothing is fixed silently: 
 - **One supplier is entered twice.** Its records rank 11th and 13th by spend. Merged, it is number 4 with $45.0M.
 - **12 purchase order lines have a price that is about 100 times too high.** They show $4.47M of spend. At normal prices it is $44.8K.
 
-**Data health.** Four checks on the raw SAP tables, the spend they touch, and a fix list with an owner and a status per record.
+**Data health.** Four checks on the raw SAP tables, the spend they touch, and a fix list with an owner and a status per record. Under it, **Upload your own PO lines** runs the same four checks on a CSV of your own (a template is there to download): it is checked in memory and never stored, logged or sent to a language model.
 
 ![Data health: health score, four failing checks, the duplicate supplier and the fix list](docs/screenshots/data_health.png)
 

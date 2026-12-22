@@ -2,7 +2,9 @@
 
 import streamlit as st
 
+from engine import upload
 from ui import brand, charts, data, drawers, parts, queries, sentences, sheets, text, tour
+from ui import upload as own_file
 from ui.filters import filter_bar
 
 FIX_STATUSES = ["Open", "Fixed in SAP", "Not an error"]
@@ -94,6 +96,7 @@ def page() -> None:
     fig = charts.records_by_buyer(health["by_buyer"], text.CHECKS)
     charts.draw(fig, title, key="records_by_buyer", height=330)
     parts.how_calculated(health["sql"])
+    _own_export()
     drawers.show()
 
 
@@ -179,6 +182,69 @@ def _fix_list(fixes) -> None:
         empty="No flagged records for these filters. The score above still covers all data.",
         rows=8,
     )
+
+
+PRIVACY = (
+    "Checked in memory on this page. The file is never stored, logged or sent to a language model."
+)
+
+
+def _own_export() -> None:
+    """Check your own export: the same four checks on an uploaded CSV of PO lines."""
+    with st.expander("Upload your own PO lines"):
+        st.markdown(
+            "Run the four checks on your own export: one row per PO line, with the columns of "
+            "the template (EKKO, EKPO and LFA1, plus the promised date from EKET and the receipt "
+            "date from EKBE). Up to 5 MB."
+        )
+        st.download_button(
+            "Download the CSV template",
+            upload.template_csv(),
+            file_name="yupana_po_lines_template.csv",
+            mime="text/csv",
+            icon=":material/download:",
+            key="own_template",
+        )
+        file = st.file_uploader(
+            "Your PO lines (CSV)", type=["csv"], max_upload_size=5, key="own_po_lines"
+        )
+        st.caption(PRIVACY)
+        if file is None:
+            return
+        try:
+            lines = upload.read(file.getvalue())
+        except upload.UploadError as error:
+            st.warning(str(error), icon=":material/error:")
+            return
+        checked = own_file.check(lines)
+        score, fixes = checked["score"], checked["fixes"]
+        st.markdown(
+            f"**Your file is {text.percent(score['score'])} healthy.** "
+            f"{score['flagged_lines']:,} of {score['total_lines']:,} PO lines in the 12 months "
+            f"to {text.day(checked['as_of'])} fail a check."
+        )
+        _check_cards(checked["checks"])
+        if fixes.empty:
+            st.markdown("No flagged records. Nothing to fix.")
+            return
+        st.dataframe(
+            fixes.assign(check=fixes["check"].map(text.CHECKS))[
+                ["check", "record", "vendor_name", "issue", "fix", "spend"]
+            ],
+            column_config={
+                "check": st.column_config.TextColumn("Check"),
+                "record": st.column_config.TextColumn("Record"),
+                "vendor_name": st.column_config.TextColumn("Supplier"),
+                "issue": st.column_config.TextColumn("Issue"),
+                "fix": st.column_config.TextColumn("Suggested fix"),
+                "spend": st.column_config.NumberColumn("At stake", format="dollar"),
+            },
+            hide_index=True,
+            key="own_fix_list",
+        )
+        st.caption(
+            f"Fix list: {text.count(len(fixes), 'record')}, ranked by dollars at stake as keyed."
+        )
 
 
 page()

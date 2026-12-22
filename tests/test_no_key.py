@@ -66,6 +66,8 @@ def test_the_whole_demo_path_works_without_a_key(app):
 
     app.switch_page("views/data_health.py").run()
     assert not app.exception and app.metric
+    assert [e.label for e in app.expander if "own" in e.label] == ["Upload your own PO lines"]
+    assert any("never stored, logged or sent to a language model" in c.value for c in app.caption)
     app.switch_page("views/supply_risk.py").run()
     assert not app.exception and app.metric
     slider = next(s for s in app.slider if s.key.startswith("wi_delay_"))
