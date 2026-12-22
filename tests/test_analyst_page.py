@@ -354,3 +354,49 @@ def test_without_a_key_the_brief_buttons_are_off(app, one_world, monkeypatch):
     app.switch_page("views/suppliers.py").run()
     first = next(b for b in app.button if b.label.startswith("Write a brief for"))
     assert first.disabled and "ANTHROPIC_API_KEY" in first.help
+
+
+def brief_card(app, model):
+    app.switch_page("views/suppliers.py").run()
+    next(b for b in app.button if b.label.startswith("Write a brief for")).click().run()
+    assert not app.exception and brief_asked(model)
+    return " ".join(str(h.proto.body) for h in app.get("html"))
+
+
+def test_a_checked_brief_is_a_card_with_numbers_checked_copy_email_and_workbook(app, model):
+    shown = brief_card(app, model)
+    assert "Numbers checked" in shown
+    email = next(b for b in app.get("link_button") if b.proto.label == "Open as email")
+    assert email.proto.url.startswith("mailto:?subject=Brief%3A%20")
+    assert "%5BF" not in email.proto.url  # no [F3] marks in the email
+    assert any(b.label == "Add to workbook" for b in app.button)
+    assert any("Supplier brief:" in c.value and "[F" not in c.value for c in app.code)
+
+
+def test_numbers_checked_needs_the_check_to_pass_again_now(app, model, monkeypatch):
+    from ai import brief
+
+    brief_card(app, model)
+    (lifnr,) = app.session_state["briefs"]["results"]
+    monkeypatch.setattr(brief, "check", lambda written, found: ["a number moved"])
+    app.session_state["drawer"] = ("brief", lifnr)  # open the written brief again
+    app.run()
+    assert not app.exception
+    shown = " ".join(str(h.proto.body) for h in app.get("html"))
+    assert "Supplier brief" in shown and "Numbers checked" not in shown
+
+
+def test_the_plain_brief_and_its_rows_keep_their_sources(one_world):
+    import json
+
+    from ai import brief
+    from ui import drawers
+
+    lifnr = risk.production_order_risk(one_world.con)["LIFNR"].mode()[0]
+    found = brief.facts(one_world.con, lifnr)
+    written = reference.brief_from(json.loads(brief.as_json(found)))
+    plain = drawers.plain_brief("Supplier X", written, found)
+    assert "[F" not in plain
+    assert all(fact.text in plain for fact in brief.Result(found, written).cited)
+    rows = drawers.brief_rows(written, found)
+    assert list(rows.columns) == ["Section", "Point", "Sources"] and rows["Sources"].all()

@@ -115,6 +115,9 @@ CSS = f"""
   font-size: 14px}}
 .yp-scenarios div span:last-child {{font-family: {MONO}, monospace; white-space: nowrap}}
 .st-key-what_if_panel {{background: {INDIGO_50}}}
+.st-key-yp_brief_card {{background: {CREAM}; border-radius: 14px; padding: 18px 22px}}
+.yp-brief-head {{display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  font-family: {HEADING}, sans-serif; font-size: 19px; font-weight: 600; color: {NIGHT}}}
 .st-key-yp_tour {{background: #FFFFFF; border: 1px solid {INDIGO_100}; border-radius: 16px;
   padding: 18px 22px; max-width: 640px; box-shadow: 0 12px 32px rgba(23, 21, 58, .16);
   margin-bottom: 8px; animation: yp-fade-up var(--yp-large) var(--yp-ease-large) both}}
@@ -251,6 +254,14 @@ def verified(passed: bool, detail: str = "", checking: str = "") -> str:
     words = "Verified" + (f" · {e(detail)}" if detail else "")
     line = f'<span class="yp-checking yp-mono">checking {e(checking)}…</span>' if checking else ""
     return f'{line}<span class="yp-verified yp-stamp">{CHECK_ICON}{words}</span>'
+
+
+def brief_head(title: str, passed: bool) -> str:
+    """The brief card's title, with the gold "Numbers checked" badge only when its check passed."""
+    badge = ""
+    if passed is True:
+        badge = f'<span class="yp-verified">{CHECK_ICON}Numbers checked</span>'
+    return f'<div class="yp-brief-head"><span>{e(title)}</span>{badge}</div>'
 
 
 def checks_passed(passed: bool) -> str:

@@ -4,6 +4,8 @@ Any page sets st.session_state["drawer"] = (kind, *arguments) and calls show() a
 inside a drawer can point to another record the same way, so one drawer leads to the next.
 """
 
+import urllib.parse
+
 import pandas as pd
 import streamlit as st
 
@@ -479,13 +481,7 @@ def _brief(lifnr: str) -> None:
     if result.message:  # also above an earlier brief, when writing a new one failed
         st.info(text.md(result.message), icon=":material/info:")
     if result.brief:
-        for name in brief.Brief.model_fields:
-            points = "\n".join(f"- {_cite(point)}" for point in getattr(result.brief, name))
-            st.markdown(f"**{name.replace('_', ' ').capitalize()}**\n{points}")
-        st.caption(
-            "Written by AI. Python checked that every number stands in a fact the point cites. "
-            "The wording and the advice are for you to check."
-        )
+        _brief_card(lifnr, result.brief)
     with st.container(horizontal=True):
         if st.button("Back to supplier", icon=":material/arrow_back:"):
             _go("supplier", lifnr)
@@ -494,6 +490,64 @@ def _brief(lifnr: str) -> None:
             icon=":material/refresh:", on_click=_ask_for_brief, args=(lifnr,),
         )  # fmt: skip
     _footnotes(result.cited or result.facts, "Sources" if result.brief else "Facts")
+
+
+def plain_brief(name: str, written: brief.Brief, found: list[brief.Fact]) -> str:
+    """The brief as plain text for a copy or an email: no [F3] marks, its sources at the end."""
+    lines = [f"Supplier brief: {name}", ""]
+    for section in brief.Brief.model_fields:
+        lines.append(section.replace("_", " ").capitalize())
+        points = getattr(written, section)
+        lines += [f"- {brief.CITATION.sub('', point).strip()}" for point in points]
+        lines.append("")
+    cited = brief.Result(found, written).cited
+    lines += ["Sources (Kestrova Motors SAP data, checked by Yupana)"]
+    lines += [f"- {fact.text}" for fact in cited]
+    return "\n".join(lines)
+
+
+def brief_rows(written: brief.Brief, found: list[brief.Fact]) -> pd.DataFrame:
+    """The brief as rows for the workbook: section, point, and the facts the point cites."""
+    known = {fact.id: fact.text for fact in found}
+    rows = [
+        {
+            "Section": section.replace("_", " ").capitalize(),
+            "Point": brief.CITATION.sub("", point).strip(),
+            "Sources": " | ".join(known[i] for i in brief.cited_ids(point) if i in known),
+        }
+        for section in brief.Brief.model_fields
+        for point in getattr(written, section)
+    ]
+    return pd.DataFrame(rows)
+
+
+def _brief_card(lifnr: str, written: brief.Brief) -> None:
+    """Design 10, 4: a Cream card. "Numbers checked" shows only when the brief passes its check
+    again now, against facts loaded fresh from the engine."""
+    found = data.load(queries.brief_facts, lifnr)
+    passed = not brief.check(written, found)
+    name = data.load(queries.options)["vendor"][lifnr]
+    with st.container(key="yp_brief_card"):
+        st.html(brand.brief_head(f"Supplier brief · {text.short_name(name)}", passed))
+        for section in brief.Brief.model_fields:
+            points = "\n".join(f"- {_cite(point)}" for point in getattr(written, section))
+            st.markdown(f"**{section.replace('_', ' ').capitalize()}**\n{points}")
+        st.caption(
+            "Written by AI. Python checked that every number stands in a fact the point cites. "
+            "The wording and the advice are for you to check."
+        )
+        plain = plain_brief(name, written, found)
+        with st.container(horizontal=True, vertical_alignment="center"):
+            with st.popover("Copy", icon=":material/content_copy:"):
+                st.caption("Copy it with the icon at the top right.")
+                st.code(plain, language=None, wrap_lines=True, height=260)
+            subject = urllib.parse.quote(f"Brief: {name}")
+            st.link_button("Open as email", f"mailto:?subject={subject}&body="
+                           f"{urllib.parse.quote(plain)}", icon=":material/mail:")  # fmt: skip
+            if st.button("Add to workbook", key="brief_to_sheets", type="tertiary",
+                         icon=":material/table_view:"):  # fmt: skip
+                sheets.send_table(f"Brief {text.short_name(name)}", brief_rows(written, found),
+                                  f"Negotiation brief for {name}, with its sources")  # fmt: skip
 
 
 def _write_brief(lifnr: str) -> None:
