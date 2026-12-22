@@ -14,7 +14,7 @@ from sqlglot.errors import SqlglotError
 from ai import grounding, guard
 from ai.joins import repeats
 from ai.lineage import Lineage, branches
-from ai.plan import NoRows, Plan, Problem, UnknownMetric, units
+from ai.plan import Headline, NoRows, Plan, Problem, UnknownMetric, units
 from engine.config import METRICS_FILE, definitions, param
 from engine.metric_tables import TABLES
 
@@ -640,15 +640,24 @@ def _counted(plan: Plan, checked: guard.Checked, column: str) -> bool:
     return made is not None and made.find(exp.AggFunc) is not None
 
 
+def yes_no(values: pd.Series) -> bool:
+    """A column of True and False, maybe with blanks: a flag such as no_agreement."""
+    if pd.api.types.is_bool_dtype(values):
+        return True
+    kept = values.dropna()
+    return values.dtype == object and len(kept) > 0 and all(isinstance(v, bool) for v in kept)
+
+
 def fit_to_rows(plan: Plan, checked: guard.Checked, rows: pd.DataFrame) -> None:
     """Headlines follow the shape of the result. "count" counts different values, which fits a
     list of names or codes. On one row of a column that already holds a count, such as
-    COUNT(*) AS orders, it would always say 1, so the headline reads the value instead (h05)."""
+    COUNT(*) AS orders, it would always say 1, so the headline reads the value instead (h05).
+    On several rows, _first_row_means_something runs after the duplicate check in _headlines."""
     if len(rows) != 1:
         return
     for headline in plan.headlines:
         column = headline.column
-        if (headline.how == "count" and column in rows
+        if (headline.how == "count" and column in rows and not yes_no(rows[column])
                 and pd.api.types.is_numeric_dtype(rows[column])
                 and _counted(plan, checked, column)):  # fmt: skip
             headline.how = "first"
@@ -663,6 +672,89 @@ def fit_to_rows(plan: Plan, checked: guard.Checked, rows: pd.DataFrame) -> None:
                     described.unit = "count"
 
 
+def _first_row_means_something(plan: Plan, checked: guard.Checked, rows: pd.DataFrame) -> None:
+    """A "first" headline over several rows shows one row. That row is the top only when the SQL
+    sorts the rows by what is ranked: a number by itself, or by a key that keeps it in order, such
+    as its rank (q22); a name by a number or a date. Without ORDER BY the first row is any row
+    (q01 said indirectly); sorted by another number, it is not the top (q08 said indirectly). A
+    rank read from a list is the first place, so always 1 (n02). Such a headline says how many
+    rows there are instead."""
+    unit = {name.lower(): kind for name, kind in units(plan).items()}
+    keys = _sorted_by(checked)
+    for i, headline in enumerate(plan.headlines):
+        column = headline.column
+        if headline.how != "first" or column not in rows or rows[column].nunique() < 2:
+            continue  # one value in every row: the first row says what all of them say
+        key = keys[0] if keys else ""
+        if unit.get(column.lower()) == "text":
+            means = bool(keys) and key != column.lower() and unit.get(key) != "text"
+        else:
+            values = rows[column]
+            in_order = values.is_monotonic_decreasing or values.is_monotonic_increasing
+            means = (bool(keys) and (key == column.lower() or in_order)
+                     and not _is_rank(plan, checked, column))  # fmt: skip
+        if means:
+            continue
+        counted = [h for h in plan.headlines if h.how == "count" or h._rows]
+        if counted:  # another headline counts already
+            plan.headlines[i] = None
+            continue
+        row_count = Headline(label=_things(plan), column=column, how="count")
+        row_count._rows = True
+        plan.headlines[i] = row_count
+    plan.headlines = [headline for headline in plan.headlines if headline is not None]
+
+
+def _sorted_by(checked: guard.Checked) -> list[str]:
+    """The result columns the rows are sorted by, first key first, in lower case. "" for a key
+    that is no result column, such as ORDER BY a column the query does not return."""
+    tree = checked.tree
+    order = tree.args.get("order") if isinstance(tree, exp.Query) else None
+    if order is None:
+        return []
+    selects = list(tree.selects)
+    keys = []
+    for ordered in order.expressions:
+        key = ordered.this
+        if isinstance(key, exp.Literal) and key.is_int and 0 < int(key.name) <= len(selects):
+            keys.append(selects[int(key.name) - 1].alias_or_name.lower())  # ORDER BY 2
+            continue
+        same = next((s for s in selects if s.unalias() == key), None)  # ORDER BY sum(x)
+        if same is None and isinstance(key, exp.Column):  # ORDER BY spend, an alias
+            same = next((s for s in selects if s.alias_or_name.lower() == key.name.lower()), None)
+        keys.append(same.alias_or_name.lower() if same is not None else "")
+    return keys
+
+
+RANKS = (exp.Rank, exp.DenseRank, exp.RowNumber)
+
+
+def _is_rank(plan: Plan, checked: guard.Checked, column: str) -> bool:
+    """A place in a ranking, such as spend_rank, not a measure: its name says rank, or the query
+    makes it with rank(), dense_rank() or row_number()."""
+    made = _made_by(checked, column)
+    if made is not None and any(made.find(kind) for kind in RANKS):
+        return True
+    labels = [c.label for c in plan.columns if c.name.lower() == column.lower()]
+    origins = []
+    if made is not None:
+        try:
+            origins = [field for _, field in Lineage(checked.tree).output(column)]
+        except Exception:  # a query the tracer cannot follow: the names still tell
+            origins = []
+    words = " ".join([column, *labels, *origins]).lower()
+    return re.search(r"(^|[\s_])rank", words) is not None
+
+
+def _things(plan: Plan) -> str:
+    """What the rows are, for a headline that counts them: "Suppliers" for a plan by supplier."""
+    by = plan.group_by.strip().lower()
+    if not by or len(by.split()) > 2 or " and " in by or "," in by:
+        return "Rows"
+    plural = by[:-1] + "ies" if by.endswith("y") and by[-2:-1] not in "aeiou" else by + "s"
+    return plural[:1].upper() + plural[1:] if not by.endswith("s") else by.capitalize()
+
+
 def _headlines(plan: Plan, checked: guard.Checked, rows: pd.DataFrame) -> None:
     if not plan.headlines:
         raise Problem("Add at least one headline.")
@@ -673,6 +765,8 @@ def _headlines(plan: Plan, checked: guard.Checked, rows: pd.DataFrame) -> None:
             "Both headlines show the same value, because first always reads the first row. Keep "
             "one, or give each group a column of its own, such as avg(x) FILTER (region = 'Asia')."
         )
+    if len(rows) > 1:  # after the check above, which sends two first headlines back (q17)
+        _first_row_means_something(plan, checked, rows)
     for headline in plan.headlines[:2]:
         if headline.column not in rows:
             raise Problem(f"The headline column {headline.column} is not in the result.")

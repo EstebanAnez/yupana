@@ -367,10 +367,28 @@ def show(value, unit: str) -> str:
 
 
 def headline_value(headline: Headline, rows: pd.DataFrame):
+    """The number a headline shows, from the rows. A count of a yes or no column counts the yes
+    rows (q03 said casually showed 2, its True and False); fit_to_rows may make it count rows."""
+    if headline._rows:
+        return len(rows)
     column = rows[headline.column]
     if headline.how == "count":
+        if checks.yes_no(column):
+            return int(column.dropna().astype(bool).sum())
         return column.nunique()
     return column.sum() if headline.how == "sum" else column.iloc[0]
+
+
+def plan_record(plan: Plan | None) -> dict | None:
+    """The plan as the analyst used it, for a run file: how each headline was read, with "rows"
+    for one that counts the rows (checks.fit_to_rows)."""
+    if plan is None:
+        return None
+    record = plan.model_dump()
+    for kept, headline in zip(record["headlines"], plan.headlines, strict=True):
+        if headline._rows:
+            kept["how"] = "rows"
+    return record
 
 
 def _headline(

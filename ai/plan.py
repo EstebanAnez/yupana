@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 Unit = Literal[
     "usd", "price", "percent", "days", "ppm", "points", "count", "number", "date", "text"
@@ -22,6 +22,9 @@ class Headline(BaseModel):
         description="first: value in the first row. sum: total of the column. "
         "count: how many different values the column has"
     )
+    # Set by checks.fit_to_rows, never by the model: the headline counts the rows of the result.
+    # Private, so the schema the model fills stays the same.
+    _rows: bool = PrivateAttr(default=False)
 
 
 class Plan(BaseModel):

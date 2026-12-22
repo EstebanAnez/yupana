@@ -1133,6 +1133,199 @@ def test_an_empty_result_shows_no_headline_at_all(con):
     assert result.kind == "answer" and result.rows.empty and result.headlines == []
 
 
+# ------------------------------------------------- headlines from the shape of the result
+
+
+TOP_10 = "WITH top AS (SELECT LIFNR FROM vendor_facts ORDER BY spend_12m DESC LIMIT 10) "
+
+
+def flagged(con, where: str = "") -> int:
+    sql = f"{TOP_10}SELECT count(*) FROM vendor_facts JOIN top USING (LIFNR) WHERE no_agreement"
+    return con.sql(sql + where).fetchall()[0][0]
+
+
+@pytest.mark.parametrize("keep, label", [
+    ("", "mixed: some yes, some no"),
+    ("WHERE v.no_agreement", "all yes"),
+    ("WHERE NOT v.no_agreement", "none yes"),
+])  # fmt: skip
+def test_a_count_of_a_yes_or_no_column_counts_the_yes_rows(con, keep, label):
+    """q03 said casually: "Top suppliers without agreement" showed 2, its True and False."""
+    made = plan(
+        f"{TOP_10}SELECT v.vendor_name, v.spend_12m AS spend, v.no_agreement FROM vendor_facts v "
+        f"JOIN top USING (LIFNR) {keep} ORDER BY v.spend_12m DESC",
+        [("vendor_name", "text"), ("spend", "usd"), ("no_agreement", "text")],
+        metrics=["contract_status"], group_by="supplier",
+        headline=Headline(label="Suppliers without agreement", column="no_agreement", how="count"),
+    )  # fmt: skip
+    result = agent.answer("Are any of our 10 biggest suppliers without a contract?", con,
+                          scripted(made))  # fmt: skip
+    yes = int(result.rows["no_agreement"].sum())
+    assert yes == {"": flagged(con), "WHERE NOT v.no_agreement": 0}.get(keep, len(result.rows))
+    assert result.headlines == [("Suppliers without agreement", str(yes))], label
+    if keep == "":
+        assert 0 < yes < len(result.rows), "the data has both, or this test proves nothing"
+
+
+def test_a_count_of_a_yes_or_no_flag_on_one_row_is_one_or_none(con):
+    made = plan(
+        "SELECT no_agreement FROM vendor_facts WHERE spend_rank = 1",
+        [("no_agreement", "text")], metrics=["contract_status"],
+        headline=Headline(label="Without agreement", column="no_agreement", how="count"),
+    )  # fmt: skip
+    result = agent.answer("Is our largest supplier without a contract?", con, scripted(made))
+    flag = bool(result.rows["no_agreement"].iloc[0])
+    assert result.headlines == [("Without agreement", "1" if flag else "0")]
+
+
+SPEND_BY_SUPPLIER = (
+    f"SELECT LIFNR, sum(spend) AS spend FROM spend_lines WHERE {YEAR} GROUP BY LIFNR"
+)
+NO_RANK = ("led by", "lowest", "starting with", "top")
+
+
+def by_supplier(sql: str, headline: Headline, columns=(("LIFNR", "text"), ("spend", "usd"))):
+    return plan(sql, list(columns), group_by="supplier", headline=headline)
+
+
+def test_a_list_with_no_order_says_how_many_rows_not_the_first_one(con):
+    """q01 said indirectly: spend per supplier with no ORDER BY, and the headline showed whichever
+    supplier came first ($8.0M) as if it were the answer."""
+    made = by_supplier(SPEND_BY_SUPPLIER, Headline(label="Spend", column="spend", how="first"))
+    result = agent.answer("What number do I give finance?", con, scripted(made))
+    n = len(result.rows)
+    assert n > 1 and result.headlines == [("Suppliers", f"{n:,}")]
+    sentence = agent.lead(result)
+    assert sentence.startswith(f"{n} suppliers") and not any(w in sentence for w in NO_RANK)
+    assert text.money3(result.rows["spend"].iloc[0]) not in sentence
+
+
+@pytest.mark.parametrize("order", ["ORDER BY LIFNR", "ORDER BY 1 DESC", "ORDER BY LIFNR, spend"])
+def test_a_list_sorted_by_something_else_does_not_rank_its_first_row(con, order):
+    made = by_supplier(f"{SPEND_BY_SUPPLIER} {order}",
+                       Headline(label="Largest spend", column="spend", how="first"))  # fmt: skip
+    result = agent.answer("Who do we spend the most with?", con, scripted(made))
+    assert result.headlines == [("Suppliers", f"{len(result.rows):,}")]
+    assert not any(word in agent.lead(result) for word in NO_RANK)
+
+
+@pytest.mark.parametrize("order", ["ORDER BY spend DESC", "ORDER BY 2 DESC",
+                                   "ORDER BY sum(spend) DESC"])  # fmt: skip
+def test_a_list_sorted_by_the_measure_names_its_first_row(con, order):
+    made = by_supplier(f"{SPEND_BY_SUPPLIER} {order}",
+                       Headline(label="Largest spend", column="spend", how="first"))  # fmt: skip
+    result = agent.answer("Who do we spend the most with?", con, scripted(made))
+    top = result.rows["spend"].max()
+    assert result.rows["spend"].iloc[0] == top
+    assert result.headlines == [("Largest spend", text.money(top))]
+    assert "led by" in agent.lead(result)
+
+
+def test_a_list_sorted_by_the_rank_of_the_measure_names_its_first_row(con):
+    """q22: sorted by negotiation_rank, so the first row holds the highest priority score."""
+    made = plan(
+        "SELECT vendor_name, negotiation_priority AS score, negotiation_rank FROM vendor_facts "
+        "ORDER BY negotiation_rank ASC, negotiation_priority DESC",
+        [("vendor_name", "text"), ("score", "points"), ("negotiation_rank", "count")],
+        metrics=["negotiation_priority"], group_by="supplier",
+        headline=Headline(label="Highest score", column="score", how="first"),
+    )  # fmt: skip
+    result = agent.answer("Which suppliers should we renegotiate first?", con, scripted(made))
+    assert result.rows["score"].iloc[0] == result.rows["score"].max()
+    assert result.headlines == [("Highest score", agent.show(result.rows["score"].max(), "points"))]
+
+
+def test_a_number_from_a_list_sorted_by_another_number_is_not_the_top(con):
+    """q08 said indirectly: parts sorted by price spread, and "Supplier count" showed the first
+    part's suppliers (8), not the most suppliers of any part, nor the suppliers in the category."""
+    made = plan(
+        "SELECT MATNR, vendors, price_spread FROM price_spreads WHERE MATKL = 'FAST' "
+        "ORDER BY price_spread DESC, vendors DESC",
+        [("MATNR", "text"), ("vendors", "count"), ("price_spread", "percent")],
+        metrics=["price_spread"], group_by="part",
+        headline=Headline(label="Supplier count", column="vendors", how="first"),
+    )  # fmt: skip
+    result = agent.answer("Is our fastener buying spread across too many suppliers?", con,
+                          scripted(made))  # fmt: skip
+    vendors = result.rows["vendors"]
+    assert not (vendors.is_monotonic_decreasing or vendors.is_monotonic_increasing)
+    assert result.headlines == [("Parts", f"{len(result.rows):,}")]
+
+
+@pytest.mark.parametrize("order, ranks", [
+    ("ORDER BY spend_12m DESC", True),
+    ("ORDER BY spend_12m ASC", True),  # the lowest is still a ranking by the measure
+    ("ORDER BY first_seen", True),  # a date ranks too: the first to start
+    ("ORDER BY vendor_name", False),  # by the name itself: only the alphabet
+    ("", False),
+])  # fmt: skip
+def test_a_name_from_a_list_is_shown_only_when_the_list_is_ranked(con, order, ranks):
+    made = plan(
+        "SELECT vendor_name, spend_12m, as_of() - (spend_rank * INTERVAL 1 DAY) AS first_seen "
+        f"FROM vendor_facts WHERE spend_rank <= 5 {order}",
+        [("vendor_name", "text"), ("spend_12m", "usd"), ("first_seen", "date")],
+        group_by="supplier",
+        headline=Headline(label="Supplier", column="vendor_name", how="first"),
+    )  # fmt: skip
+    result = agent.answer("Which supplier?", con, scripted(made))
+    first = result.rows["vendor_name"].iloc[0]
+    expected = [("Supplier", first)] if ranks else [("Suppliers", "5")]
+    assert result.headlines == expected
+
+
+def test_a_rank_read_from_a_list_of_ranks_is_not_an_answer(con):
+    """n02: every supplier listed by spend_rank, and the headline showed the first one's rank, 1,
+    for a question about the merged duplicate's rank. A list of ranks always starts at 1."""
+    made = plan(
+        "SELECT LIFNR, vendor_name, spend_12m, spend_rank FROM vendor_facts "
+        "ORDER BY spend_rank ASC, spend_12m DESC",
+        [("LIFNR", "text"), ("vendor_name", "text"), ("spend_12m", "usd"),
+         ("spend_rank", "number")],
+        metrics=["spend"], group_by="",
+        headline=Headline(label="Spend rank", column="spend_rank", how="first"),
+    )  # fmt: skip
+    result = agent.answer("Where does the merged supplier rank by spend?", con, scripted(made))
+    n = len(result.rows)
+    assert n > 1 and result.headlines == [("Rows", f"{n:,}")]
+    made_rank = plan(
+        f"SELECT LIFNR, rank() OVER (ORDER BY sum(spend) DESC) AS place, sum(spend) AS spend "
+        f"FROM spend_lines WHERE {YEAR} GROUP BY LIFNR ORDER BY place LIMIT 5",
+        [("LIFNR", "text"), ("place", "number"), ("spend", "usd")], group_by="supplier",
+        headline=Headline(label="Place", column="place", how="first"),
+    )  # fmt: skip
+    result = agent.answer("Where do the top suppliers rank?", con, scripted(made_rank))
+    assert result.headlines == [("Suppliers", "5")], "rank() makes a place, whatever its name"
+
+
+def test_a_rank_on_one_row_is_the_answer(con):
+    made = plan(
+        "SELECT vendor_name, spend_rank FROM vendor_facts WHERE spend_rank = 4",
+        [("vendor_name", "text"), ("spend_rank", "count")], metrics=["spend"],
+        headline=Headline(label="Spend rank", column="spend_rank", how="first"),
+    )  # fmt: skip
+    result = agent.answer("Who is fourth by spend?", con, scripted(made))
+    assert result.headlines == [("Spend rank", "4")]
+
+
+def test_a_value_every_row_shares_is_kept_whatever_the_order(con):
+    """A total beside each row is the same in every row, so the first row's is right."""
+    made = by_supplier(
+        f"SELECT LIFNR, spend, sum(spend) OVER () AS total FROM ({SPEND_BY_SUPPLIER})",
+        Headline(label="Total spend", column="total", how="first"),
+        columns=(("LIFNR", "text"), ("spend", "usd"), ("total", "usd")),
+    )  # fmt: skip
+    result = agent.answer("What did we spend?", con, scripted(made))
+    assert result.headlines == [("Total spend", text.money(result.rows["spend"].sum()))]
+
+
+def test_an_unranked_first_headline_beside_a_count_is_dropped(con):
+    made = by_supplier(SPEND_BY_SUPPLIER, Headline(label="Suppliers", column="LIFNR",
+                                                   how="count"))  # fmt: skip
+    made.headlines.append(Headline(label="Spend", column="spend", how="first"))
+    result = agent.answer("How many suppliers, and what spend?", con, scripted(made))
+    assert result.headlines == [("Suppliers", f"{len(result.rows):,}")]
+
+
 # ------------------------------------------------------------- names, not codes (q07)
 
 
