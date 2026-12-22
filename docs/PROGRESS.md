@@ -1,5 +1,53 @@
 # Progress
 
+## Headline fix and an honest robustness rerun, Dec 22 afternoon
+
+**What shipped**
+
+| Step | Commit |
+|---|---|
+| Headlines from the shape of the result | [d0586a2](https://github.com/EstebanAnez/yupana/commit/d0586a2) |
+| Run files keep the plan; `--label`; n02 led to a fix | [9aa0c6f](https://github.com/EstebanAnez/yupana/commit/9aa0c6f) |
+| The two reruns, the robustness count fixed, README | the commit after 9aa0c6f |
+| This report and the build log | the commit after that |
+
+**The fix.** A count of a yes or no column counts the yes rows (it counted True and False, so 2). On several rows, a headline that reads the first row stands only when the SQL sorts the rows by what is ranked: a number by itself or by a key that keeps it in order, such as its rank (q22 sorts by negotiation_rank); a name by a number or a date. Otherwise, and always for a rank read from a list (every rank list starts at 1, n02), the headline says how many rows there are. Two first headlines over one list are still sent back first, as for q17. 22 new tests for it in tests/test_agent.py. Against the old code, 12 of them fail; the others are cases where a headline must be kept.
+
+**The offline check of saved results** (every run file, by script, plus the six saved demo answers replayed with the old and the new code):
+
+- Same kind of mismatch, now caught: n02 (rank 1), q01 indirect ($8.0M from an unsorted list), q08 indirect (8, the first part's suppliers in a list sorted by price spread), q03 casual (2 for 3) and q12 indirect (at least one of "Late suppliers: 2" and "Drifting suppliers: 2" counted a yes or no column; the other may have counted names).
+- Caught by the first version of the rule and kept by the final one: q22 "Highest score: 74.6", sorted by its rank. That is why "a key that keeps it in order" is in the rule.
+- Cannot tell, because the old files do not keep the plan: q11 "Suppliers: 1" and "Late-supplier links: 1", q12 casual "Suppliers with drift: 1". Each is either a count of names (right) or of an all-yes column (now the number of yes rows).
+- The six saved demo answers show the same headlines and lead sentences with both versions.
+
+**Scores, old and new** (gpt-5.4-mini, with metrics.yaml)
+
+| Set | Before the fix (Dec 22) | After the fix (Dec 22) |
+|---|---|---|
+| Regular, 31 questions | 31 of 31 | **26 of 31** |
+| Robustness: questions with all 5 phrasings right | 4 of 10 | **5 of 10** |
+| Robustness: new phrasings right | 34 of 40 | **32 of 40** (36 asked) |
+| Held out 2 | 9 of 10, run once | not asked again; 9 of 9 without n02 |
+
+Why the regular set dropped, from the saved plans: q26 was not asked (the limit of 40 calls for this run was reached first). q05 asked another way, the price trend of each of the battery supplier's 11 parts with no ORDER BY, so the rule showed 11 rows; before the fix it would have shown the first part's 6.0%, right by luck of the row order. q11 (no late supplier filter), q27 (a rank of all suppliers used within one category, no rows) and q28 (a count instead of the list) are the model's own different queries. One line each in [eval/results.md](../eval/results.md).
+
+Robustness after the fix: q01 and q06 asked indirectly and q28 in Spanish turned right, from what the model wrote, not the rule. q03 casual now shows 3, but still lists all ten suppliers, so it stays wrong. The second run is not held out: the fix came from the first run's misses.
+
+**Numbers**
+
+- Live calls: **90 of 90**: 40 for the regular set (its limit), 50 for robustness (its limit; 4 phrasings not asked). gpt-5.4-mini only. Cost $0.08 and $0.10.
+- Tests: **858**, all passing on Python 3.14 (180 + 678) and 3.12. CI green.
+
+**Left undone, with proposed fixes (not done: no calls left to measure them)**
+
+| Found | What happened | Proposed fix |
+|---|---|---|
+| q08 indirect, after the fix | COUNT(DISTINCT LIFNR) OVER () beside each supplier (9 in every row); a count headline on it counted its different values: 1 | The h05 rule on several rows: a count headline on a column that already holds a count and has one value in every row reads that value |
+| q12 indirect, after the fix | The yes count is right for the rows, but the rows repeat one supplier for 3 months, so "Drifting suppliers" shows 3 for 1 supplier | When the rows repeat the names they count, count the different names among the yes rows |
+| q05, after the fix | An unsorted list of one supplier's 11 part trends now heads "11 rows"; the lead says "11 rows in the last 12 months" | Name the rows from the first text column, or from the metric's table ("parts"), not "Rows" |
+| The schema | The model still reads "count: how many different values the column has" | Say "how many, or how many are yes for a yes or no column", in a batch that can rerun the eval |
+| Robustness count | Fixed: a blank capped value was read as true, so the after-fix table first showed every phrasing as not asked. `--recount` counted it again from the rows | Done; its test is in tests/test_eval.py |
+
 ## Morning report: overnight batch, Dec 22
 
 Esteban, here is the night in one page. Everything is pushed, CI is green on every commit, and nothing irreversible happened.
@@ -54,6 +102,8 @@ Flips on Dec 22: q07 and h05 went from wrong to right, nothing went to wrong (q0
 5. Optional: run the Google Sheets export once against a real Google account (docs/SHEETS_SETUP.md). It has only run against the stand-in.
 
 ## Found by the robustness and safety eval (Dec 22), not fixed yet
+
+Update, Dec 22 afternoon: the q03 casual and q01 indirect headline bugs are fixed in [d0586a2](https://github.com/EstebanAnez/yupana/commit/d0586a2), as the section above says. The rest of this table stands.
 
 The overnight batch asked for these to be listed, not fixed. Robustness was 4 of 10 consistent (34 of 40 new phrasings right), safety 8 of 8. Each miss, what caused it and the proposed fix, most important first. None of the fixes would be tuned to a question: each is a general bug or gap a user would hit.
 
