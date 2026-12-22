@@ -13,6 +13,15 @@ The overnight batch asked for these to be listed, not fixed. Robustness was 4 of
 | q12 indirect | "Should I be worried about any supplier?" listed the quality drift supplier and also the late one. Arguably a fair reading of the question | None in the code. The grader wants exactly the drift supplier; the question could be read either way |
 | q06 indirect | Asked back "do you mean hard savings?" when the question described hard savings in words | The rule for clarify could say: when the question describes a defined metric in plain words, answer with it and say which one in "I read this as". Weigh this against the questions back that are right, such as q24 (supplier churn, which has no definition) |
 
+## Accessibility: what axe-core still finds (Dec 22), and why it stays
+
+axe-core 4.10.3 on every page, the order drawer, a saved answer and tour step 1, at 1440 and 390 px, WCAG 2.1 A and AA. No critical findings. Fixed: two captions below 4.5:1 on the tinted panels, and a SQL box that scrolled but could not be reached by keyboard. Three serious findings remain, all in Streamlit's own markup, with no setting to change them:
+
+- The sidebar navigation list (`st.navigation`) puts a div directly inside its ul, so axe reports the list and its 5 items.
+- The sparklines in `st.metric` on Spend and savings mark their points as images with a label that points nowhere (4 points).
+
+Checked by hand as well: every picture has alt text (axe agrees), the focus order follows the page from top to bottom, and form fields have labels.
+
 ## Summary of the eval and deploy batch (Dec 21)
 
 **Part 1, eval rerun (Dec 21, gpt-5.4-mini, 91 live calls).** Every question asked once, with no fixes in between. Results are in new dated files; the first run's files are unchanged.

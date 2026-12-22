@@ -178,12 +178,26 @@ def in_drawer(target: tuple) -> None:
     number = current()
     if not number or st.session_state.get(DRAWER) != (number, target):
         return
+    _next_bar(number, "drawer")
+
+
+def under_answer() -> None:
+    """The step's Next again under the tour's answer. The Analyst page scrolls to the answer,
+    below the card, so at 1440 px and on a phone the card's Next is out of view there."""
+    number = current()
+    if not number or steps(facts())[number - 1].name != "Explain" or not _asked(ASK):
+        return
+    _next_bar(number, "answer")
+
+
+def _next_bar(number: int, where: str) -> None:
+    """The line "Tour · step 2 of 4" and the step's Next, where the visitor is looking."""
     f = facts()
     all_steps = steps(f)
     step = all_steps[number - 1]
-    with st.container(key="yp_tour_drawer", horizontal=True, vertical_alignment="center"):
+    with st.container(key=f"yp_tour_{where}", horizontal=True, vertical_alignment="center"):
         st.caption(f"Tour · step {number} of {len(all_steps)}", width="stretch")
-        if st.button(step.next_label, key="tour_drawer_next", type="primary",
+        if st.button(step.next_label, key=f"tour_{where}_next", type="primary",
                      icon=":material/arrow_forward:", icon_position="right"):  # fmt: skip
             if number == len(all_steps):
                 finish()

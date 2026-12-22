@@ -115,6 +115,20 @@ CSS = f"""
   font-size: 14px}}
 .yp-scenarios div span:last-child {{font-family: {MONO}, monospace; white-space: nowrap}}
 .st-key-what_if_panel {{background: {INDIGO_50}}}
+/* On the tinted panels a caption at Streamlit's 60% opacity is short of 4.5:1; the secondary
+   gray at full opacity is 4.7:1 */
+.st-key-what_if_panel [data-testid="stCaptionContainer"],
+.st-key-merge [data-testid="stCaptionContainer"],
+.st-key-yp_banner [data-testid="stCaptionContainer"] {{color: #6A6D70; opacity: 1}}
+.st-key-what_if_panel [data-testid="stCaptionContainer"] p,
+.st-key-merge [data-testid="stCaptionContainer"] p,
+.st-key-yp_banner [data-testid="stCaptionContainer"] p {{color: #6A6D70; opacity: 1}}
+/* On a phone the tabs fill the width, so a table's floating toolbar (show, download, search)
+   would cover the tab names: the table starts a toolbar lower there */
+@media (max-width: 640px) {{
+  [data-testid="stTabPanel"] .stElementContainer:has([data-testid="stDataFrame"])
+    {{margin-top: 2rem}}
+}}
 .yp-first-start {{border: 1px solid {INDIGO_100}; border-radius: 14px; padding: 18px 22px;
   max-width: 640px; background: #FFFFFF}}
 .yp-first-start .yp-skeleton {{display: flex; flex-direction: column; gap: 12px; margin-top: 18px}}

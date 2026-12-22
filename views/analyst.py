@@ -6,7 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from ai import agent, feedback, llm, saved
-from ui import brand, data, drawers, limits, parts, queries, sheets, text, verify
+from ui import brand, data, drawers, limits, parts, queries, sheets, text, tour, verify
 
 SUGGESTED = saved.QUESTIONS  # each has a saved answer, so they work without a model key
 TABLE_WIDTH = 1070  # pixels for an answer's columns in a 1440 pixel window, inside the card
@@ -318,6 +318,7 @@ def page() -> None:
             chat.append(_reply(question, model))
         st.rerun()
     if chat:
+        tour.under_answer()
         _next(chat, model)
     drawers.show()
 

@@ -5,14 +5,17 @@ Every call asks for one structured reply: a Pydantic model that the provider fil
 """
 
 import re
+import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import NamedTuple, Protocol
+from typing import TYPE_CHECKING, NamedTuple, Protocol
 
-import anthropic
-import openai
 from pydantic import BaseModel, ValidationError
+
+if TYPE_CHECKING:  # the SDKs load on the first call: importing them took 4 s of every cold start
+    import anthropic
+    import openai
 
 import settings
 
@@ -106,13 +109,17 @@ class LLM(Protocol):
 
 
 class AnthropicLLM:
-    def __init__(self, models: dict[str, str], client: anthropic.Anthropic | None = None):
+    def __init__(self, models: dict[str, str], client: "anthropic.Anthropic | None" = None):
+        import anthropic
+
         self.models = models
         self.client = client or anthropic.Anthropic(timeout=TIMEOUT)
         self.usage: list[Tokens] = []
         self.last = _Last()
 
     def ask(self, system, messages, schema, smart=False):
+        import anthropic
+
         try:
             reply = self.client.messages.parse(
                 model=self.models["smart" if smart else "fast"],
@@ -137,13 +144,17 @@ class AnthropicLLM:
 
 
 class OpenAILLM:
-    def __init__(self, models: dict[str, str], client: openai.OpenAI | None = None):
+    def __init__(self, models: dict[str, str], client: "openai.OpenAI | None" = None):
+        import openai
+
         self.models = models
         self.client = client or openai.OpenAI(timeout=TIMEOUT)
         self.usage: list[Tokens] = []
         self.last = _Last()
 
     def ask(self, system, messages, schema, smart=False):
+        import openai
+
         try:
             reply = self.client.responses.parse(
                 model=self.models["smart" if smart else "fast"],
@@ -199,13 +210,21 @@ def from_env() -> LLM:
     return AnthropicLLM(models) if provider == "anthropic" else OpenAILLM(models)
 
 
+def _kind(name: str) -> tuple[type, ...]:
+    """The error class `name` of each SDK that is loaded. One that is not loaded raised nothing."""
+    return tuple(getattr(sys.modules[sdk], name) for sdk in ("anthropic", "openai")
+                 if sdk in sys.modules)  # fmt: skip
+
+
 def _explain(error: Exception) -> LLMError:
     """Plain words for a provider error. The original text stays out: it may hold request data."""
-    if isinstance(error, (anthropic.AuthenticationError, openai.AuthenticationError)):
+    if isinstance(error, _kind("AuthenticationError")):
         return LLMError("The AI provider did not accept the API key. Check it in the .env file.")
-    if isinstance(error, (anthropic.RateLimitError, openai.RateLimitError)):
+    if isinstance(error, _kind("RateLimitError")):
         return LLMError("The AI provider is busy or the usage limit is reached. Try again later.")
-    if isinstance(error, (anthropic.APIConnectionError, openai.APIConnectionError)):
+    if isinstance(error, _kind("APITimeoutError")):  # a kind of connection error, so it is first
+        return LLMError("The AI provider took too long to answer. Try again in a moment.")
+    if isinstance(error, _kind("APIConnectionError")):
         return LLMError("The AI provider could not be reached. Check the internet connection.")
     if isinstance(error, ValidationError):
         return LLMError("The AI model's answer was cut off or malformed. Try again.")

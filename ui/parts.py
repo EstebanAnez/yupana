@@ -148,8 +148,8 @@ def definition_list(metrics: dict[str, str]) -> None:
         detail = entry.get("formula") or entry.get("rule")
         if detail:
             st.caption(detail)
-        if sql:
-            st.code(sql, language="sql", height=180)
+        if sql:  # full height and wrapped: a box that scrolls cannot be reached by keyboard
+            st.code(sql, language="sql", wrap_lines=True)
 
 
 def how_calculated(metrics: dict[str, str]) -> None:

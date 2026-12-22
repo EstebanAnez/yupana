@@ -237,3 +237,30 @@ def test_a_cost_keeps_two_significant_figures_when_rounding_crosses_a_power_of_t
     assert [text.cents(v) for v in values] == [
         "$0.0010", "$0.10", "$0.010", "$0.0011", "$1.20", "under $0.0001",
     ]  # fmt: skip
+
+
+@pytest.mark.parametrize("sdk", [anthropic, openai], ids=["anthropic", "openai"])
+def test_a_timeout_is_explained_as_slow_not_as_offline(sdk):
+    error = sdk.APITimeoutError(request=MagicMock())  # the request it gave up on
+    kind = "anthropic" if sdk is anthropic else "openai"
+    model = (llm.AnthropicLLM if sdk is anthropic else llm.OpenAILLM)(
+        MODELS, client(kind, error=error)[0]
+    )
+    with pytest.raises(llm.LLMError, match="took too long"):
+        model.ask(*ASKED)
+
+
+def test_the_pages_load_without_the_provider_sdks():
+    """Importing anthropic and openai took 4 of the 16 seconds of a cold start; they load on the
+    first call to a model now, so the pages and the tour never wait for them."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    modules = sorted(f"ui.{p.stem}" for p in (root / "ui").glob("*.py") if p.stem != "__init__")
+    code = (f"import sys; import {', '.join(modules)}, ai.agent, ai.brief, ai.llm; "
+            "print(sorted({'anthropic', 'openai'} & set(sys.modules)))")  # fmt: skip
+    found = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True)
+    assert found.returncode == 0, found.stderr
+    assert found.stdout.strip() == "[]"

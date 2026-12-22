@@ -229,6 +229,23 @@ def test_the_same_order_opened_off_the_tour_page_has_no_tour_button(app):
     assert any(b.key == "tour_drawer_next" for b in app.button)
 
 
+def test_the_answer_of_step_3_carries_the_steps_next_where_the_page_lands(app):
+    """The Analyst page scrolls to the answer, below the card, so the step's Next is under the
+    answer too. It moves on like the card's, and no answer off the tour gets one."""
+    app.query_params["tour"] = "1"
+    app.run()
+    click(app, "Next: what breaks")
+    click(app, "Next: ask why")
+    under = [b for b in app.button if b.key == "tour_answer_next"]
+    assert [b.label for b in under] == ["Next: hand off"] and app.session_state["tour"] == 3
+    under[0].click().run()
+    assert not app.exception and app.session_state["tour"] == 4
+    assert not any(b.key == "tour_answer_next" for b in app.button), "only at step 3"
+    click(app, "Skip tour")
+    app.switch_page("views/analyst.py").run()
+    assert app.session_state["chat"] and not any(b.key == "tour_answer_next" for b in app.button)
+
+
 # ------------------------------------------------------------------ first visit banner
 
 

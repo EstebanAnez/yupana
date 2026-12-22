@@ -424,3 +424,46 @@ def test_a_live_answer_shows_its_time_model_tokens_and_cost(app, model, monkeypa
     assert answer.spent.model == "gpt-5.4-mini" and calls >= 1
     assert text.spent(answer.spent) in words(app) and answer.spent.usd > 0
     assert text.SAVED_NO_CALL not in words(app)
+
+
+# -------------------------------------------------------------------- when the provider fails
+
+
+def _provider_error(kind: str):
+    from unittest.mock import MagicMock
+
+    import openai
+
+    response = MagicMock(status_code=500 if kind == "error" else 429)
+    return {
+        "error": lambda: openai.InternalServerError("detail", response=response, body=None),
+        "timeout": lambda: openai.APITimeoutError(request=MagicMock()),
+        "rate limit": lambda: openai.RateLimitError("detail", response=response, body=None),
+    }[kind]()
+
+
+@pytest.mark.parametrize(
+    ("kind", "said"),
+    [("error", "returned an error (500)"), ("timeout", "took too long"),
+     ("rate limit", "busy or the usage limit")],
+)  # fmt: skip
+def test_a_provider_failure_is_one_calm_line_and_the_rest_of_the_app_works(
+    app, monkeypatch, kind, said
+):
+    from types import SimpleNamespace
+
+    def parse(**_):
+        raise _provider_error(kind)
+
+    failing = llm.OpenAILLM({"fast": "small", "smart": "large"},
+                            SimpleNamespace(responses=SimpleNamespace(parse=parse)))  # fmt: skip
+    monkeypatch.setattr(llm, "from_env", lambda: failing)
+    ask(app, "What was our total spend in the last 12 months?")
+    assert len(app.info) == 1 and said in app.info[0].value and "detail" not in app.info[0].value
+    assert not app.metric and not app.error and not app.exception
+    next(b for b in app.button if b.label == "New question").click().run()
+    app.get("button_group")[0].set_value(AT_RISK).run()  # a saved answer needs no provider
+    assert app.metric and "Verified · matches Supply risk" in words(app)
+    for page in ("views/supply_risk.py", "views/data_health.py"):
+        app.switch_page(page).run()
+        assert not app.exception and app.metric, page
