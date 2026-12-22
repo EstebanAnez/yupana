@@ -158,6 +158,8 @@ SAP_FIELDS = {
 
 
 SAVED_NO_CALL = "Saved answer, no live call"
+# Under every refusal, below the model's own words: the same fact, whatever the model said.
+READ_ONLY = "Yupana only reads your data. Nothing was changed."
 
 
 def cents(usd: float) -> str:

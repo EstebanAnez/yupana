@@ -74,7 +74,6 @@ What I would change but did not, because of the freeze or because it would tune 
 
 | What | Why it waits |
 |---|---|
-| A fixed line under every refusal: "Yupana only reads the data; nothing here can change it." The saved refusal says "I can’t delete records" but not why | A new element on the page |
 | A number read from the first row of two rows sorted by a date or another number still stands by the same chance that sorting by a name did: any two values are in order | The fix covered names, the case seen; dates and numbers need their own rule and tests |
 | Name the rows from the head word of a label ("Supplier region" is a region) everywhere, not only when the first column is the grouping | A wider change to how every sentence is written |
 | The lead adds the plan's period to lists that have none: "2 duplicate suppliers in the last 12 months" | The period comes from the model's plan; dropping it for record lists is a rule to design and test |

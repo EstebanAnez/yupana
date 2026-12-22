@@ -162,6 +162,8 @@ def _show(answer: agent.Answer, index: int) -> None:
                        "again just now.")  # fmt: skip
         icon = ":material/help:" if answer.kind == "clarify" else ":material/chat_info:"
         st.info(text.md(answer.message), icon=icon)
+        if answer.kind == "refuse":
+            st.caption(text.READ_ONLY)
         st.feedback("thumbs", key=f"thumbs_{index}", on_change=_rate,
                     args=(f"thumbs_{index}", index))  # fmt: skip
         if answer.saved:

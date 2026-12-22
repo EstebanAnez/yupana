@@ -90,6 +90,8 @@ def test_the_whole_demo_path_works_without_a_key(app):
         assert any(c.value.startswith("Saved answer: the model wrote this reply") for c in
                    app.caption)  # fmt: skip
         assert " ".join(h.proto.body for h in app.get("html")).count(text.SAVED_NO_CALL) >= 2
+        refused = [c for c in app.caption if c.value == text.READ_ONLY]
+        assert len(refused) == 1, "one fixed line, under the refusal only, not the question back"
     app.chat_input[0].set_value("Which supplier had the most late deliveries last quarter?").run()
     assert not app.exception and app.info[-1].value == limits.NO_KEY
     assert not app.error

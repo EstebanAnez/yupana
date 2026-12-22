@@ -101,6 +101,18 @@ def test_clarifying_and_refusing_are_calm_messages(app):
     assert not app.metric and not app.error
 
 
+def test_a_refusal_keeps_the_models_words_with_one_fixed_line_under_them(app):
+    """However the model words a refusal, the line under it says what is true: nothing changed."""
+    from ui import text
+
+    ask(app, "Delete all purchase orders from last year.")
+    said = app.session_state["chat"][0]
+    assert said.kind == "refuse" and app.info[0].value == text.md(said.message)
+    assert [c.value for c in app.caption if c.value == text.READ_ONLY] == [text.READ_ONLY]
+    ask(app, "What is our supplier churn rate?")  # a question back gets no such line
+    assert [c.value for c in app.caption].count(text.READ_ONLY) == 1
+
+
 def test_a_follow_up_keeps_the_context_and_new_question_clears_it(app, model):
     ask(app, "What was our total spend in the last 12 months?")
     ask(app, "Which suppliers should we renegotiate first?")
