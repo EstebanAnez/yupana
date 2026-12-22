@@ -44,7 +44,15 @@ What it finds in the demo data (as of Dec 20, 2026):
 
 ![Drawer of production order 1000453: order, radar module, Orisento, and three reasons](docs/screenshots/supply_risk_drawer.png)
 
-**Analyst.** How it read the question, the numbers, two sentences, then the rows, the SQL and the definitions used. The gold Verified badge appears only when the answer's totals equal the Supply risk page's totals for the same metric. This is a saved answer: the model wrote the plan and the two sentences once ([data/demo_answers.json](data/demo_answers.json)), and the app ran the SQL again through the same checks, so it works without an API key. Typed questions call the model, within a per-session and a daily cap ([docs/DEPLOY.md](docs/DEPLOY.md#analyst-caps)).
+**What if.** Move a supplier's delay, expedite one purchase order, set a supplier's quality back to normal or add safety stock. The same risk engine runs again on the changed inputs; the data is never edited. Before and after, baseline against scenario bars, two saved scenarios, the scenario in the link and a Scenario tab in the workbook.
+
+![What if: Orisento ships 10 days later and PO 4500002911 is expedited to Dec 29; three orders are saved](docs/screenshots/what_if.png)
+
+**Explain any number.** Every KPI has a "ƒx how?" with the formula from metrics.yaml, the arithmetic with the engine's own values, the rows behind it and the SQL that ran.
+
+![Value at risk, how it's calculated: 199 units on 5 orders at standard cost](docs/screenshots/kpi_popover.png)
+
+**Analyst.** How it read the question, the numbers, one sentence the engine writes from the answer's own rows, at most one more from the model saying why (no digits, codes or field names allowed in it), then the rows, the SQL and the definitions used. The gold Verified badge appears only when the answer's totals equal the Supply risk page's totals for the same metric. This is a saved answer: the model wrote the plan and the why sentence once ([data/demo_answers.json](data/demo_answers.json)), and the app ran the SQL again through the same checks, so it works without an API key. Typed questions call the model, within a per-session and a daily cap ([docs/DEPLOY.md](docs/DEPLOY.md#analyst-caps)).
 
 ![Analyst answering "Which production orders next month are at risk, and why?"](docs/screenshots/analyst_answer.png)
 
@@ -59,6 +67,12 @@ What it finds in the demo data (as of Dec 20, 2026):
 **Suppliers.** Ranked by negotiation priority with the reasons in words, and the approach per category.
 
 ![Suppliers: negotiation priority with reasons, and the category matrix](docs/screenshots/suppliers.png)
+
+**The 60 second tour.** "Take the 60 second tour" in the sidebar, or `?tour=1` in the link: Check, Find, Explain, Hand off, each with the engine's numbers. It uses the saved answer, so it needs no API key.
+
+![Tour step 1 of 4: before any answer, Yupana checks the raw SAP data](docs/screenshots/tour_1.png)
+
+Also in the sidebar: Jump to anything (orders, purchase orders, suppliers; press `/`), the tour, and Reset demo. In the order drawer, Status, Owner and Note go to the workbook's tracker. A checked supplier brief can be copied, opened as an email or added to the workbook.
 
 All pictures: 1440 px wide, data as of Dec 20, 2026, taken with `uv run python scripts/screenshots.py`.
 
