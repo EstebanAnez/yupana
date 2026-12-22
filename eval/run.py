@@ -112,8 +112,16 @@ def _shown(answer: agent.Answer) -> list[tuple[str, object]]:
 
 
 def _has_headlines(answer: agent.Answer, combinations: list[list[float]]) -> bool:
-    """The numbers of one combination are the headlines, or for several of them, in one row."""
+    """The numbers of one combination are the headlines, or for several of them, in one row.
+    An answer with no headline, because the rows could not support one, is graded on its rows:
+    the numbers must stand in one row. There is no headline to grade."""
     headlines = [value for _, value in _shown(answer)]
+    if not answer.plan.headlines:
+        return any(
+            all(any(_same(value, number) for value in row) for number in numbers)
+            for numbers in combinations
+            for row in answer.rows.values.tolist()
+        )
     places = [headlines]
     return any(
         all(any(_same(value, number) for value in place) for number in numbers)

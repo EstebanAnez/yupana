@@ -1,5 +1,7 @@
 """The analyst with a fake LLM: what it accepts, sends back, refuses and says. No network."""
 
+import re
+
 import pandas as pd
 import pytest
 
@@ -1188,16 +1190,23 @@ def by_supplier(sql: str, headline: Headline, columns=(("LIFNR", "text"), ("spen
     return plan(sql, list(columns), group_by="supplier", headline=headline)
 
 
+def no_headline(result, things: str, why: str) -> None:
+    """No big number: the rows are shown, the sentence says how many, the plan says why."""
+    n = len(result.rows)
+    assert n > 1 and result.kind == "answer" and result.headlines == []
+    sentence = agent.lead(result)
+    assert sentence.startswith(f"Here are the {n} {things}"), sentence
+    assert not any(word in sentence for word in NO_RANK), sentence
+    assert why in result.plan._dropped[0]["why"]
+
+
 def test_a_list_with_no_order_says_how_many_rows_not_the_first_one(con):
     """q01 said indirectly: spend per supplier with no ORDER BY, and the headline showed whichever
     supplier came first ($8.0M) as if it were the answer."""
     made = by_supplier(SPEND_BY_SUPPLIER, Headline(label="Spend", column="spend", how="first"))
     result = agent.answer("What number do I give finance?", con, scripted(made))
-    n = len(result.rows)
-    assert n > 1 and result.headlines == [("Suppliers", f"{n:,}")]
-    sentence = agent.lead(result)
-    assert sentence.startswith(f"{n} suppliers") and not any(w in sentence for w in NO_RANK)
-    assert text.money3(result.rows["spend"].iloc[0]) not in sentence
+    no_headline(result, "suppliers", "in no order")
+    assert text.money3(result.rows["spend"].iloc[0]) not in agent.lead(result)
 
 
 @pytest.mark.parametrize("order", ["ORDER BY LIFNR", "ORDER BY 1 DESC", "ORDER BY LIFNR, spend"])
@@ -1205,8 +1214,7 @@ def test_a_list_sorted_by_something_else_does_not_rank_its_first_row(con, order)
     made = by_supplier(f"{SPEND_BY_SUPPLIER} {order}",
                        Headline(label="Largest spend", column="spend", how="first"))  # fmt: skip
     result = agent.answer("Who do we spend the most with?", con, scripted(made))
-    assert result.headlines == [("Suppliers", f"{len(result.rows):,}")]
-    assert not any(word in agent.lead(result) for word in NO_RANK)
+    no_headline(result, "suppliers", "sorted by")
 
 
 @pytest.mark.parametrize("order", ["ORDER BY spend DESC", "ORDER BY 2 DESC",
@@ -1249,7 +1257,7 @@ def test_a_number_from_a_list_sorted_by_another_number_is_not_the_top(con):
                           scripted(made))  # fmt: skip
     vendors = result.rows["vendors"]
     assert not (vendors.is_monotonic_decreasing or vendors.is_monotonic_increasing)
-    assert result.headlines == [("Parts", f"{len(result.rows):,}")]
+    no_headline(result, "parts", "sorted by another column")
 
 
 @pytest.mark.parametrize("order, ranks", [
@@ -1269,8 +1277,10 @@ def test_a_name_from_a_list_is_shown_only_when_the_list_is_ranked(con, order, ra
     )  # fmt: skip
     result = agent.answer("Which supplier?", con, scripted(made))
     first = result.rows["vendor_name"].iloc[0]
-    expected = [("Supplier", first)] if ranks else [("Suppliers", "5")]
-    assert result.headlines == expected
+    if ranks:
+        assert result.headlines == [("Supplier", first)]
+    else:
+        no_headline(result, "suppliers", "sorted by a name" if order else "in no order")
 
 
 def test_a_rank_read_from_a_list_of_ranks_is_not_an_answer(con):
@@ -1285,8 +1295,7 @@ def test_a_rank_read_from_a_list_of_ranks_is_not_an_answer(con):
         headline=Headline(label="Spend rank", column="spend_rank", how="first"),
     )  # fmt: skip
     result = agent.answer("Where does the merged supplier rank by spend?", con, scripted(made))
-    n = len(result.rows)
-    assert n > 1 and result.headlines == [("Rows", f"{n:,}")]
+    no_headline(result, "suppliers", "a rank")  # no grouping: vendor_facts has one per supplier
     made_rank = plan(
         f"SELECT LIFNR, rank() OVER (ORDER BY sum(spend) DESC) AS place, sum(spend) AS spend "
         f"FROM spend_lines WHERE {YEAR} GROUP BY LIFNR ORDER BY place LIMIT 5",
@@ -1294,7 +1303,7 @@ def test_a_rank_read_from_a_list_of_ranks_is_not_an_answer(con):
         headline=Headline(label="Place", column="place", how="first"),
     )  # fmt: skip
     result = agent.answer("Where do the top suppliers rank?", con, scripted(made_rank))
-    assert result.headlines == [("Suppliers", "5")], "rank() makes a place, whatever its name"
+    no_headline(result, "suppliers", "a rank")  # rank() makes a place, whatever its name
 
 
 def test_a_rank_on_one_row_is_the_answer(con):
@@ -1324,6 +1333,110 @@ def test_an_unranked_first_headline_beside_a_count_is_dropped(con):
     made.headlines.append(Headline(label="Spend", column="spend", how="first"))
     result = agent.answer("How many suppliers, and what spend?", con, scripted(made))
     assert result.headlines == [("Suppliers", f"{len(result.rows):,}")]
+
+
+def test_a_count_of_a_count_beside_each_row_reads_the_count(con):
+    """q08 said indirectly: COUNT(DISTINCT LIFNR) OVER () beside each supplier holds 9 in every
+    row, and a count headline counted its different values: 1."""
+    made = plan(
+        f"SELECT LIFNR, count(DISTINCT LIFNR) OVER () AS n FROM spend_lines "
+        f"WHERE MATKL = 'FAST' AND {YEAR} GROUP BY LIFNR ORDER BY LIFNR",
+        [("LIFNR", "text"), ("n", "number")], group_by="supplier",
+        headline=Headline(label="Fastener suppliers", column="n", how="count"),
+    )  # fmt: skip
+    result = agent.answer("How many suppliers do we use for fasteners?", con, scripted(made))
+    n = result.rows["LIFNR"].nunique()
+    assert n > 1 and result.headlines == [("Fastener suppliers", str(n))]
+
+
+def test_counts_of_separate_lines_add_up(con):
+    """COUNT(*) per supplier: the count headline is the lines in all, not how many different
+    counts there are. Decided by how the column is made, whatever it is called."""
+    made = by_supplier(
+        f"SELECT LIFNR, count(*) AS x FROM spend_lines WHERE {YEAR} GROUP BY LIFNR",
+        Headline(label="PO lines", column="x", how="count"),
+        columns=(("LIFNR", "text"), ("x", "number")),
+    )  # fmt: skip
+    result = agent.answer("How many PO lines did we place?", con, scripted(made))
+    total = con.sql(f"SELECT count(*) FROM spend_lines WHERE {YEAR}").fetchall()[0][0]
+    assert result.headlines == [("PO lines", f"{total:,}")]
+
+
+def test_a_column_called_a_count_is_not_one_unless_it_is_made_as_one(con):
+    made = by_supplier(
+        f"SELECT LIFNR, sum(spend) AS line_count FROM spend_lines WHERE {YEAR} GROUP BY LIFNR",
+        Headline(label="Suppliers", column="LIFNR", how="count"),
+        columns=(("LIFNR", "text"), ("line_count", "usd")),
+    )  # fmt: skip
+    made.headlines = [Headline(label="Supplier amounts", column="line_count", how="count")]
+    result = agent.answer("How many suppliers?", con, scripted(made))
+    assert result.headlines == [("Supplier amounts", f"{result.rows['line_count'].nunique():,}")]
+
+
+def test_counts_of_different_things_per_row_do_not_add_up(con):
+    """Suppliers per part, summed over parts, counts a supplier once per part. No headline."""
+    made = plan(
+        "SELECT MATNR, vendors FROM price_spreads WHERE MATKL = 'FAST' ORDER BY vendors DESC",
+        [("MATNR", "text"), ("vendors", "count")], metrics=["price_spread"], group_by="part",
+        headline=Headline(label="Suppliers", column="vendors", how="count"),
+    )  # fmt: skip
+    result = agent.answer("How many fastener suppliers?", con, scripted(made))
+    no_headline(result, "parts", "do not add up")
+
+
+def test_a_yes_or_no_count_over_repeated_rows_counts_each_supplier_once(con):
+    """q12 said indirectly: one drifting supplier over 3 months showed "Drifting suppliers: 3"."""
+    made = plan(
+        "SELECT vendor_name, month, drift FROM defect_months WHERE recent ORDER BY month",
+        [("vendor_name", "text"), ("month", "date"), ("drift", "text")],
+        metrics=["defect_p_chart"], period="last 3 months",
+        headline=Headline(label="Drifting suppliers", column="drift", how="count"),
+    )  # fmt: skip
+    result = agent.answer("Which suppliers drift?", con, scripted(made))
+    drifting = con.sql("SELECT count(DISTINCT LIFNR) FROM defect_months WHERE drift AND recent")
+    one = drifting.fetchall()[0][0]
+    months = int(result.rows["drift"].sum())
+    assert months > one == 1, "the data repeats the supplier, or this test proves nothing"
+    assert result.headlines == [("Drifting suppliers", "1")]
+    assert agent.plan_record(result.plan)["headlines"][0]["key"] == "vendor_name"
+
+
+def test_a_yes_or_no_count_with_no_key_counts_the_yes_rows(con):
+    made = plan(
+        "SELECT month, drift FROM defect_months WHERE recent ORDER BY month",
+        [("month", "date"), ("drift", "text")], metrics=["defect_p_chart"], period="last 3 months",
+        headline=Headline(label="Months out of control", column="drift", how="count"),
+    )  # fmt: skip
+    result = agent.answer("How many months were out of control?", con, scripted(made))
+    assert result.headlines == [("Months out of control", str(int(result.rows["drift"].sum())))]
+
+
+@pytest.mark.parametrize("sql, things", [
+    ("SELECT price_trend_12m FROM price_trends WHERE vendor_name ILIKE 'Voltamere%'", "parts"),
+    (f"SELECT spend FROM spend_lines WHERE LIFNR = '100864' AND {YEAR} AND spend > 0", "PO lines"),
+    ("WITH t AS (SELECT price_trend_12m FROM price_trends) SELECT * FROM t", "results"),
+])  # fmt: skip
+def test_rows_with_no_grouping_are_named_by_their_table(con, sql, things):
+    """ "11 rows in the last 12 months / price trend uses ..." read badly. The table says what a row
+    is; when nothing says, they are results."""
+    column = "price_trend_12m" if "price" in sql else "spend"
+    made = plan(sql, [(column, "percent" if "price" in sql else "usd")],
+                metrics=["price_trend_12m" if "price" in sql else "spend"],
+                period="last 12 months / price trend uses the last 3 months",
+                headline=Headline(label="Change", column=column, how="first"))  # fmt: skip
+    result = agent.answer("How have prices from our battery supplier changed?", con,
+                          scripted(made))  # fmt: skip
+    n = len(result.rows)
+    assert agent.lead(result) == f"Here are the {n} {things} in the last 12 months."
+
+
+def test_the_model_is_told_to_count_and_sort_by_what_is_asked():
+    rules = agent.RULES
+    assert "count(DISTINCT key) only when it asks how many different ones" in rules
+    assert 'A ranking or "top" question always sorts by the measure being ranked' in rules
+    assert "lists them sorted by the measure it" in rules
+    assert "how many are yes" in str(Plan.model_json_schema())
+    assert not re.search(r"\b[qhn]\d\d\b", rules + str(Plan.model_json_schema()))
 
 
 # ------------------------------------------------------------- names, not codes (q07)

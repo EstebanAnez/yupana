@@ -21,6 +21,7 @@ class MetricTable:
     columns: dict[str, str]  # notes on columns whose name does not say enough
     date: str = ""  # set when the table holds two years, so a question needs a period on it
     windows: dict[str, int] = field(default_factory=dict)  # columns with a fixed period, in days
+    row: str = ""  # what one row is, for a sentence about a list of them ("" when no one word fits)
 
 
 TABLES = {
@@ -51,6 +52,7 @@ TABLES = {
                  "otif_12m": 365, "defect_ppm_12m": 365, "lead_time_12m": 365,
                  "lead_time_variability": 365, "price_trend_12m": 365, "on_time_recent": 90,
                  "on_time_change": 90, "lead_time_recent": 90, "lead_time_trend": 90},
+        row="supplier",
     ),
     "spend_lines": MetricTable(
         "Every PO line with its supplier, part, category and buyer. Sum spend.",
@@ -59,6 +61,7 @@ TABLES = {
          "addressable": "false for MRO and IT. addressable_spend = sum(spend) FILTER (addressable)",
          "preferred": "false for non preferred suppliers"},
         "BEDAT",
+        row="PO line",
     ),
     "receipt_lines": MetricTable(
         "Every received PO line with its delivery result.",
@@ -70,6 +73,7 @@ TABLES = {
          "EINDT": "promised date", "BUDAT": "receipt date, NULL when it is an error",
          "received_on": "BUDAT, or the promised date when BUDAT is NULL. Use it for periods"},
         "received_on",
+        row="received PO line",
     ),
     "category_facts": MetricTable(
         "One row per addressable category with its Kraljic quadrant.",
@@ -77,6 +81,7 @@ TABLES = {
         {"quadrant": "strategic, leverage, bottleneck or non_critical",
          "profit_impact": "share of addressable spend"},
         windows={"addressable_spend": 365, "profit_impact": 365, "lead_time": 365},
+        row="category",
     ),
     "order_risk": MetricTable(
         "One row per production order starting in the next 30 days.",
@@ -86,6 +91,7 @@ TABLES = {
          "evidence": "the numbers behind the reasons, per supplier. Show it when asked why",
          "reasons": "comma separated: late_supplier, lead_time_rising, quality_drift, no_contract",
          "value_at_risk": "USD, 0 when not at risk"},
+        row="production order",
     ),
     "order_risk_parts": MetricTable(
         "Only orders at risk: one row per order, short component and responsible supplier, with "
@@ -108,18 +114,21 @@ TABLES = {
         "PO lines bought below the previous price. Sum hard_savings.",
         ("hard_savings",), {"hard_savings": "USD per line. Never add to cost_avoidance"},
         "BEDAT",
+        row="PO line",
     ),
     "avoidance_lines": MetricTable(
         "PO lines bought after a price increase notice. Sum cost_avoidance. "
         "EKGRP is the buyer who handled the notice.",
         ("cost_avoidance",), {"cost_avoidance": "USD per line. Never add to hard_savings"},
         "BEDAT",
+        row="PO line",
     ),
     "maverick_lines": MetricTable(
         "PO lines that skipped an active contract. Sum spend for maverick_spend.",
         ("maverick_spend",),
         {"paid_above_contract": "USD per line", "preferred": "false for non preferred suppliers"},
         "BEDAT",
+        row="PO line",
     ),
     "managed_lines": MetricTable(
         "Addressable PO lines (without MRO and ITSW).",
@@ -127,11 +136,13 @@ TABLES = {
         {"managed": "true when on a contract or a valid info record. "
          "spend_under_management = sum(spend) FILTER (managed) / sum(spend)"},
         "BEDAT",
+        row="PO line",
     ),
     "ppv_lines": MetricTable(
         "PO lines with their standard cost. Sum ppv.",
         ("ppv",), {"ppv": "USD per line, positive is unfavorable"},
         "BEDAT",
+        row="PO line",
     ),
     "price_trends": MetricTable(
         "One row per supplier and part bought in both periods.",
@@ -139,31 +150,37 @@ TABLES = {
         {"price_trend_12m": "share, 0.06 is +6 percent",
          "price_recent": "average of the last 3 months; price_year_ago of the same 3 months a year "
          "earlier"},
+        row="part",
     ),
     "price_spreads": MetricTable(
         "One row per part bought from at least two suppliers in the last 12 months.",
         ("price_spread",), {"price_spread": "share, 0.35 is 35 percent",
                             "cheapest_vendor": "supplier name, as is dearest_vendor"},
         windows={"price_spread": 365, "min_price": 365, "max_price": 365},
+        row="part",
     ),
     "contracts_by_part": MetricTable(
         "Contract status per supplier and part.", ("contract_status",),
         {"contract_status": "none, active or expiring", "contract": "EBELN of the contract"},
+        row="part",
     ),
     "defect_months": MetricTable(
         "Monthly p chart per supplier.", ("defect_p_chart", "defect_ppm"),
         {"drift": "true when defect_share is above upper_limit",
          "recent": "true for the last 3 months. A quality problem right now is drift AND recent"},
         "month",
+        row="supplier month",
     ),
     "inspection_lots": MetricTable(
         "Inspection lots with their receipt date BUDAT.", ("defect_ppm",),
         {"rejected_qty": "defect_ppm = sum(rejected_qty) / sum(LOSMENGE) * 1e6"},
         "BUDAT",
+        row="inspection lot",
     ),
     "stock_facts": MetricTable(
         "One row per part with demand.", ("safety_stock", "stock_cover_days"),
         {"stock_cover_days": "NULL when nothing is needed in the next 30 days"},
+        row="part",
     ),
     "data_health": MetricTable(
         "One row: the overall data quality score.",
@@ -180,6 +197,7 @@ TABLES = {
          "spend_at_stake": "USD as keyed; expected_spend uses the median price for price errors",
          "EBELN": "NULL for duplicate_vendor, where LIFNR is the record",
          "golden_LIFNR": "the record to keep, for duplicate_vendor only"},
+        row="flagged record",
     ),
 }  # fmt: skip
 

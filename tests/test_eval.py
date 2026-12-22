@@ -494,16 +494,29 @@ def test_every_run_row_keeps_the_plan_the_sql_the_headlines_and_the_lead(one_wor
     json.dumps(rows.to_dict("records"), default=str)  # it goes into a file
 
 
-def test_a_headline_that_counts_rows_is_saved_as_rows():
-    from ai.plan import Column, Headline, Plan
+def test_the_record_keeps_dropped_headlines_with_why_and_what_a_row_is(one_world):
+    """The run file says which headline the rows could not support and why, and which key a yes or
+    no count counted, so a miss can be traced to the rule or the model."""
+    from ai.plan import Column, Headline
 
-    counted = Headline(label="Suppliers", column="spend", how="count")
-    counted._rows = True
-    made = Plan(action="answer", metrics=["spend"], filters=[], group_by="supplier", period="",
-                sql="SELECT 1", columns=[Column(name="spend", label="Spend", unit="usd")],
-                headlines=[counted, Headline(label="Suppliers", column="spend", how="count")],
-                message="", follow_ups=[])  # fmt: skip
-    assert [h["how"] for h in agent.plan_record(made)["headlines"]] == ["rows", "count"]
+    made = reference.PLANS["q01"].model_copy(deep=True)
+    made.sql = "SELECT LIFNR, spend_12m, no_agreement FROM vendor_facts"
+    made.columns = [
+        Column(name="LIFNR", label="Supplier", unit="text"),
+        Column(name="spend_12m", label="Spend", unit="usd"),
+        Column(name="no_agreement", label="No agreement", unit="text"),
+    ]
+    made.headlines = [Headline(label="Spend", column="spend_12m", how="first"),
+                      Headline(label="Suppliers without agreement", column="no_agreement",
+                               how="count")]  # fmt: skip
+    made.group_by, made.period = "", "last 12 months"
+    result = agent.answer("?", one_world.con, FakeLLM(lambda *_: made), explain=False)
+    record = agent.plan_record(result.plan)
+    assert [h["label"] for h in record["headlines"]] == ["Suppliers without agreement"]
+    assert record["headlines"][0]["key"] == "LIFNR"
+    assert record["dropped_headlines"][0]["label"] == "Spend"
+    assert "no order" in record["dropped_headlines"][0]["why"]
+    assert record["rows_are"] == "supplier"
     assert agent.plan_record(None) is None
 
 
@@ -610,3 +623,17 @@ def test_a_recount_changes_the_counting_only(tmp_path, monkeypatch):
     assert [r["correct"] for r in on_disk["rows"]] == [r["correct"] for r in rows]
     assert on_disk["recounted"] and on_disk["consistency"] == again["consistency"]
     assert path.with_suffix(".md").read_text(encoding="utf-8") == hold_up.robustness_report(again)
+
+
+def test_an_answer_with_no_headline_is_graded_on_its_rows():
+    """When the rows could not support a headline, there is none to grade: the expected number
+    has to stand in the rows, and several numbers in one row."""
+    found = answer({"part": ["a", "b"], "trend": [0.0601, 0.0602]})
+    found.plan.headlines = []
+    assert grade({"numbers": [[0.0601]]}, found)
+    assert not grade({"numbers": [[762275500.0]]}, found)
+    both = answer({"hard": [10.0, 3.0], "avoid": [5.0, 7.0]})
+    both.plan.headlines = []
+    assert grade({"numbers": [[3.0, 7.0]]}, both) and not grade({"numbers": [[10.0, 7.0]]}, both)
+    shown = answer({"trend": [0.0601, 0.0602]}, ("trend", "sum"))
+    assert not grade({"numbers": [[0.0601]]}, shown), "a headline that is there is still graded"

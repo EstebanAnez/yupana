@@ -17,7 +17,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from ai import checks, grounding, guard
+from ai import checks, entities, grounding, guard
 from ai.lineage import Lineage
 from ai.llm import LLM, LLMError, Meter, Spent
 from ai.plan import Explanation, Headline, NoRows, Plan, Problem, UnknownMetric, units
@@ -74,8 +74,14 @@ SQL rules:
   the same value in every row because of a filter, and a code when its name is there. But keep
   LIFNR when a row is a supplier, and AUFNR when a row is a production order.
 - Never add hard_savings and cost_avoidance together. Show them side by side.
-- Never type a number into a result column. To count lines use count(*), because a headline with
-  how = count counts different values, and one purchase order has many lines.
+- Never type a number into a result column. To count, count rows of the thing the question asks
+  about: count(*) over rows that are one each, such as PO lines or production orders. Use
+  count(DISTINCT key) only when it asks how many different ones, such as different suppliers
+  across many PO lines.
+- A ranking or "top" question always sorts by the measure being ranked, so the first row is the
+  top one.
+- A question about the items of one supplier, part or order lists them sorted by the measure it
+  asks about.
 - Give every subquery in FROM a name. Never add up a column after a join that can repeat its rows.
 - Give each column a simple name, and list each one under columns with a plain label and unit.
 
@@ -367,28 +373,31 @@ def show(value, unit: str) -> str:
 
 
 def headline_value(headline: Headline, rows: pd.DataFrame):
-    """The number a headline shows, from the rows. A count of a yes or no column counts the yes
-    rows (q03 said casually showed 2, its True and False); fit_to_rows may make it count rows."""
-    if headline._rows:
-        return len(rows)
+    """The number a headline shows, from the rows. A count counts the different values of its
+    key column. A count of a yes or no column counts the yes rows, or the different keys among
+    them when checks.fit_to_rows found the key (one supplier flagged in 3 months is 1)."""
     column = rows[headline.column]
     if headline.how == "count":
         if checks.yes_no(column):
-            return int(column.dropna().astype(bool).sum())
+            yes = column.fillna(False).astype(bool).to_numpy()
+            if headline._key and headline._key in rows:
+                return int(rows.loc[yes, headline._key].nunique())
+            return int(yes.sum())
         return column.nunique()
     return column.sum() if headline.how == "sum" else column.iloc[0]
 
 
 def plan_record(plan: Plan | None) -> dict | None:
-    """The plan as the analyst used it, for a run file: how each headline was read, with "rows"
-    for one that counts the rows (checks.fit_to_rows)."""
+    """The plan as the analyst used it, for a run file: how each headline was read, the key a
+    yes or no count counted, the headlines the rows could not support and why, and what a row
+    is."""
     if plan is None:
         return None
     record = plan.model_dump()
     for kept, headline in zip(record["headlines"], plan.headlines, strict=True):
-        if headline._rows:
-            kept["how"] = "rows"
-    return record
+        if headline._key:
+            kept["key"] = headline._key
+    return record | {"dropped_headlines": plan._dropped, "rows_are": plan._rows_are}
 
 
 def _headline(
@@ -531,20 +540,8 @@ def vendor_names(con) -> list[str]:
 
 # -------------------------------------------------------------------- the lead sentence
 
-ENTITIES = (  # (words in a column name or label, what one row is)
-    (("purchase order", "ebeln"), "purchase order"),
-    (("aufnr", "order"), "order"),
-    (("lifnr", "vendor", "supplier"), "supplier"),
-    (("buyer", "ekgrp"), "buyer"),
-    (("category", "matkl"), "category"),
-    (("matnr", "material", "part", "component"), "part"),
-)
 CODE = re.compile(r"^[A-Z0-9][A-Z0-9_-]*\d[A-Z0-9_-]*$")  # 1000453, FAST-0019: not a name
-
-
-def _entity(name: str, label: str) -> str:
-    words = f"{name} {label}".lower()
-    return next((thing for keys, thing in ENTITIES if any(k in words for k in keys)), "row")
+_entity = entities.entity
 
 
 def _lower(label: str) -> str:
@@ -575,14 +572,11 @@ def _rank_word(column) -> str:
     return "lowest" if first <= values.min() else "starting with"
 
 
-def _plural(word: str, n: int) -> str:
-    if n == 1:
-        return word
-    return word[:-1] + "ies" if word.endswith("y") else word + "s"
+_plural = entities.plural
 
 
 def _period(period: str, already: str) -> str:
-    period = period.strip()
+    period = re.split(r" / |;", period)[0].strip()  # "last 12 months / trend uses ..." -> the first
     if not period or period.lower() in already.lower():
         return ""
     timed = period.lower().startswith(("last ", "past ", "next ", "this "))
@@ -647,7 +641,11 @@ def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
         n = len(rows)
         first = plan.columns[0]
         thing = _entity(first.name, first.label)
+        if thing == "row":  # the column does not say: the grouping or the table does, or nothing
+            thing = plan._rows_are or "result"
         subject = f"{n} {_plural(thing, n)}"
+        if not plan.headlines:  # no number the rows support: say what is shown, not a total
+            subject = f"Here are the {subject}"
     period = _period(plan.period, subject)
 
     if len(rows) == 1:

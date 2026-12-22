@@ -19,12 +19,14 @@ class Headline(BaseModel):
     label: str = Field(description="What the number is, two to five words, without any number")
     column: str = Field(description="The result column it comes from")
     how: Literal["first", "sum", "count"] = Field(
-        description="first: value in the first row. sum: total of the column. "
-        "count: how many different values the column has"
+        description="first: value in the first row, so sort the rows by what is ranked. sum: "
+        "total of the column. count: how many of the things a key column names, such as LIFNR "
+        "or AUFNR (each counted once); for a yes or no column, how many are yes"
     )
-    # Set by checks.fit_to_rows, never by the model: the headline counts the rows of the result.
-    # Private, so the schema the model fills stays the same.
-    _rows: bool = PrivateAttr(default=False)
+    # Set by checks.fit_to_rows, never by the model: for a count of a yes or no column, the key
+    # column whose different values among the yes rows are counted (one supplier over 3 months
+    # is 1). Private, so the schema the model fills stays the same.
+    _key: str = PrivateAttr(default="")
 
 
 class Plan(BaseModel):
@@ -42,6 +44,10 @@ class Plan(BaseModel):
     headlines: list[Headline] = Field(description="One or two numbers that answer the question")
     message: str = Field(description="The clarifying question or the refusal. Empty for an answer")
     follow_ups: list[str] = Field(description="Two or three short next questions")
+    # Set by the checks, never by the model: headlines the rows cannot support, with the reason,
+    # and what one row of the result is ("part"), for the sentence when no headline is left.
+    _dropped: list[dict] = PrivateAttr(default_factory=list)
+    _rows_are: str = PrivateAttr(default="")
 
 
 class Explanation(BaseModel):
