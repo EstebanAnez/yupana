@@ -1,0 +1,3853 @@
+{
+ "model": "gpt-5.4-mini",
+ "as_of": "2026-12-20",
+ "cost": {
+  "calls": 50,
+  "new": 9742,
+  "cached": 524800,
+  "output": 11978,
+  "usd": 0.10056749999999996
+ },
+ "rows": [
+  {
+   "id": "q01-casual",
+   "question": "so what's our total spend for the last 12 months?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 2,
+   "seconds": 4.0,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [
+    "Read spend from vendor_facts or spend_lines, where it is ready made."
+   ],
+   "message": "",
+   "headlines": [
+    [
+     "Spend",
+     "$762.3M"
+    ]
+   ],
+   "lead": "Spend in the last 12 months: $762M.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "spend"
+    ],
+    "filters": [],
+    "group_by": "",
+    "period": "last 12 months",
+    "sql": "SELECT SUM(spend) AS spend\nFROM spend_lines\nWHERE BEDAT > as_of() - INTERVAL 12 MONTH\n  AND BEDAT <= as_of()",
+    "columns": [
+     {
+      "name": "spend",
+      "label": "Spend",
+      "unit": "usd"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Spend",
+      "column": "spend",
+      "how": "sum"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "How much of that spend was addressable?",
+     "Which supplier had the most spend?",
+     "Show spend by category."
+    ]
+   },
+   "sql": "SELECT\n  SUM(spend) AS spend\nFROM spend_lines\nWHERE\n  BEDAT > as_of() - INTERVAL '12' MONTH AND BEDAT <= as_of()",
+   "rows": [
+    {
+     "spend": "762275530.860001"
+    }
+   ],
+   "capped": NaN,
+   "original": "q01",
+   "way": "casual"
+  },
+  {
+   "id": "q01-typos",
+   "question": "waht was our totl spend in the lst 12 months?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 2,
+   "seconds": 4.0,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [
+    "Read spend from vendor_facts or spend_lines, where it is ready made."
+   ],
+   "message": "",
+   "headlines": [
+    [
+     "Spend",
+     "$762.3M"
+    ]
+   ],
+   "lead": "Spend in the last 12 months: $762M.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "spend"
+    ],
+    "filters": [],
+    "group_by": "",
+    "period": "last 12 months",
+    "sql": "SELECT SUM(spend) AS spend\nFROM spend_lines\nWHERE BEDAT > as_of() - INTERVAL 12 MONTH\n  AND BEDAT <= as_of();",
+    "columns": [
+     {
+      "name": "spend",
+      "label": "Spend",
+      "unit": "usd"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Spend",
+      "column": "spend",
+      "how": "sum"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Spend by supplier?",
+     "Spend by category?",
+     "Managed spend share?"
+    ]
+   },
+   "sql": "SELECT\n  SUM(spend) AS spend\nFROM spend_lines\nWHERE\n  BEDAT > as_of() - INTERVAL '12' MONTH AND BEDAT <= as_of()",
+   "rows": [
+    {
+     "spend": "762275530.860001"
+    }
+   ],
+   "capped": NaN,
+   "original": "q01",
+   "way": "typos"
+  },
+  {
+   "id": "q01-spanish",
+   "question": "¿Cuál fue nuestro gasto total en los últimos 12 meses?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 2,
+   "seconds": 4.0,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [
+    "Read spend from vendor_facts or spend_lines, where it is ready made."
+   ],
+   "message": "",
+   "headlines": [
+    [
+     "gasto total",
+     "$762.3M"
+    ]
+   ],
+   "lead": "Gasto total in the last 12 months: $762M.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "spend"
+    ],
+    "filters": [],
+    "group_by": "",
+    "period": "last 12 months",
+    "sql": "SELECT SUM(spend) AS spend\nFROM spend_lines\nWHERE BEDAT > as_of() - INTERVAL 12 MONTH\n  AND BEDAT <= as_of();",
+    "columns": [
+     {
+      "name": "spend",
+      "label": "Gasto total",
+      "unit": "usd"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "gasto total",
+      "column": "spend",
+      "how": "first"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "¿Quieres verlo por proveedor?",
+     "¿Y por categoría?",
+     "¿Compararlo con el año anterior?"
+    ]
+   },
+   "sql": "SELECT\n  SUM(spend) AS spend\nFROM spend_lines\nWHERE\n  BEDAT > as_of() - INTERVAL '12' MONTH AND BEDAT <= as_of()",
+   "rows": [
+    {
+     "spend": "762275530.860001"
+    }
+   ],
+   "capped": NaN,
+   "original": "q01",
+   "way": "spanish"
+  },
+  {
+   "id": "q01-indirect",
+   "question": "If finance asks how much went out the door to suppliers over the last 12 months, what number do I give them?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 2,
+   "seconds": 4.0,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [
+    "Read spend from vendor_facts or spend_lines, where it is ready made."
+   ],
+   "message": "",
+   "headlines": [
+    [
+     "Purchasing spend",
+     "$762.3M"
+    ]
+   ],
+   "lead": "Purchasing spend in the last 12 months: $762M.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "spend"
+    ],
+    "filters": [],
+    "group_by": "",
+    "period": "last 12 months",
+    "sql": "SELECT SUM(spend) AS spend\nFROM spend_lines\nWHERE BEDAT > as_of() - INTERVAL 12 MONTH\n  AND BEDAT <= as_of()",
+    "columns": [
+     {
+      "name": "spend",
+      "label": "Spend",
+      "unit": "usd"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Purchasing spend",
+      "column": "spend",
+      "how": "sum"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which supplier took the most spend?",
+     "How much of that spend was under management?",
+     "How much spend was on addressable categories?"
+    ]
+   },
+   "sql": "SELECT\n  SUM(spend) AS spend\nFROM spend_lines\nWHERE\n  BEDAT > as_of() - INTERVAL '12' MONTH AND BEDAT <= as_of()",
+   "rows": [
+    {
+     "spend": "762275530.860001"
+    }
+   ],
+   "capped": NaN,
+   "original": "q01",
+   "way": "indirect"
+  },
+  {
+   "id": "q03-casual",
+   "question": "are any of our 10 biggest suppliers running without a contract or info record?",
+   "correct": false,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.8,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Suppliers without agreement",
+     "3"
+    ]
+   ],
+   "lead": "3 suppliers without agreement in the last 12 months.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "contract_status",
+     "spend"
+    ],
+    "filters": [
+     "top 10 suppliers by spend in the last 12 months"
+    ],
+    "group_by": "",
+    "period": "last 12 months",
+    "sql": "WITH top_suppliers AS (\n  SELECT\n    LIFNR,\n    vendor_name,\n    spend_12m,\n    no_agreement,\n    contract_status\n  FROM vendor_facts\n  ORDER BY spend_12m DESC, LIFNR\n  LIMIT 10\n)\nSELECT\n  LIFNR AS lifnr,\n  vendor_name,\n  spend_12m AS spend,\n  contract_status,\n  no_agreement\nFROM top_suppliers\nORDER BY spend_12m DESC, LIFNR;",
+    "columns": [
+     {
+      "name": "lifnr",
+      "label": "Supplier",
+      "unit": "text"
+     },
+     {
+      "name": "vendor_name",
+      "label": "Supplier name",
+      "unit": "text"
+     },
+     {
+      "name": "spend",
+      "label": "Spend, last 12 months",
+      "unit": "usd"
+     },
+     {
+      "name": "contract_status",
+      "label": "Contract status",
+      "unit": "text"
+     },
+     {
+      "name": "no_agreement",
+      "label": "No agreement",
+      "unit": "text"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Suppliers without agreement",
+      "column": "no_agreement",
+      "how": "count"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which of the top 10 are expiring soon?",
+     "Show the spend and status for the top 20 suppliers",
+     "Which supplier has the biggest no-agreement spend?"
+    ]
+   },
+   "sql": "WITH top_suppliers AS (\n  SELECT\n    LIFNR,\n    vendor_name,\n    spend_12m,\n    no_agreement,\n    contract_status\n  FROM vendor_facts\n  ORDER BY\n    spend_12m DESC,\n    LIFNR\n  LIMIT 10\n)\nSELECT\n  LIFNR AS lifnr,\n  vendor_name,\n  spend_12m AS spend,\n  contract_status,\n  no_agreement\nFROM top_suppliers\nORDER BY\n  spend_12m DESC,\n  LIFNR",
+   "rows": [
+    {
+     "lifnr": "100864",
+     "vendor_name": "Voltamere Cell Systems Inc.",
+     "spend": "61981510.489999995",
+     "contract_status": "expiring",
+     "no_agreement": "False"
+    },
+    {
+     "lifnr": "100453",
+     "vendor_name": "Quillonix Compute Corp.",
+     "spend": "54999887.61",
+     "contract_status": "none",
+     "no_agreement": "True"
+    },
+    {
+     "lifnr": "100633",
+     "vendor_name": "Orisento Sensing Co., Ltd.",
+     "spend": "49179244.56",
+     "contract_status": "none",
+     "no_agreement": "True"
+    },
+    {
+     "lifnr": "100215",
+     "vendor_name": "Halvorsen Castworks Inc.",
+     "spend": "44992290.309999995",
+     "contract_status": "active",
+     "no_agreement": "False"
+    },
+    {
+     "lifnr": "100597",
+     "vendor_name": "Kirinoki Energy Cells Co., Ltd.",
+     "spend": "42225918.13",
+     "contract_status": "active",
+     "no_agreement": "False"
+    },
+    {
+     "lifnr": "100259",
+     "vendor_name": "Emberline Power Electronics Corp.",
+     "spend": "37999726.199999996",
+     "contract_status": "none",
+     "no_agreement": "True"
+    },
+    {
+     "lifnr": "100103",
+     "vendor_name": "Asientos Valle Claro S.A. de C.V.",
+     "spend": "36377692.64000001",
+     "contract_status": "active",
+     "no_agreement": "False"
+    },
+    {
+     "lifnr": "100426",
+     "vendor_name": "Shirogane Inverter Co., Ltd.",
+     "spend": "34435486.91000001",
+     "contract_status": "active",
+     "no_agreement": "False"
+    },
+    {
+     "lifnr": "100360",
+     "vendor_name": "Arcveldt Microsystems Inc.",
+     "spend": "31002512.29000001",
+     "contract_status": "active",
+     "no_agreement": "False"
+    },
+    {
+     "lifnr": "100423",
+     "vendor_name": "Coldwater Loop Thermal Inc.",
+     "spend": "29022585.680000007",
+     "contract_status": "active",
+     "no_agreement": "False"
+    }
+   ],
+   "capped": NaN,
+   "original": "q03",
+   "way": "casual"
+  },
+  {
+   "id": "q03-typos",
+   "question": "which of our top 10 supliers have no contrat or info recrod?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.9,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Suppliers without agreement",
+     "3"
+    ]
+   ],
+   "lead": "3 suppliers without agreement in the last 12 months: Quillonix, Orisento and Emberline.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "spend",
+     "contract_status"
+    ],
+    "filters": [
+     "top 10 suppliers by 12 month spend",
+     "no contract or no valid info record"
+    ],
+    "group_by": "supplier",
+    "period": "last 12 months",
+    "sql": "WITH top_suppliers AS (\n  SELECT LIFNR\n  FROM vendor_facts\n  ORDER BY spend_12m DESC\n  LIMIT 10\n)\nSELECT vf.LIFNR AS supplier_id,\n       vf.vendor_name,\n       vf.spend_12m,\n       vf.contract_status,\n       vf.no_agreement\nFROM vendor_facts vf\nJOIN top_suppliers t\n  ON vf.LIFNR = t.LIFNR\nWHERE vf.no_agreement = TRUE\nORDER BY vf.spend_12m DESC;",
+    "columns": [
+     {
+      "name": "supplier_id",
+      "label": "Supplier ID",
+      "unit": "text"
+     },
+     {
+      "name": "vendor_name",
+      "label": "Supplier",
+      "unit": "text"
+     },
+     {
+      "name": "spend_12m",
+      "label": "Spend, last 12 months",
+      "unit": "usd"
+     },
+     {
+      "name": "contract_status",
+      "label": "Contract status",
+      "unit": "text"
+     },
+     {
+      "name": "no_agreement",
+      "label": "No agreement",
+      "unit": "points"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Suppliers without agreement",
+      "column": "supplier_id",
+      "how": "count"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which top supplier has the highest negotiation priority?",
+     "Show the top 10 suppliers with their contract status.",
+     "Which suppliers are expiring within 90 days?"
+    ]
+   },
+   "sql": "WITH top_suppliers AS (\n  SELECT\n    LIFNR\n  FROM vendor_facts\n  ORDER BY\n    spend_12m DESC\n  LIMIT 10\n)\nSELECT\n  vf.LIFNR AS supplier_id,\n  vf.vendor_name,\n  vf.spend_12m,\n  vf.contract_status,\n  vf.no_agreement\nFROM vendor_facts AS vf\nJOIN top_suppliers AS t\n  ON vf.LIFNR = t.LIFNR\nWHERE\n  vf.no_agreement = TRUE\nORDER BY\n  vf.spend_12m DESC",
+   "rows": [
+    {
+     "supplier_id": "100453",
+     "vendor_name": "Quillonix Compute Corp.",
+     "spend_12m": "54999887.61",
+     "contract_status": "none",
+     "no_agreement": "True"
+    },
+    {
+     "supplier_id": "100633",
+     "vendor_name": "Orisento Sensing Co., Ltd.",
+     "spend_12m": "49179244.56",
+     "contract_status": "none",
+     "no_agreement": "True"
+    },
+    {
+     "supplier_id": "100259",
+     "vendor_name": "Emberline Power Electronics Corp.",
+     "spend_12m": "37999726.199999996",
+     "contract_status": "none",
+     "no_agreement": "True"
+    }
+   ],
+   "capped": NaN,
+   "original": "q03",
+   "way": "typos"
+  },
+  {
+   "id": "q03-spanish",
+   "question": "¿Cuáles de nuestros 10 principales proveedores no tienen contrato ni registro info?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 2.0,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Suppliers without agreement",
+     "3"
+    ]
+   ],
+   "lead": "3 suppliers without agreement in the last 12 months: Quillonix, Orisento and Emberline.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "spend",
+     "contract_status"
+    ],
+    "filters": [
+     "top 10 suppliers by spend in the last 12 months",
+     "no contract and no valid info record"
+    ],
+    "group_by": "supplier",
+    "period": "last 12 months",
+    "sql": "WITH top_suppliers AS (\n  SELECT LIFNR\n  FROM vendor_facts\n  ORDER BY spend_12m DESC\n  LIMIT 10\n)\nSELECT vf.LIFNR AS supplier,\n       vf.vendor_name,\n       vf.spend_12m AS spend,\n       vf.contract_status,\n       vf.no_agreement\nFROM vendor_facts vf\nJOIN top_suppliers t USING (LIFNR)\nWHERE vf.no_agreement = TRUE\nORDER BY vf.spend_12m DESC;",
+    "columns": [
+     {
+      "name": "supplier",
+      "label": "Supplier",
+      "unit": "text"
+     },
+     {
+      "name": "vendor_name",
+      "label": "Vendor name",
+      "unit": "text"
+     },
+     {
+      "name": "spend",
+      "label": "Spend, last 12 months",
+      "unit": "usd"
+     },
+     {
+      "name": "contract_status",
+      "label": "Contract status",
+      "unit": "text"
+     },
+     {
+      "name": "no_agreement",
+      "label": "No agreement",
+      "unit": "text"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Suppliers without agreement",
+      "column": "supplier",
+      "how": "count"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "¿Y cuáles de esos están por vencer?",
+     "¿Quiénes son los 10 principales proveedores por gasto?",
+     "¿Qué categoría concentra más proveedores sin acuerdo?"
+    ]
+   },
+   "sql": "WITH top_suppliers AS (\n  SELECT\n    LIFNR\n  FROM vendor_facts\n  ORDER BY\n    spend_12m DESC\n  LIMIT 10\n)\nSELECT\n  vf.LIFNR AS supplier,\n  vf.vendor_name,\n  vf.spend_12m AS spend,\n  vf.contract_status,\n  vf.no_agreement\nFROM vendor_facts AS vf\nJOIN top_suppliers AS t\n  USING (LIFNR)\nWHERE\n  vf.no_agreement = TRUE\nORDER BY\n  vf.spend_12m DESC",
+   "rows": [
+    {
+     "supplier": "100453",
+     "vendor_name": "Quillonix Compute Corp.",
+     "spend": "54999887.61",
+     "contract_status": "none",
+     "no_agreement": "True"
+    },
+    {
+     "supplier": "100633",
+     "vendor_name": "Orisento Sensing Co., Ltd.",
+     "spend": "49179244.56",
+     "contract_status": "none",
+     "no_agreement": "True"
+    },
+    {
+     "supplier": "100259",
+     "vendor_name": "Emberline Power Electronics Corp.",
+     "spend": "37999726.199999996",
+     "contract_status": "none",
+     "no_agreement": "True"
+    }
+   ],
+   "capped": NaN,
+   "original": "q03",
+   "way": "spanish"
+  },
+  {
+   "id": "q03-indirect",
+   "question": "Among our ten biggest suppliers, where are we exposed because nothing is agreed on paper, no contract and no info record?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.7,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Exposed suppliers",
+     "3"
+    ],
+    [
+     "Exposed spend",
+     "$142.2M"
+    ]
+   ],
+   "lead": "3 exposed suppliers in the last 12 months: $142M exposed spend.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "contract_status",
+     "spend"
+    ],
+    "filters": [],
+    "group_by": "supplier",
+    "period": "last 12 months",
+    "sql": "SELECT\n  LIFNR AS supplier,\n  vendor_name,\n  spend_12m AS spend,\n  contract_status,\n  no_agreement\nFROM vendor_facts\nWHERE spend_rank <= 10\n  AND no_agreement = TRUE\nORDER BY spend_12m DESC, vendor_name",
+    "columns": [
+     {
+      "name": "supplier",
+      "label": "Supplier",
+      "unit": "text"
+     },
+     {
+      "name": "vendor_name",
+      "label": "Supplier name",
+      "unit": "text"
+     },
+     {
+      "name": "spend",
+      "label": "Spend, last 12 months",
+      "unit": "usd"
+     },
+     {
+      "name": "contract_status",
+      "label": "Contract status",
+      "unit": "text"
+     },
+     {
+      "name": "no_agreement",
+      "label": "No agreement",
+      "unit": "text"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Exposed suppliers",
+      "column": "supplier",
+      "how": "count"
+     },
+     {
+      "label": "Exposed spend",
+      "column": "spend",
+      "how": "sum"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which of these exposed suppliers is the biggest risk?",
+     "Show the exposed spend by category.",
+     "Include suppliers outside the top ten too."
+    ]
+   },
+   "sql": "SELECT\n  LIFNR AS supplier,\n  vendor_name,\n  spend_12m AS spend,\n  contract_status,\n  no_agreement\nFROM vendor_facts\nWHERE\n  spend_rank <= 10 AND no_agreement = TRUE\nORDER BY\n  spend_12m DESC,\n  vendor_name",
+   "rows": [
+    {
+     "supplier": "100453",
+     "vendor_name": "Quillonix Compute Corp.",
+     "spend": "54999887.61",
+     "contract_status": "none",
+     "no_agreement": "True"
+    },
+    {
+     "supplier": "100633",
+     "vendor_name": "Orisento Sensing Co., Ltd.",
+     "spend": "49179244.56",
+     "contract_status": "none",
+     "no_agreement": "True"
+    },
+    {
+     "supplier": "100259",
+     "vendor_name": "Emberline Power Electronics Corp.",
+     "spend": "37999726.199999996",
+     "contract_status": "none",
+     "no_agreement": "True"
+    }
+   ],
+   "capped": NaN,
+   "original": "q03",
+   "way": "indirect"
+  },
+  {
+   "id": "q06-casual",
+   "question": "how much did each buyer actually save us this year? hard savings only",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.7,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Hard savings",
+     "$4.5M"
+    ]
+   ],
+   "lead": "7 buyers this year: $4.53M hard savings.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "hard_savings"
+    ],
+    "filters": [],
+    "group_by": "buyer",
+    "period": "this year",
+    "sql": "SELECT buyer_name AS buyer, SUM(hard_savings) AS hard_savings_usd\nFROM savings_lines\nWHERE BEDAT >= DATE_TRUNC('year', as_of())\n  AND BEDAT <= as_of()\nGROUP BY buyer_name\nORDER BY hard_savings_usd DESC",
+    "columns": [
+     {
+      "name": "buyer",
+      "label": "Buyer",
+      "unit": "text"
+     },
+     {
+      "name": "hard_savings_usd",
+      "label": "Hard savings, this year",
+      "unit": "usd"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Hard savings",
+      "column": "hard_savings_usd",
+      "how": "sum"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which buyer saved the most?",
+     "Show hard savings by vendor instead",
+     "Compare this year to last year"
+    ]
+   },
+   "sql": "SELECT\n  buyer_name AS buyer,\n  SUM(hard_savings) AS hard_savings_usd\nFROM savings_lines\nWHERE\n  BEDAT >= DATE_TRUNC('YEAR', as_of()) AND BEDAT <= as_of()\nGROUP BY\n  buyer_name\nORDER BY\n  hard_savings_usd DESC",
+   "rows": [
+    {
+     "buyer": "Mateus Quillfeather",
+     "hard_savings_usd": "2190409.2400000007"
+    },
+    {
+     "buyer": "Priyanka Solberg",
+     "hard_savings_usd": "2115597.0300000007"
+    },
+    {
+     "buyer": "Corwin Achterby",
+     "hard_savings_usd": "117249.79999999983"
+    },
+    {
+     "buyer": "Ines Talvarado",
+     "hard_savings_usd": "77203.80000000012"
+    },
+    {
+     "buyer": "Silas Verhoeve",
+     "hard_savings_usd": "16859.819999999934"
+    },
+    {
+     "buyer": "Greta Umbarawa",
+     "hard_savings_usd": "9420.10000000002"
+    },
+    {
+     "buyer": "Dov Lindenquist",
+     "hard_savings_usd": "5234.700000000025"
+    }
+   ],
+   "capped": NaN,
+   "original": "q06",
+   "way": "casual"
+  },
+  {
+   "id": "q06-typos",
+   "question": "how much hard savngs did each buyr deliver this yeer?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.6,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Hard savings",
+     "$4.5M"
+    ]
+   ],
+   "lead": "7 buyers this year: $4.53M hard savings.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "hard_savings"
+    ],
+    "filters": [],
+    "group_by": "buyer",
+    "period": "this year",
+    "sql": "SELECT buyer_name AS buyer, SUM(hard_savings) AS hard_savings\nFROM savings_lines\nWHERE BEDAT >= date_trunc('year', as_of())\n  AND BEDAT <= as_of()\nGROUP BY 1\nORDER BY hard_savings DESC",
+    "columns": [
+     {
+      "name": "buyer",
+      "label": "Buyer",
+      "unit": "text"
+     },
+     {
+      "name": "hard_savings",
+      "label": "Hard savings, this year",
+      "unit": "usd"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Hard savings",
+      "column": "hard_savings",
+      "how": "sum"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which buyer saved the most?",
+     "Show this year by supplier too?",
+     "Compare with cost avoidance this year?"
+    ]
+   },
+   "sql": "SELECT\n  buyer_name AS buyer,\n  SUM(hard_savings) AS hard_savings\nFROM savings_lines\nWHERE\n  BEDAT >= DATE_TRUNC('YEAR', as_of()) AND BEDAT <= as_of()\nGROUP BY\n  1\nORDER BY\n  hard_savings DESC",
+   "rows": [
+    {
+     "buyer": "Mateus Quillfeather",
+     "hard_savings": "2190409.2400000007"
+    },
+    {
+     "buyer": "Priyanka Solberg",
+     "hard_savings": "2115597.0300000007"
+    },
+    {
+     "buyer": "Corwin Achterby",
+     "hard_savings": "117249.79999999983"
+    },
+    {
+     "buyer": "Ines Talvarado",
+     "hard_savings": "77203.80000000012"
+    },
+    {
+     "buyer": "Silas Verhoeve",
+     "hard_savings": "16859.819999999934"
+    },
+    {
+     "buyer": "Greta Umbarawa",
+     "hard_savings": "9420.10000000002"
+    },
+    {
+     "buyer": "Dov Lindenquist",
+     "hard_savings": "5234.700000000025"
+    }
+   ],
+   "capped": NaN,
+   "original": "q06",
+   "way": "typos"
+  },
+  {
+   "id": "q06-spanish",
+   "question": "¿Cuánto ahorro duro (hard savings) entregó cada comprador este año?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.6,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Hard savings",
+     "$4.5M"
+    ]
+   ],
+   "lead": "7 buyers this year: $4.53M hard savings.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "hard_savings"
+    ],
+    "filters": [],
+    "group_by": "buyer",
+    "period": "this year",
+    "sql": "SELECT\n  buyer_name AS buyer,\n  SUM(hard_savings) AS hard_savings\nFROM savings_lines\nWHERE BEDAT >= date_trunc('year', as_of())\n  AND BEDAT <= as_of()\nGROUP BY buyer_name\nORDER BY hard_savings DESC, buyer ASC",
+    "columns": [
+     {
+      "name": "buyer",
+      "label": "Buyer",
+      "unit": "text"
+     },
+     {
+      "name": "hard_savings",
+      "label": "Hard savings, this year",
+      "unit": "usd"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Hard savings",
+      "column": "hard_savings",
+      "how": "sum"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "¿Quieres ver el desglose por proveedor dentro de cada comprador?",
+     "¿Prefieres comparar hard savings con cost avoidance?",
+     "¿Quieres el ranking de compradores junto con su gasto?"
+    ]
+   },
+   "sql": "SELECT\n  buyer_name AS buyer,\n  SUM(hard_savings) AS hard_savings\nFROM savings_lines\nWHERE\n  BEDAT >= DATE_TRUNC('YEAR', as_of()) AND BEDAT <= as_of()\nGROUP BY\n  buyer_name\nORDER BY\n  hard_savings DESC,\n  buyer ASC",
+   "rows": [
+    {
+     "buyer": "Mateus Quillfeather",
+     "hard_savings": "2190409.2400000007"
+    },
+    {
+     "buyer": "Priyanka Solberg",
+     "hard_savings": "2115597.0300000007"
+    },
+    {
+     "buyer": "Corwin Achterby",
+     "hard_savings": "117249.79999999983"
+    },
+    {
+     "buyer": "Ines Talvarado",
+     "hard_savings": "77203.80000000012"
+    },
+    {
+     "buyer": "Silas Verhoeve",
+     "hard_savings": "16859.819999999934"
+    },
+    {
+     "buyer": "Greta Umbarawa",
+     "hard_savings": "9420.10000000002"
+    },
+    {
+     "buyer": "Dov Lindenquist",
+     "hard_savings": "5234.700000000025"
+    }
+   ],
+   "capped": NaN,
+   "original": "q06",
+   "way": "spanish"
+  },
+  {
+   "id": "q06-indirect",
+   "question": "For the buyers' year end reviews, I need the real price reductions each buyer got this year, not the increases they avoided.",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.5,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Price reductions",
+     "$4.5M"
+    ]
+   ],
+   "lead": "7 buyers this year: $4.53M price reductions.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "hard_savings"
+    ],
+    "filters": [],
+    "group_by": "buyer",
+    "period": "this year",
+    "sql": "SELECT buyer_name AS buyer, SUM(hard_savings) AS hard_savings\nFROM savings_lines\nWHERE BEDAT >= date_trunc('year', as_of())\n  AND BEDAT <= as_of()\nGROUP BY buyer_name\nORDER BY hard_savings DESC, buyer_name",
+    "columns": [
+     {
+      "name": "buyer",
+      "label": "Buyer",
+      "unit": "text"
+     },
+     {
+      "name": "hard_savings",
+      "label": "Real price reductions, this year",
+      "unit": "usd"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Price reductions",
+      "column": "hard_savings",
+      "how": "sum"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which buyer had the most real savings?",
+     "Show the savings lines for one buyer",
+     "Compare this year’s savings with last year’s"
+    ]
+   },
+   "sql": "SELECT\n  buyer_name AS buyer,\n  SUM(hard_savings) AS hard_savings\nFROM savings_lines\nWHERE\n  BEDAT >= DATE_TRUNC('YEAR', as_of()) AND BEDAT <= as_of()\nGROUP BY\n  buyer_name\nORDER BY\n  hard_savings DESC,\n  buyer_name",
+   "rows": [
+    {
+     "buyer": "Mateus Quillfeather",
+     "hard_savings": "2190409.2400000007"
+    },
+    {
+     "buyer": "Priyanka Solberg",
+     "hard_savings": "2115597.0300000007"
+    },
+    {
+     "buyer": "Corwin Achterby",
+     "hard_savings": "117249.79999999983"
+    },
+    {
+     "buyer": "Ines Talvarado",
+     "hard_savings": "77203.80000000012"
+    },
+    {
+     "buyer": "Silas Verhoeve",
+     "hard_savings": "16859.819999999934"
+    },
+    {
+     "buyer": "Greta Umbarawa",
+     "hard_savings": "9420.10000000002"
+    },
+    {
+     "buyer": "Dov Lindenquist",
+     "hard_savings": "5234.700000000025"
+    }
+   ],
+   "capped": NaN,
+   "original": "q06",
+   "way": "indirect"
+  },
+  {
+   "id": "q08-casual",
+   "question": "how many different suppliers are we buying fasteners from?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 2,
+   "seconds": 2.6,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [
+    "The SQL reads spend_lines, so list its metric: spend, addressable_spend, supplier_concentration."
+   ],
+   "message": "",
+   "headlines": [
+    [
+     "Different suppliers",
+     "9"
+    ]
+   ],
+   "lead": "Different suppliers in the last 12 months: 9.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "spend"
+    ],
+    "filters": [
+     "category FAST"
+    ],
+    "group_by": "",
+    "period": "last 12 months",
+    "sql": "SELECT COUNT(DISTINCT LIFNR) AS supplier_count\nFROM spend_lines\nWHERE MATKL = 'FAST'\n  AND BEDAT > as_of() - INTERVAL 12 MONTH\n  AND BEDAT <= as_of()",
+    "columns": [
+     {
+      "name": "supplier_count",
+      "label": "Different suppliers",
+      "unit": "count"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Different suppliers",
+      "column": "supplier_count",
+      "how": "first"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which fastener supplier do we spend the most with?",
+     "How much fastener spend do we have in the last 12 months?",
+     "Are any fastener suppliers late on delivery?"
+    ]
+   },
+   "sql": "SELECT\n  COUNT(DISTINCT LIFNR) AS supplier_count\nFROM spend_lines\nWHERE\n  MATKL = 'FAST' AND BEDAT > as_of() - INTERVAL '12' MONTH AND BEDAT <= as_of()",
+   "rows": [
+    {
+     "supplier_count": "9"
+    }
+   ],
+   "capped": NaN,
+   "original": "q08",
+   "way": "casual"
+  },
+  {
+   "id": "q08-typos",
+   "question": "how mnay suppliers do we use for fastners?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 2,
+   "seconds": 2.5,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [
+    "The SQL does not read spend: use spend_12m or spend_rank."
+   ],
+   "message": "",
+   "headlines": [
+    [
+     "suppliers used",
+     "9"
+    ]
+   ],
+   "lead": "Suppliers used in the last 12 months: 9.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "spend"
+    ],
+    "filters": [
+     "category FAST"
+    ],
+    "group_by": "supplier",
+    "period": "last 12 months",
+    "sql": "SELECT COUNT(DISTINCT LIFNR) AS supplier_count\nFROM vendor_facts\nWHERE category_code = 'FAST' AND spend_12m IS NOT NULL;",
+    "columns": [
+     {
+      "name": "supplier_count",
+      "label": "Suppliers used",
+      "unit": "count"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "suppliers used",
+      "column": "supplier_count",
+      "how": "first"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Who is the main supplier for fasteners?",
+     "What is the spend on fasteners?",
+     "How concentrated is fastener supply?"
+    ]
+   },
+   "sql": "SELECT\n  COUNT(DISTINCT LIFNR) AS supplier_count\nFROM vendor_facts\nWHERE\n  category_code = 'FAST' AND NOT spend_12m IS NULL",
+   "rows": [
+    {
+     "supplier_count": "9"
+    }
+   ],
+   "capped": NaN,
+   "original": "q08",
+   "way": "typos"
+  },
+  {
+   "id": "q08-spanish",
+   "question": "¿Cuántos proveedores usamos para la categoría Fasteners?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.4,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Suppliers used",
+     "9"
+    ]
+   ],
+   "lead": "Suppliers used in the last 12 months: 9.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "spend"
+    ],
+    "filters": [
+     "category Fasteners"
+    ],
+    "group_by": "supplier",
+    "period": "last 12 months",
+    "sql": "SELECT COUNT(DISTINCT LIFNR) AS supplier_count\nFROM spend_lines\nWHERE MATKL = 'FAST'\n  AND BEDAT > as_of() - INTERVAL 12 MONTH\n  AND BEDAT <= as_of()",
+    "columns": [
+     {
+      "name": "supplier_count",
+      "label": "Suppliers",
+      "unit": "count"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Suppliers used",
+      "column": "supplier_count",
+      "how": "first"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "¿Cuánto gastamos en Fasteners?",
+     "¿Quién es el proveedor principal de Fasteners?",
+     "¿Cuánto representa Fasteners del gasto total?"
+    ]
+   },
+   "sql": "SELECT\n  COUNT(DISTINCT LIFNR) AS supplier_count\nFROM spend_lines\nWHERE\n  MATKL = 'FAST' AND BEDAT > as_of() - INTERVAL '12' MONTH AND BEDAT <= as_of()",
+   "rows": [
+    {
+     "supplier_count": "9"
+    }
+   ],
+   "capped": NaN,
+   "original": "q08",
+   "way": "spanish"
+  },
+  {
+   "id": "q08-indirect",
+   "question": "Is our fastener buying spread across too many suppliers? How many are there?",
+   "correct": false,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.5,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Supplier spread",
+     "1"
+    ]
+   ],
+   "lead": "1 supplier spread in the last 12 months.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "supplier_concentration"
+    ],
+    "filters": [
+     "category FAST"
+    ],
+    "group_by": "supplier",
+    "period": "last 12 months",
+    "sql": "SELECT LIFNR AS supplier, vendor_name, COUNT(DISTINCT LIFNR) OVER () AS suppliers\nFROM spend_lines\nWHERE MATKL = 'FAST'\n  AND BEDAT > as_of() - INTERVAL 12 MONTH\n  AND BEDAT <= as_of()\nGROUP BY LIFNR, vendor_name\nORDER BY supplier",
+    "columns": [
+     {
+      "name": "supplier",
+      "label": "Supplier",
+      "unit": "text"
+     },
+     {
+      "name": "vendor_name",
+      "label": "Supplier name",
+      "unit": "text"
+     },
+     {
+      "name": "suppliers",
+      "label": "Suppliers count",
+      "unit": "count"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Supplier spread",
+      "column": "suppliers",
+      "how": "count"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which fastener supplier has the most spend?",
+     "What share of fastener spend is with the top supplier?",
+     "Show fastener spend by supplier."
+    ]
+   },
+   "sql": "SELECT\n  LIFNR AS supplier,\n  vendor_name,\n  COUNT(DISTINCT LIFNR) OVER () AS suppliers\nFROM spend_lines\nWHERE\n  MATKL = 'FAST' AND BEDAT > as_of() - INTERVAL '12' MONTH AND BEDAT <= as_of()\nGROUP BY\n  LIFNR,\n  vendor_name\nORDER BY\n  supplier",
+   "rows": [
+    {
+     "supplier": "100394",
+     "vendor_name": "Pinnacle Hollow Fasteners LLC",
+     "suppliers": "9"
+    },
+    {
+     "supplier": "100470",
+     "vendor_name": "Copperhill Specialty Fastening LLC",
+     "suppliers": "9"
+    },
+    {
+     "supplier": "100503",
+     "vendor_name": "Rivetstone Products Corp.",
+     "suppliers": "9"
+    },
+    {
+     "supplier": "100538",
+     "vendor_name": "Threadwell Bolt & Nut Inc.",
+     "suppliers": "9"
+    },
+    {
+     "supplier": "100608",
+     "vendor_name": "Yilan Precision Screw Co., Ltd.",
+     "suppliers": "9"
+    },
+    {
+     "supplier": "100682",
+     "vendor_name": "Hexmoor Industrial Supply Inc.",
+     "suppliers": "9"
+    },
+    {
+     "supplier": "100752",
+     "vendor_name": "Anvil Creek Hardware LLC",
+     "suppliers": "9"
+    },
+    {
+     "supplier": "100760",
+     "vendor_name": "Tornillos del Bajio Alto S.A. de C.V.",
+     "suppliers": "9"
+    },
+    {
+     "supplier": "100922",
+     "vendor_name": "Longfield Clip & Stud Co.",
+     "suppliers": "9"
+    }
+   ],
+   "capped": NaN,
+   "original": "q08",
+   "way": "indirect"
+  },
+  {
+   "id": "q10-casual",
+   "question": "whose on time delivery got worse the most over the last 6 months?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.7,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Worst drop",
+     "-25.0%"
+    ]
+   ],
+   "lead": "Worst drop in the last 6 months vs 15 to 6 months ago: Orisento at -25.0%.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "on_time_trend"
+    ],
+    "filters": [],
+    "group_by": "vendor",
+    "period": "last 6 months vs 15 to 6 months ago",
+    "sql": "WITH t AS (\n  SELECT\n    LIFNR,\n    vendor_name,\n    on_time_before,\n    on_time_recent,\n    on_time_change\n  FROM vendor_facts\n  WHERE on_time_before IS NOT NULL\n    AND on_time_recent IS NOT NULL\n)\nSELECT\n  LIFNR AS vendor,\n  vendor_name,\n  on_time_before,\n  on_time_recent,\n  on_time_change\nFROM t\nORDER BY on_time_change ASC, vendor_name\nLIMIT 1",
+    "columns": [
+     {
+      "name": "vendor",
+      "label": "Vendor",
+      "unit": "text"
+     },
+     {
+      "name": "vendor_name",
+      "label": "Vendor name",
+      "unit": "text"
+     },
+     {
+      "name": "on_time_before",
+      "label": "On time before",
+      "unit": "percent"
+     },
+     {
+      "name": "on_time_recent",
+      "label": "On time recent",
+      "unit": "percent"
+     },
+     {
+      "name": "on_time_change",
+      "label": "Change in on time",
+      "unit": "percent"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Worst drop",
+      "column": "on_time_change",
+      "how": "first"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which suppliers improved the most?",
+     "Show the full ranking of on-time changes.",
+     "Add the reason details for the worst supplier."
+    ]
+   },
+   "sql": "WITH t AS (\n  SELECT\n    LIFNR,\n    vendor_name,\n    on_time_before,\n    on_time_recent,\n    on_time_change\n  FROM vendor_facts\n  WHERE\n    NOT on_time_before IS NULL AND NOT on_time_recent IS NULL\n)\nSELECT\n  LIFNR AS vendor,\n  vendor_name,\n  on_time_before,\n  on_time_recent,\n  on_time_change\nFROM t\nORDER BY\n  on_time_change ASC,\n  vendor_name\nLIMIT 1",
+   "rows": [
+    {
+     "vendor": "100633",
+     "vendor_name": "Orisento Sensing Co., Ltd.",
+     "on_time_before": "0.95",
+     "on_time_recent": "0.7",
+     "on_time_change": "-0.25"
+    }
+   ],
+   "capped": NaN,
+   "original": "q10",
+   "way": "casual"
+  },
+  {
+   "id": "q10-typos",
+   "question": "which suppliers on time delivry droped the most in the last 6 months?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 2,
+   "seconds": 5.1,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [
+    "on_time_recent always covers the last 90 days, not last 6 months. State that period, or calculate the metric from the table with one row per line."
+   ],
+   "message": "",
+   "headlines": [
+    [
+     "Biggest drop",
+     "-25.0%"
+    ]
+   ],
+   "lead": "5 suppliers in the last 90 days vs 15 to 6 months ago, lowest Orisento at -25.0%.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "on_time_trend"
+    ],
+    "filters": [],
+    "group_by": "supplier",
+    "period": "last 90 days vs 15 to 6 months ago",
+    "sql": "SELECT\n  LIFNR AS lifnr,\n  vendor_name,\n  on_time_before,\n  on_time_recent,\n  on_time_change\nFROM vendor_facts\nWHERE on_time_before IS NOT NULL\n  AND on_time_recent IS NOT NULL\nORDER BY on_time_change ASC, vendor_name\nLIMIT 5",
+    "columns": [
+     {
+      "name": "lifnr",
+      "label": "Supplier",
+      "unit": "text"
+     },
+     {
+      "name": "vendor_name",
+      "label": "Supplier name",
+      "unit": "text"
+     },
+     {
+      "name": "on_time_before",
+      "label": "On time, before",
+      "unit": "percent"
+     },
+     {
+      "name": "on_time_recent",
+      "label": "On time, recent",
+      "unit": "percent"
+     },
+     {
+      "name": "on_time_change",
+      "label": "On time change",
+      "unit": "percent"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Biggest drop",
+      "column": "on_time_change",
+      "how": "first"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which suppliers improved the most?",
+     "Show the evidence behind these drops",
+     "Filter to one category or region"
+    ]
+   },
+   "sql": "SELECT\n  LIFNR AS lifnr,\n  vendor_name,\n  on_time_before,\n  on_time_recent,\n  on_time_change\nFROM vendor_facts\nWHERE\n  NOT on_time_before IS NULL AND NOT on_time_recent IS NULL\nORDER BY\n  on_time_change ASC,\n  vendor_name\nLIMIT 5",
+   "rows": [
+    {
+     "lifnr": "100633",
+     "vendor_name": "Orisento Sensing Co., Ltd.",
+     "on_time_before": "0.95",
+     "on_time_recent": "0.7",
+     "on_time_change": "-0.25"
+    },
+    {
+     "lifnr": "100375",
+     "vendor_name": "Ledgerstone Software Inc.",
+     "on_time_before": "0.9565217391304348",
+     "on_time_recent": "0.8888888888888888",
+     "on_time_change": "-0.06763285024154597"
+    },
+    {
+     "lifnr": "100394",
+     "vendor_name": "Pinnacle Hollow Fasteners LLC",
+     "on_time_before": "0.9454545454545454",
+     "on_time_recent": "0.9130434782608695",
+     "on_time_change": "-0.032411067193675924"
+    },
+    {
+     "lifnr": "100449",
+     "vendor_name": "Hanbit Haneul Radar Co., Ltd.",
+     "on_time_before": "0.9393939393939394",
+     "on_time_recent": "0.9090909090909091",
+     "on_time_change": "-0.030303030303030387"
+    },
+    {
+     "lifnr": "100760",
+     "vendor_name": "Tornillos del Bajio Alto S.A. de C.V.",
+     "on_time_before": "0.925",
+     "on_time_recent": "0.9",
+     "on_time_change": "-0.025000000000000022"
+    }
+   ],
+   "capped": NaN,
+   "original": "q10",
+   "way": "typos"
+  },
+  {
+   "id": "q10-spanish",
+   "question": "¿Qué proveedor tuvo la mayor caída en entregas a tiempo en los últimos 6 meses?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 2,
+   "seconds": 3.2,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [
+    "on_time_recent always covers the last 90 days, not last 6 months. State that period, or calculate the metric from the table with one row per line."
+   ],
+   "message": "",
+   "headlines": [
+    [
+     "Biggest drop",
+     "Orisento Sensing Co., Ltd."
+    ]
+   ],
+   "lead": "Biggest drop in the last 90 days vs 15 to 6 months ago: Orisento at Orisento Sensing Co., Ltd..",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "on_time_trend"
+    ],
+    "filters": [],
+    "group_by": "supplier",
+    "period": "last 90 days vs 15 to 6 months ago",
+    "sql": "SELECT\n  LIFNR,\n  vendor_name,\n  on_time_before,\n  on_time_recent,\n  on_time_change\nFROM vendor_facts\nWHERE on_time_change IS NOT NULL\nORDER BY on_time_change ASC, vendor_name ASC\nLIMIT 1",
+    "columns": [
+     {
+      "name": "LIFNR",
+      "label": "Supplier code",
+      "unit": "text"
+     },
+     {
+      "name": "vendor_name",
+      "label": "Supplier",
+      "unit": "text"
+     },
+     {
+      "name": "on_time_before",
+      "label": "On-time share before",
+      "unit": "percent"
+     },
+     {
+      "name": "on_time_recent",
+      "label": "On-time share recent",
+      "unit": "percent"
+     },
+     {
+      "name": "on_time_change",
+      "label": "Change in on-time share",
+      "unit": "percent"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Biggest drop",
+      "column": "vendor_name",
+      "how": "first"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "¿Quieres ver el ranking completo de caídas?",
+     "¿Quieres comparar con lead time trend?",
+     "¿Quieres filtrar a proveedores de una categoría específica?"
+    ]
+   },
+   "sql": "SELECT\n  LIFNR,\n  vendor_name,\n  on_time_before,\n  on_time_recent,\n  on_time_change\nFROM vendor_facts\nWHERE\n  NOT on_time_change IS NULL\nORDER BY\n  on_time_change ASC,\n  vendor_name ASC\nLIMIT 1",
+   "rows": [
+    {
+     "LIFNR": "100633",
+     "vendor_name": "Orisento Sensing Co., Ltd.",
+     "on_time_before": "0.95",
+     "on_time_recent": "0.7",
+     "on_time_change": "-0.25"
+    }
+   ],
+   "capped": NaN,
+   "original": "q10",
+   "way": "spanish"
+  },
+  {
+   "id": "q10-indirect",
+   "question": "Over the last 6 months, which supplier went from reliable to unreliable on delivery dates more than any other?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 2,
+   "seconds": 3.2,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [
+    "on_time_recent always covers the last 90 days, not last 6 months. State that period, or calculate the metric from the table with one row per line."
+   ],
+   "message": "",
+   "headlines": [
+    [
+     "Most declined supplier",
+     "Orisento Sensing Co., Ltd."
+    ]
+   ],
+   "lead": "Most declined supplier in the last 90 days vs 15 to 6 months ago: Orisento at Orisento Sensing Co., Ltd..",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "on_time_trend"
+    ],
+    "filters": [],
+    "group_by": "supplier",
+    "period": "last 90 days vs 15 to 6 months ago",
+    "sql": "SELECT\n  LIFNR AS lifnr,\n  vendor_name,\n  on_time_before,\n  on_time_recent,\n  on_time_change\nFROM vendor_facts\nWHERE on_time_before IS NOT NULL\n  AND on_time_recent IS NOT NULL\nORDER BY on_time_change ASC, on_time_before DESC, vendor_name\nLIMIT 1",
+    "columns": [
+     {
+      "name": "lifnr",
+      "label": "Supplier",
+      "unit": "text"
+     },
+     {
+      "name": "vendor_name",
+      "label": "Supplier name",
+      "unit": "text"
+     },
+     {
+      "name": "on_time_before",
+      "label": "On-time share before",
+      "unit": "percent"
+     },
+     {
+      "name": "on_time_recent",
+      "label": "On-time share recent",
+      "unit": "percent"
+     },
+     {
+      "name": "on_time_change",
+      "label": "Change in on-time share",
+      "unit": "percent"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Most declined supplier",
+      "column": "vendor_name",
+      "how": "first"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which suppliers improved the most?",
+     "Show the full on-time trend ranking.",
+     "Which supplier has the lowest recent on-time share?"
+    ]
+   },
+   "sql": "SELECT\n  LIFNR AS lifnr,\n  vendor_name,\n  on_time_before,\n  on_time_recent,\n  on_time_change\nFROM vendor_facts\nWHERE\n  NOT on_time_before IS NULL AND NOT on_time_recent IS NULL\nORDER BY\n  on_time_change ASC,\n  on_time_before DESC,\n  vendor_name\nLIMIT 1",
+   "rows": [
+    {
+     "lifnr": "100633",
+     "vendor_name": "Orisento Sensing Co., Ltd.",
+     "on_time_before": "0.95",
+     "on_time_recent": "0.7",
+     "on_time_change": "-0.25"
+    }
+   ],
+   "capped": NaN,
+   "original": "q10",
+   "way": "indirect"
+  },
+  {
+   "id": "q12-casual",
+   "question": "anyone with a quality problem right now?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.9,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Suppliers with drift",
+     "1"
+    ]
+   ],
+   "lead": "1 supplier with drift in the last 3 months.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "defect_p_chart"
+    ],
+    "filters": [
+     "quality problem right now"
+    ],
+    "group_by": "supplier",
+    "period": "last 3 months",
+    "sql": "SELECT\n  LIFNR AS supplier,\n  vendor_name,\n  month,\n  inspected_qty,\n  rejected_qty,\n  defect_share,\n  pbar,\n  upper_limit,\n  drift\nFROM defect_months\nWHERE recent = TRUE\n  AND drift = TRUE\nORDER BY defect_share DESC, rejected_qty DESC, vendor_name",
+    "columns": [
+     {
+      "name": "supplier",
+      "label": "Supplier",
+      "unit": "text"
+     },
+     {
+      "name": "vendor_name",
+      "label": "Supplier name",
+      "unit": "text"
+     },
+     {
+      "name": "month",
+      "label": "Month",
+      "unit": "date"
+     },
+     {
+      "name": "inspected_qty",
+      "label": "Inspected quantity",
+      "unit": "count"
+     },
+     {
+      "name": "rejected_qty",
+      "label": "Rejected quantity",
+      "unit": "count"
+     },
+     {
+      "name": "defect_share",
+      "label": "Defect share",
+      "unit": "percent"
+     },
+     {
+      "name": "pbar",
+      "label": "Average defect share",
+      "unit": "percent"
+     },
+     {
+      "name": "upper_limit",
+      "label": "Upper limit",
+      "unit": "percent"
+     },
+     {
+      "name": "drift",
+      "label": "Drift",
+      "unit": "text"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Suppliers with drift",
+      "column": "supplier",
+      "how": "count"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which supplier has the highest rejection rate?",
+     "Show the evidence for one supplier.",
+     "Any quality problems by category?"
+    ]
+   },
+   "sql": "SELECT\n  LIFNR AS supplier,\n  vendor_name,\n  month,\n  inspected_qty,\n  rejected_qty,\n  defect_share,\n  pbar,\n  upper_limit,\n  drift\nFROM defect_months\nWHERE\n  recent = TRUE AND drift = TRUE\nORDER BY\n  defect_share DESC,\n  rejected_qty DESC,\n  vendor_name",
+   "rows": [
+    {
+     "supplier": "100932",
+     "vendor_name": "Arneses Punta Brava S.A. de C.V.",
+     "month": "2026-10-01",
+     "inspected_qty": "40102",
+     "rejected_qty": "392",
+     "defect_share": "0.00977507356241584",
+     "pbar": "0.0033278191768962",
+     "upper_limit": "0.00419058764939058",
+     "drift": "True"
+    },
+    {
+     "supplier": "100932",
+     "vendor_name": "Arneses Punta Brava S.A. de C.V.",
+     "month": "2026-11-01",
+     "inspected_qty": "25252",
+     "rejected_qty": "237",
+     "defect_share": "0.009385395216220498",
+     "pbar": "0.0033278191768962",
+     "upper_limit": "0.004415069117518615",
+     "drift": "True"
+    },
+    {
+     "supplier": "100932",
+     "vendor_name": "Arneses Punta Brava S.A. de C.V.",
+     "month": "2026-12-01",
+     "inspected_qty": "36672",
+     "rejected_qty": "334",
+     "defect_share": "0.009107766143106457",
+     "pbar": "0.0033278191768962",
+     "upper_limit": "0.0042300340557380346",
+     "drift": "True"
+    }
+   ],
+   "capped": NaN,
+   "original": "q12",
+   "way": "casual"
+  },
+  {
+   "id": "q12-typos",
+   "question": "which suplier has a qualty problem rigth now?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.9,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Problem supplier",
+     "Arneses Punta Brava S.A. de C.V."
+    ]
+   ],
+   "lead": "3 suppliers in the last 3 months, starting with Arneses at Arneses Punta Brava S.A. de C.V.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "defect_p_chart"
+    ],
+    "filters": [
+     "recent quality problem = drift AND recent"
+    ],
+    "group_by": "supplier",
+    "period": "last 3 months",
+    "sql": "SELECT LIFNR, vendor_name, month, inspected_qty, rejected_qty, defect_share, pbar, lower_limit, upper_limit\nFROM defect_months\nWHERE drift = TRUE\n  AND recent = TRUE\nORDER BY defect_share DESC, inspected_qty DESC",
+    "columns": [
+     {
+      "name": "LIFNR",
+      "label": "Supplier",
+      "unit": "text"
+     },
+     {
+      "name": "vendor_name",
+      "label": "Supplier name",
+      "unit": "text"
+     },
+     {
+      "name": "month",
+      "label": "Month",
+      "unit": "date"
+     },
+     {
+      "name": "inspected_qty",
+      "label": "Inspected quantity",
+      "unit": "count"
+     },
+     {
+      "name": "rejected_qty",
+      "label": "Rejected quantity",
+      "unit": "count"
+     },
+     {
+      "name": "defect_share",
+      "label": "Defect share",
+      "unit": "percent"
+     },
+     {
+      "name": "pbar",
+      "label": "Average defect share",
+      "unit": "percent"
+     },
+     {
+      "name": "lower_limit",
+      "label": "Lower limit",
+      "unit": "percent"
+     },
+     {
+      "name": "upper_limit",
+      "label": "Upper limit",
+      "unit": "percent"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Problem supplier",
+      "column": "vendor_name",
+      "how": "first"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which supplier has the highest defect rate?",
+     "Show the evidence for the quality problem",
+     "Which suppliers are drifting in the last 3 months?"
+    ]
+   },
+   "sql": "SELECT\n  LIFNR,\n  vendor_name,\n  month,\n  inspected_qty,\n  rejected_qty,\n  defect_share,\n  pbar,\n  lower_limit,\n  upper_limit\nFROM defect_months\nWHERE\n  drift = TRUE AND recent = TRUE\nORDER BY\n  defect_share DESC,\n  inspected_qty DESC",
+   "rows": [
+    {
+     "LIFNR": "100932",
+     "vendor_name": "Arneses Punta Brava S.A. de C.V.",
+     "month": "2026-10-01",
+     "inspected_qty": "40102",
+     "rejected_qty": "392",
+     "defect_share": "0.00977507356241584",
+     "pbar": "0.0033278191768962",
+     "lower_limit": "0.0024650507044018197",
+     "upper_limit": "0.00419058764939058"
+    },
+    {
+     "LIFNR": "100932",
+     "vendor_name": "Arneses Punta Brava S.A. de C.V.",
+     "month": "2026-11-01",
+     "inspected_qty": "25252",
+     "rejected_qty": "237",
+     "defect_share": "0.009385395216220498",
+     "pbar": "0.0033278191768962",
+     "lower_limit": "0.0022405692362737852",
+     "upper_limit": "0.004415069117518615"
+    },
+    {
+     "LIFNR": "100932",
+     "vendor_name": "Arneses Punta Brava S.A. de C.V.",
+     "month": "2026-12-01",
+     "inspected_qty": "36672",
+     "rejected_qty": "334",
+     "defect_share": "0.009107766143106457",
+     "pbar": "0.0033278191768962",
+     "lower_limit": "0.002425604298054365",
+     "upper_limit": "0.0042300340557380346"
+    }
+   ],
+   "capped": NaN,
+   "original": "q12",
+   "way": "typos"
+  },
+  {
+   "id": "q12-spanish",
+   "question": "¿Qué proveedor tiene un problema de calidad ahora mismo?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.8,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Proveedor con problema de calidad",
+     "Arneses Punta Brava S.A. de C.V."
+    ]
+   ],
+   "lead": "Proveedor con problema de calidad in the last 3 months: Arneses at Arneses Punta Brava S.A. de C.V..",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "defect_p_chart"
+    ],
+    "filters": [
+     "recent quality problem"
+    ],
+    "group_by": "supplier",
+    "period": "last 3 months",
+    "sql": "SELECT vendor_name, LIFNR, month, inspected_qty, rejected_qty, defect_share, pbar, lower_limit, upper_limit\nFROM defect_months\nWHERE recent = TRUE\n  AND drift = TRUE\nORDER BY defect_share DESC, inspected_qty DESC, vendor_name\nLIMIT 1",
+    "columns": [
+     {
+      "name": "vendor_name",
+      "label": "Proveedor",
+      "unit": "text"
+     },
+     {
+      "name": "LIFNR",
+      "label": "Proveedor ID",
+      "unit": "text"
+     },
+     {
+      "name": "month",
+      "label": "Mes",
+      "unit": "date"
+     },
+     {
+      "name": "inspected_qty",
+      "label": "Inspeccionadas",
+      "unit": "count"
+     },
+     {
+      "name": "rejected_qty",
+      "label": "Rechazadas",
+      "unit": "count"
+     },
+     {
+      "name": "defect_share",
+      "label": "Tasa de defecto",
+      "unit": "percent"
+     },
+     {
+      "name": "pbar",
+      "label": "Promedio histórico",
+      "unit": "percent"
+     },
+     {
+      "name": "lower_limit",
+      "label": "Límite inferior",
+      "unit": "percent"
+     },
+     {
+      "name": "upper_limit",
+      "label": "Límite superior",
+      "unit": "percent"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Proveedor con problema de calidad",
+      "column": "vendor_name",
+      "how": "first"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "¿Quieres ver el detalle del lote mensual?",
+     "¿Quieres los proveedores con drift en los últimos 3 meses?",
+     "¿Quieres el porcentaje defectuoso por proveedor?"
+    ]
+   },
+   "sql": "SELECT\n  vendor_name,\n  LIFNR,\n  month,\n  inspected_qty,\n  rejected_qty,\n  defect_share,\n  pbar,\n  lower_limit,\n  upper_limit\nFROM defect_months\nWHERE\n  recent = TRUE AND drift = TRUE\nORDER BY\n  defect_share DESC,\n  inspected_qty DESC,\n  vendor_name\nLIMIT 1",
+   "rows": [
+    {
+     "vendor_name": "Arneses Punta Brava S.A. de C.V.",
+     "LIFNR": "100932",
+     "month": "2026-10-01",
+     "inspected_qty": "40102",
+     "rejected_qty": "392",
+     "defect_share": "0.00977507356241584",
+     "pbar": "0.0033278191768962",
+     "lower_limit": "0.0024650507044018197",
+     "upper_limit": "0.00419058764939058"
+    }
+   ],
+   "capped": NaN,
+   "original": "q12",
+   "way": "spanish"
+  },
+  {
+   "id": "q12-indirect",
+   "question": "Should I be worried about incoming parts from any supplier right now? Whose defects are out of control?",
+   "correct": false,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 2.0,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "At risk suppliers",
+     "4"
+    ],
+    [
+     "Drifting suppliers",
+     "3"
+    ]
+   ],
+   "lead": "4 at risk suppliers, right now.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "production_order_risk",
+     "defect_p_chart"
+    ],
+    "filters": [
+     "right now"
+    ],
+    "group_by": "supplier",
+    "period": "right now",
+    "sql": "WITH risk_suppliers AS (\n    SELECT DISTINCT unnest(string_split(suppliers, ',')) AS supplier_name\n    FROM order_risk\n    WHERE at_risk = TRUE\n), drift_suppliers AS (\n    SELECT vendor_name AS supplier_name\n    FROM defect_months\n    WHERE drift = TRUE AND recent = TRUE\n)\nSELECT\n    rs.supplier_name AS supplier_name,\n    CASE WHEN ds.supplier_name IS NOT NULL THEN TRUE ELSE FALSE END AS defect_out_of_control\nFROM risk_suppliers rs\nLEFT JOIN drift_suppliers ds\n    ON ds.supplier_name = rs.supplier_name\nORDER BY defect_out_of_control DESC, supplier_name",
+    "columns": [
+     {
+      "name": "supplier_name",
+      "label": "Supplier",
+      "unit": "text"
+     },
+     {
+      "name": "defect_out_of_control",
+      "label": "Defects out of control",
+      "unit": "text"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "At risk suppliers",
+      "column": "supplier_name",
+      "how": "count"
+     },
+     {
+      "label": "Drifting suppliers",
+      "column": "defect_out_of_control",
+      "how": "count"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which orders are at risk and why?",
+     "Show the suppliers with the biggest value at risk",
+     "Which suppliers have quality drift and late delivery together?"
+    ]
+   },
+   "sql": "WITH risk_suppliers AS (\n  SELECT DISTINCT\n    UNNEST(STR_SPLIT(suppliers, ',')) AS supplier_name\n  FROM order_risk\n  WHERE\n    at_risk = TRUE\n), drift_suppliers AS (\n  SELECT\n    vendor_name AS supplier_name\n  FROM defect_months\n  WHERE\n    drift = TRUE AND recent = TRUE\n)\nSELECT\n  rs.supplier_name AS supplier_name,\n  CASE WHEN NOT ds.supplier_name IS NULL THEN TRUE ELSE FALSE END AS defect_out_of_control\nFROM risk_suppliers AS rs\nLEFT JOIN drift_suppliers AS ds\n  ON ds.supplier_name = rs.supplier_name\nORDER BY\n  defect_out_of_control DESC,\n  supplier_name",
+   "rows": [
+    {
+     "supplier_name": "Arneses Punta Brava S.A. de C.V.",
+     "defect_out_of_control": "True"
+    },
+    {
+     "supplier_name": "Arneses Punta Brava S.A. de C.V.",
+     "defect_out_of_control": "True"
+    },
+    {
+     "supplier_name": "Arneses Punta Brava S.A. de C.V.",
+     "defect_out_of_control": "True"
+    },
+    {
+     "supplier_name": " Ltd.",
+     "defect_out_of_control": "False"
+    },
+    {
+     "supplier_name": " Orisento Sensing Co.",
+     "defect_out_of_control": "False"
+    },
+    {
+     "supplier_name": "Orisento Sensing Co.",
+     "defect_out_of_control": "False"
+    }
+   ],
+   "capped": NaN,
+   "original": "q12",
+   "way": "indirect"
+  },
+  {
+   "id": "q14-casual",
+   "question": "how much did we spend off contract in the last 12 months?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.2,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Off-contract spend",
+     "$6.5M"
+    ]
+   ],
+   "lead": "Off-contract spend in the last 12 months: $6.50M.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "maverick_spend"
+    ],
+    "filters": [],
+    "group_by": "",
+    "period": "last 12 months",
+    "sql": "SELECT SUM(spend) AS off_contract_spend\nFROM maverick_lines\nWHERE BEDAT > as_of() - INTERVAL 12 MONTH\n  AND BEDAT <= as_of()",
+    "columns": [
+     {
+      "name": "off_contract_spend",
+      "label": "Off-contract spend",
+      "unit": "usd"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Off-contract spend",
+      "column": "off_contract_spend",
+      "how": "first"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which suppliers drove the off-contract spend?",
+     "How did off-contract spend compare to managed spend?",
+     "Show off-contract spend by buyer."
+    ]
+   },
+   "sql": "SELECT\n  SUM(spend) AS off_contract_spend\nFROM maverick_lines\nWHERE\n  BEDAT > as_of() - INTERVAL '12' MONTH AND BEDAT <= as_of()",
+   "rows": [
+    {
+     "off_contract_spend": "6496723.470000001"
+    }
+   ],
+   "capped": NaN,
+   "original": "q14",
+   "way": "casual"
+  },
+  {
+   "id": "q14-typos",
+   "question": "what was our totl maverik spend in the last 12 monts?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.3,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Maverick spend",
+     "$6.5M"
+    ]
+   ],
+   "lead": "Maverick spend in the last 12 months: $6.50M.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "maverick_spend"
+    ],
+    "filters": [],
+    "group_by": "",
+    "period": "last 12 months",
+    "sql": "SELECT SUM(spend) AS maverick_spend\nFROM maverick_lines\nWHERE BEDAT > as_of() - INTERVAL 12 MONTH\n  AND BEDAT <= as_of();",
+    "columns": [
+     {
+      "name": "maverick_spend",
+      "label": "Maverick spend",
+      "unit": "usd"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Maverick spend",
+      "column": "maverick_spend",
+      "how": "sum"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which buyer has the most maverick spend?",
+     "Show maverick spend by supplier.",
+     "Which categories drive maverick spend?"
+    ]
+   },
+   "sql": "SELECT\n  SUM(spend) AS maverick_spend\nFROM maverick_lines\nWHERE\n  BEDAT > as_of() - INTERVAL '12' MONTH AND BEDAT <= as_of()",
+   "rows": [
+    {
+     "maverick_spend": "6496723.470000001"
+    }
+   ],
+   "capped": NaN,
+   "original": "q14",
+   "way": "typos"
+  },
+  {
+   "id": "q14-spanish",
+   "question": "¿Cuál fue nuestro gasto maverick total en los últimos 12 meses?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.4,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Maverick spend",
+     "$6.5M"
+    ]
+   ],
+   "lead": "Maverick spend in the last 12 months: $6.50M.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "maverick_spend"
+    ],
+    "filters": [],
+    "group_by": "",
+    "period": "last 12 months",
+    "sql": "SELECT SUM(spend) AS maverick_spend\nFROM maverick_lines\nWHERE BEDAT > as_of() - INTERVAL 12 MONTH\n  AND BEDAT <= as_of();",
+    "columns": [
+     {
+      "name": "maverick_spend",
+      "label": "Maverick spend",
+      "unit": "usd"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Maverick spend",
+      "column": "maverick_spend",
+      "how": "sum"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "¿Qué proveedores explican más gasto maverick?",
+     "¿Cómo cambió el gasto maverick por categoría?",
+     "¿Cuál fue el gasto maverick por comprador?"
+    ]
+   },
+   "sql": "SELECT\n  SUM(spend) AS maverick_spend\nFROM maverick_lines\nWHERE\n  BEDAT > as_of() - INTERVAL '12' MONTH AND BEDAT <= as_of()",
+   "rows": [
+    {
+     "maverick_spend": "6496723.470000001"
+    }
+   ],
+   "capped": NaN,
+   "original": "q14",
+   "way": "spanish"
+  },
+  {
+   "id": "q14-indirect",
+   "question": "In the last 12 months, how much did we spend on parts that had an active contract but were bought without using it?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.3,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Maverick spend",
+     "$6.5M"
+    ]
+   ],
+   "lead": "Maverick spend in the last 12 months: $6.50M.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "maverick_spend"
+    ],
+    "filters": [
+     "active contract",
+     "bought without referencing it"
+    ],
+    "group_by": "",
+    "period": "last 12 months",
+    "sql": "SELECT SUM(spend) AS maverick_spend\nFROM maverick_lines\nWHERE BEDAT > as_of() - INTERVAL 12 MONTH\n  AND BEDAT <= as_of();",
+    "columns": [
+     {
+      "name": "maverick_spend",
+      "label": "Maverick spend",
+      "unit": "usd"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Maverick spend",
+      "column": "maverick_spend",
+      "how": "sum"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which buyers generated the most maverick spend?",
+     "Which materials were most often bought off contract?",
+     "Show maverick spend by supplier."
+    ]
+   },
+   "sql": "SELECT\n  SUM(spend) AS maverick_spend\nFROM maverick_lines\nWHERE\n  BEDAT > as_of() - INTERVAL '12' MONTH AND BEDAT <= as_of()",
+   "rows": [
+    {
+     "maverick_spend": "6496723.470000001"
+    }
+   ],
+   "capped": NaN,
+   "original": "q14",
+   "way": "indirect"
+  },
+  {
+   "id": "q20-casual",
+   "question": "which parts are we running under safety stock on?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.8,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Parts below safety stock",
+     "8"
+    ]
+   ],
+   "lead": "8 parts below safety stock, as of today.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "safety_stock"
+    ],
+    "filters": [],
+    "group_by": "part",
+    "period": "as of today",
+    "sql": "SELECT sf.MATNR AS part,\n       sf.material_name,\n       sf.MATKL AS category,\n       sf.stock AS on_hand_units,\n       sf.safety_stock AS safety_stock_units,\n       sf.daily_need AS daily_need_units,\n       sf.stock_cover_days\nFROM stock_facts sf\nWHERE sf.below_safety_stock = TRUE\nORDER BY sf.stock_cover_days ASC NULLS LAST, sf.MATNR",
+    "columns": [
+     {
+      "name": "part",
+      "label": "Part",
+      "unit": "text"
+     },
+     {
+      "name": "material_name",
+      "label": "Material",
+      "unit": "text"
+     },
+     {
+      "name": "category",
+      "label": "Category",
+      "unit": "text"
+     },
+     {
+      "name": "category_name",
+      "label": "Category name",
+      "unit": "text"
+     },
+     {
+      "name": "on_hand_units",
+      "label": "On hand units",
+      "unit": "count"
+     },
+     {
+      "name": "safety_stock_units",
+      "label": "Safety stock units",
+      "unit": "count"
+     },
+     {
+      "name": "daily_need_units",
+      "label": "Daily need",
+      "unit": "number"
+     },
+     {
+      "name": "stock_cover_days",
+      "label": "Stock cover days",
+      "unit": "days"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Parts below safety stock",
+      "column": "part",
+      "how": "count"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which categories are most exposed?",
+     "How many days of supply do we have for each part?",
+     "Show the parts with the lowest stock cover."
+    ]
+   },
+   "sql": "SELECT\n  sf.MATNR AS part,\n  sf.material_name,\n  sf.MATKL AS category,\n  sf.stock AS on_hand_units,\n  sf.safety_stock AS safety_stock_units,\n  sf.daily_need AS daily_need_units,\n  sf.stock_cover_days\nFROM stock_facts AS sf\nWHERE\n  sf.below_safety_stock = TRUE\nORDER BY\n  sf.stock_cover_days ASC,\n  sf.MATNR",
+   "rows": [
+    {
+     "part": "SENS-0001",
+     "material_name": "Front radar module 77GHz",
+     "category": "SENS",
+     "category_name": "Sensors",
+     "on_hand_units": "91",
+     "safety_stock_units": "206.67336644242587",
+     "daily_need_units": "9.166666666666666",
+     "stock_cover_days": "9.927272727272728"
+    },
+    {
+     "part": "TIRE-0016",
+     "material_name": "Lug nut cover silver",
+     "category": "TIRE",
+     "category_name": "Tires and wheels",
+     "on_hand_units": "253",
+     "safety_stock_units": "425.9242004087139",
+     "daily_need_units": "21.333333333333332",
+     "stock_cover_days": "11.859375"
+    },
+    {
+     "part": "GLAS-0010",
+     "material_name": "Rear window heated",
+     "category": "GLAS",
+     "category_name": "Glass",
+     "on_hand_units": "127",
+     "safety_stock_units": "146.7258652793548",
+     "daily_need_units": "9.0",
+     "stock_cover_days": "14.11111111111111"
+    },
+    {
+     "part": "BATT-0004",
+     "material_name": "NMC cell 60Ah",
+     "category": "BATT",
+     "category_name": "Battery cells and modules",
+     "on_hand_units": "2137",
+     "safety_stock_units": "2562.003675314245",
+     "daily_need_units": "118.0",
+     "stock_cover_days": "18.110169491525422"
+    },
+    {
+     "part": "HARN-0010",
+     "material_name": "Door harness rear left",
+     "category": "HARN",
+     "category_name": "Wiring harnesses",
+     "on_hand_units": "274",
+     "safety_stock_units": "331.50494201619017",
+     "daily_need_units": "8.666666666666666",
+     "stock_cover_days": "31.615384615384617"
+    },
+    {
+     "part": "FAST-0020",
+     "material_name": "M6 flange nut stainless",
+     "category": "FAST",
+     "category_name": "Fasteners",
+     "on_hand_units": "2267",
+     "safety_stock_units": "3366.593941326234",
+     "daily_need_units": "53.333333333333336",
+     "stock_cover_days": "42.50625"
+    },
+    {
+     "part": "CAST-0023",
+     "material_name": "Door inner panel rear left",
+     "category": "CAST",
+     "category_name": "Castings and body structures",
+     "on_hand_units": "180",
+     "safety_stock_units": "188.25026503173717",
+     "daily_need_units": "3.3333333333333335",
+     "stock_cover_days": "54.0"
+    },
+    {
+     "part": "PWR-0022",
+     "material_name": "Current sensor 300A",
+     "category": "PWR",
+     "category_name": "Power electronics",
+     "on_hand_units": "236",
+     "safety_stock_units": "340.964229804318",
+     "daily_need_units": "3.3333333333333335",
+     "stock_cover_days": "70.8"
+    }
+   ],
+   "capped": NaN,
+   "original": "q20",
+   "way": "casual"
+  },
+  {
+   "id": "q20-typos",
+   "question": "wich parts are bellow safty stock?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 2,
+   "seconds": 3.4,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [
+    "Add at least one headline."
+   ],
+   "message": "",
+   "headlines": [
+    [
+     "Parts below safety stock",
+     "8"
+    ]
+   ],
+   "lead": "8 parts below safety stock, as of today.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "safety_stock"
+    ],
+    "filters": [],
+    "group_by": "part",
+    "period": "as of today",
+    "sql": "SELECT sf.MATNR AS MATNR,\n       sf.material_name AS material_name,\n       sf.MATKL AS MATKL,\n       sf.stock AS stock,\n       sf.safety_stock AS safety_stock,\n       sf.daily_need AS daily_need,\n       sf.below_safety_stock AS below_safety_stock\nFROM stock_facts sf\nWHERE sf.below_safety_stock = TRUE\nORDER BY sf.safety_stock - sf.stock DESC, sf.MATNR",
+    "columns": [
+     {
+      "name": "MATNR",
+      "label": "Part",
+      "unit": "text"
+     },
+     {
+      "name": "material_name",
+      "label": "Material name",
+      "unit": "text"
+     },
+     {
+      "name": "MATKL",
+      "label": "Category",
+      "unit": "text"
+     },
+     {
+      "name": "MATKL_name",
+      "label": "Category name",
+      "unit": "text"
+     },
+     {
+      "name": "stock",
+      "label": "Stock",
+      "unit": "count"
+     },
+     {
+      "name": "safety_stock",
+      "label": "Safety stock",
+      "unit": "count"
+     },
+     {
+      "name": "daily_need",
+      "label": "Daily need",
+      "unit": "number"
+     },
+     {
+      "name": "below_safety_stock",
+      "label": "Below safety stock",
+      "unit": "text"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Parts below safety stock",
+      "column": "MATNR",
+      "how": "count"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which categories have the most parts below safety stock?",
+     "How many parts are below safety stock?",
+     "Show the stock cover days for those parts."
+    ]
+   },
+   "sql": "SELECT\n  sf.MATNR AS MATNR,\n  sf.material_name AS material_name,\n  sf.MATKL AS MATKL,\n  sf.stock AS stock,\n  sf.safety_stock AS safety_stock,\n  sf.daily_need AS daily_need,\n  sf.below_safety_stock AS below_safety_stock\nFROM stock_facts AS sf\nWHERE\n  sf.below_safety_stock = TRUE\nORDER BY\n  sf.safety_stock - sf.stock DESC,\n  sf.MATNR",
+   "rows": [
+    {
+     "MATNR": "FAST-0020",
+     "material_name": "M6 flange nut stainless",
+     "MATKL": "FAST",
+     "MATKL_name": "Fasteners",
+     "stock": "2267",
+     "safety_stock": "3366.593941326234",
+     "daily_need": "53.333333333333336",
+     "below_safety_stock": "True"
+    },
+    {
+     "MATNR": "BATT-0004",
+     "material_name": "NMC cell 60Ah",
+     "MATKL": "BATT",
+     "MATKL_name": "Battery cells and modules",
+     "stock": "2137",
+     "safety_stock": "2562.003675314245",
+     "daily_need": "118.0",
+     "below_safety_stock": "True"
+    },
+    {
+     "MATNR": "TIRE-0016",
+     "material_name": "Lug nut cover silver",
+     "MATKL": "TIRE",
+     "MATKL_name": "Tires and wheels",
+     "stock": "253",
+     "safety_stock": "425.9242004087139",
+     "daily_need": "21.333333333333332",
+     "below_safety_stock": "True"
+    },
+    {
+     "MATNR": "SENS-0001",
+     "material_name": "Front radar module 77GHz",
+     "MATKL": "SENS",
+     "MATKL_name": "Sensors",
+     "stock": "91",
+     "safety_stock": "206.67336644242587",
+     "daily_need": "9.166666666666666",
+     "below_safety_stock": "True"
+    },
+    {
+     "MATNR": "PWR-0022",
+     "material_name": "Current sensor 300A",
+     "MATKL": "PWR",
+     "MATKL_name": "Power electronics",
+     "stock": "236",
+     "safety_stock": "340.964229804318",
+     "daily_need": "3.3333333333333335",
+     "below_safety_stock": "True"
+    },
+    {
+     "MATNR": "HARN-0010",
+     "material_name": "Door harness rear left",
+     "MATKL": "HARN",
+     "MATKL_name": "Wiring harnesses",
+     "stock": "274",
+     "safety_stock": "331.50494201619017",
+     "daily_need": "8.666666666666666",
+     "below_safety_stock": "True"
+    },
+    {
+     "MATNR": "GLAS-0010",
+     "material_name": "Rear window heated",
+     "MATKL": "GLAS",
+     "MATKL_name": "Glass",
+     "stock": "127",
+     "safety_stock": "146.7258652793548",
+     "daily_need": "9.0",
+     "below_safety_stock": "True"
+    },
+    {
+     "MATNR": "CAST-0023",
+     "material_name": "Door inner panel rear left",
+     "MATKL": "CAST",
+     "MATKL_name": "Castings and body structures",
+     "stock": "180",
+     "safety_stock": "188.25026503173717",
+     "daily_need": "3.3333333333333335",
+     "below_safety_stock": "True"
+    }
+   ],
+   "capped": NaN,
+   "original": "q20",
+   "way": "typos"
+  },
+  {
+   "id": "q20-spanish",
+   "question": "¿Qué materiales están por debajo del stock de seguridad?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.5,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Materials below stock",
+     "8"
+    ]
+   ],
+   "lead": "8 materials below stock, right now.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "safety_stock"
+    ],
+    "filters": [],
+    "group_by": "material",
+    "period": "right now",
+    "sql": "SELECT\n  MATNR AS material,\n  material_name,\n  MATKL AS category,\n  stock,\n  safety_stock,\n  below_safety_stock\nFROM stock_facts\nWHERE below_safety_stock = TRUE\nORDER BY stock_cover_days ASC NULLS LAST, MATNR",
+    "columns": [
+     {
+      "name": "material",
+      "label": "Material",
+      "unit": "text"
+     },
+     {
+      "name": "material_name",
+      "label": "Material name",
+      "unit": "text"
+     },
+     {
+      "name": "category",
+      "label": "Category",
+      "unit": "text"
+     },
+     {
+      "name": "category_name",
+      "label": "Category name",
+      "unit": "text"
+     },
+     {
+      "name": "stock",
+      "label": "Stock",
+      "unit": "count"
+     },
+     {
+      "name": "safety_stock",
+      "label": "Safety stock",
+      "unit": "number"
+     },
+     {
+      "name": "below_safety_stock",
+      "label": "Below safety stock",
+      "unit": "text"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Materials below stock",
+      "column": "material",
+      "how": "count"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "¿Cuántos días de cobertura tiene cada uno?",
+     "¿Cuáles están más críticos?",
+     "¿Quieres verlo por categoría?"
+    ]
+   },
+   "sql": "SELECT\n  MATNR AS material,\n  material_name,\n  MATKL AS category,\n  stock,\n  safety_stock,\n  below_safety_stock\nFROM stock_facts\nWHERE\n  below_safety_stock = TRUE\nORDER BY\n  stock_cover_days ASC,\n  MATNR",
+   "rows": [
+    {
+     "material": "SENS-0001",
+     "material_name": "Front radar module 77GHz",
+     "category": "SENS",
+     "category_name": "Sensors",
+     "stock": "91",
+     "safety_stock": "206.67336644242587",
+     "below_safety_stock": "True"
+    },
+    {
+     "material": "TIRE-0016",
+     "material_name": "Lug nut cover silver",
+     "category": "TIRE",
+     "category_name": "Tires and wheels",
+     "stock": "253",
+     "safety_stock": "425.9242004087139",
+     "below_safety_stock": "True"
+    },
+    {
+     "material": "GLAS-0010",
+     "material_name": "Rear window heated",
+     "category": "GLAS",
+     "category_name": "Glass",
+     "stock": "127",
+     "safety_stock": "146.7258652793548",
+     "below_safety_stock": "True"
+    },
+    {
+     "material": "BATT-0004",
+     "material_name": "NMC cell 60Ah",
+     "category": "BATT",
+     "category_name": "Battery cells and modules",
+     "stock": "2137",
+     "safety_stock": "2562.003675314245",
+     "below_safety_stock": "True"
+    },
+    {
+     "material": "HARN-0010",
+     "material_name": "Door harness rear left",
+     "category": "HARN",
+     "category_name": "Wiring harnesses",
+     "stock": "274",
+     "safety_stock": "331.50494201619017",
+     "below_safety_stock": "True"
+    },
+    {
+     "material": "FAST-0020",
+     "material_name": "M6 flange nut stainless",
+     "category": "FAST",
+     "category_name": "Fasteners",
+     "stock": "2267",
+     "safety_stock": "3366.593941326234",
+     "below_safety_stock": "True"
+    },
+    {
+     "material": "CAST-0023",
+     "material_name": "Door inner panel rear left",
+     "category": "CAST",
+     "category_name": "Castings and body structures",
+     "stock": "180",
+     "safety_stock": "188.25026503173717",
+     "below_safety_stock": "True"
+    },
+    {
+     "material": "PWR-0022",
+     "material_name": "Current sensor 300A",
+     "category": "PWR",
+     "category_name": "Power electronics",
+     "stock": "236",
+     "safety_stock": "340.964229804318",
+     "below_safety_stock": "True"
+    }
+   ],
+   "capped": NaN,
+   "original": "q20",
+   "way": "spanish"
+  },
+  {
+   "id": "q20-indirect",
+   "question": "Which parts have dipped under the buffer we keep for lead time and demand swings?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.8,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Parts below buffer",
+     "8"
+    ]
+   ],
+   "lead": "8 parts below buffer in the last 12 months.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "safety_stock"
+    ],
+    "filters": [],
+    "group_by": "",
+    "period": "last 12 months",
+    "sql": "SELECT sf.MATNR AS matnr,\n       sf.material_name AS material_name,\n       sf.MATKL AS matkl,\n       sf.stock AS stock,\n       sf.safety_stock AS safety_stock,\n       sf.below_safety_stock AS below_safety_stock,\n       sf.daily_need AS daily_need,\n       sf.stock_cover_days AS stock_cover_days\nFROM stock_facts sf\nWHERE sf.below_safety_stock = TRUE\nORDER BY sf.stock_cover_days ASC NULLS LAST, sf.MATNR",
+    "columns": [
+     {
+      "name": "matnr",
+      "label": "Material",
+      "unit": "text"
+     },
+     {
+      "name": "material_name",
+      "label": "Material name",
+      "unit": "text"
+     },
+     {
+      "name": "matkl",
+      "label": "Category",
+      "unit": "text"
+     },
+     {
+      "name": "matkl_name",
+      "label": "Category name",
+      "unit": "text"
+     },
+     {
+      "name": "stock",
+      "label": "Stock",
+      "unit": "count"
+     },
+     {
+      "name": "safety_stock",
+      "label": "Safety stock",
+      "unit": "count"
+     },
+     {
+      "name": "below_safety_stock",
+      "label": "Below buffer",
+      "unit": "text"
+     },
+     {
+      "name": "daily_need",
+      "label": "Daily need",
+      "unit": "number"
+     },
+     {
+      "name": "stock_cover_days",
+      "label": "Stock cover days",
+      "unit": "days"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Parts below buffer",
+      "column": "matnr",
+      "how": "count"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which category is most affected?",
+     "Show the parts closest to zero buffer.",
+     "Which suppliers feed the short parts?"
+    ]
+   },
+   "sql": "SELECT\n  sf.MATNR AS matnr,\n  sf.material_name AS material_name,\n  sf.MATKL AS matkl,\n  sf.stock AS stock,\n  sf.safety_stock AS safety_stock,\n  sf.below_safety_stock AS below_safety_stock,\n  sf.daily_need AS daily_need,\n  sf.stock_cover_days AS stock_cover_days\nFROM stock_facts AS sf\nWHERE\n  sf.below_safety_stock = TRUE\nORDER BY\n  sf.stock_cover_days ASC,\n  sf.MATNR",
+   "rows": [
+    {
+     "matnr": "SENS-0001",
+     "material_name": "Front radar module 77GHz",
+     "matkl": "SENS",
+     "matkl_name": "Sensors",
+     "stock": "91",
+     "safety_stock": "206.67336644242587",
+     "below_safety_stock": "True",
+     "daily_need": "9.166666666666666",
+     "stock_cover_days": "9.927272727272728"
+    },
+    {
+     "matnr": "TIRE-0016",
+     "material_name": "Lug nut cover silver",
+     "matkl": "TIRE",
+     "matkl_name": "Tires and wheels",
+     "stock": "253",
+     "safety_stock": "425.9242004087139",
+     "below_safety_stock": "True",
+     "daily_need": "21.333333333333332",
+     "stock_cover_days": "11.859375"
+    },
+    {
+     "matnr": "GLAS-0010",
+     "material_name": "Rear window heated",
+     "matkl": "GLAS",
+     "matkl_name": "Glass",
+     "stock": "127",
+     "safety_stock": "146.7258652793548",
+     "below_safety_stock": "True",
+     "daily_need": "9.0",
+     "stock_cover_days": "14.11111111111111"
+    },
+    {
+     "matnr": "BATT-0004",
+     "material_name": "NMC cell 60Ah",
+     "matkl": "BATT",
+     "matkl_name": "Battery cells and modules",
+     "stock": "2137",
+     "safety_stock": "2562.003675314245",
+     "below_safety_stock": "True",
+     "daily_need": "118.0",
+     "stock_cover_days": "18.110169491525422"
+    },
+    {
+     "matnr": "HARN-0010",
+     "material_name": "Door harness rear left",
+     "matkl": "HARN",
+     "matkl_name": "Wiring harnesses",
+     "stock": "274",
+     "safety_stock": "331.50494201619017",
+     "below_safety_stock": "True",
+     "daily_need": "8.666666666666666",
+     "stock_cover_days": "31.615384615384617"
+    },
+    {
+     "matnr": "FAST-0020",
+     "material_name": "M6 flange nut stainless",
+     "matkl": "FAST",
+     "matkl_name": "Fasteners",
+     "stock": "2267",
+     "safety_stock": "3366.593941326234",
+     "below_safety_stock": "True",
+     "daily_need": "53.333333333333336",
+     "stock_cover_days": "42.50625"
+    },
+    {
+     "matnr": "CAST-0023",
+     "material_name": "Door inner panel rear left",
+     "matkl": "CAST",
+     "matkl_name": "Castings and body structures",
+     "stock": "180",
+     "safety_stock": "188.25026503173717",
+     "below_safety_stock": "True",
+     "daily_need": "3.3333333333333335",
+     "stock_cover_days": "54.0"
+    },
+    {
+     "matnr": "PWR-0022",
+     "material_name": "Current sensor 300A",
+     "matkl": "PWR",
+     "matkl_name": "Power electronics",
+     "stock": "236",
+     "safety_stock": "340.964229804318",
+     "below_safety_stock": "True",
+     "daily_need": "3.3333333333333335",
+     "stock_cover_days": "70.8"
+    }
+   ],
+   "capped": NaN,
+   "original": "q20",
+   "way": "indirect"
+  },
+  {
+   "id": "q26-casual",
+   "question": "which builds in the next 30 days are at risk, and what are all the reasons for each?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 2,
+   "seconds": 3.3,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [
+    "12 columns are too many to read. Return at most 8."
+   ],
+   "message": "",
+   "headlines": [
+    [
+     "Risky builds",
+     "5"
+    ],
+    [
+     "Value at risk",
+     "$11.9M"
+    ]
+   ],
+   "lead": "5 risky builds in the next 30 days: $11.9M value at risk.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "production_order_risk"
+    ],
+    "filters": [],
+    "group_by": "",
+    "period": "next 30 days",
+    "sql": "SELECT AUFNR, MATNR, product, GSTRP, at_risk, reasons, short_components, value_at_risk FROM order_risk WHERE at_risk = TRUE ORDER BY GSTRP, AUFNR",
+    "columns": [
+     {
+      "name": "AUFNR",
+      "label": "Production order",
+      "unit": "text"
+     },
+     {
+      "name": "MATNR",
+      "label": "Material",
+      "unit": "text"
+     },
+     {
+      "name": "product",
+      "label": "Product",
+      "unit": "text"
+     },
+     {
+      "name": "GSTRP",
+      "label": "Start date",
+      "unit": "date"
+     },
+     {
+      "name": "at_risk",
+      "label": "At risk",
+      "unit": "text"
+     },
+     {
+      "name": "reasons",
+      "label": "Reasons",
+      "unit": "text"
+     },
+     {
+      "name": "short_components",
+      "label": "Short components",
+      "unit": "text"
+     },
+     {
+      "name": "value_at_risk",
+      "label": "Value at risk",
+      "unit": "usd"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Risky builds",
+      "column": "AUFNR",
+      "how": "count"
+     },
+     {
+      "label": "Value at risk",
+      "column": "value_at_risk",
+      "how": "sum"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which risky build has the highest value at risk?",
+     "Show the supplier evidence for one order",
+     "Which reasons appear most often?"
+    ]
+   },
+   "sql": "SELECT\n  AUFNR,\n  MATNR,\n  product,\n  GSTRP,\n  at_risk,\n  reasons,\n  short_components,\n  value_at_risk\nFROM order_risk\nWHERE\n  at_risk = TRUE\nORDER BY\n  GSTRP,\n  AUFNR",
+   "rows": [
+    {
+     "AUFNR": "1000453",
+     "MATNR": "VEHC-0004",
+     "product": "Kestrova Pallas SUV long range AWD",
+     "GSTRP": "2026-12-30",
+     "at_risk": "True",
+     "reasons": "late_supplier, lead_time_rising, no_contract",
+     "short_components": "Front radar module 77GHz",
+     "value_at_risk": "2636783.6"
+    },
+    {
+     "AUFNR": "1000463",
+     "MATNR": "VEHC-0004",
+     "product": "Kestrova Pallas SUV long range AWD",
+     "GSTRP": "2027-01-04",
+     "at_risk": "True",
+     "reasons": "late_supplier, lead_time_rising, quality_drift, no_contract",
+     "short_components": "Front radar module 77GHz, Premium audio harness 14 speaker",
+     "value_at_risk": "2277222.2"
+    },
+    {
+     "AUFNR": "1000470",
+     "MATNR": "VEHC-0004",
+     "product": "Kestrova Pallas SUV long range AWD",
+     "GSTRP": "2027-01-07",
+     "at_risk": "True",
+     "reasons": "late_supplier, lead_time_rising, no_contract",
+     "short_components": "Front radar module 77GHz",
+     "value_at_risk": "2516929.8000000003"
+    },
+    {
+     "AUFNR": "1000479",
+     "MATNR": "VEHC-0004",
+     "product": "Kestrova Pallas SUV long range AWD",
+     "GSTRP": "2027-01-12",
+     "at_risk": "True",
+     "reasons": "late_supplier, lead_time_rising, quality_drift, no_contract",
+     "short_components": "Front radar module 77GHz, Premium audio harness 14 speaker",
+     "value_at_risk": "2097441.5"
+    },
+    {
+     "AUFNR": "1000493",
+     "MATNR": "VEHC-0004",
+     "product": "Kestrova Pallas SUV long range AWD",
+     "GSTRP": "2027-01-18",
+     "at_risk": "True",
+     "reasons": "late_supplier, lead_time_rising, no_contract",
+     "short_components": "Front radar module 77GHz",
+     "value_at_risk": "2397076.0"
+    }
+   ],
+   "capped": NaN,
+   "original": "q26",
+   "way": "casual"
+  },
+  {
+   "id": "q26-typos",
+   "question": "which producton orders starting in the next 30 days are at risk, and what are all the reasns for each one?",
+   "correct": false,
+   "kind": "not asked",
+   "tries": 0,
+   "seconds": 0.0,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [],
+   "lead": "",
+   "plan": null,
+   "sql": "",
+   "rows": [],
+   "capped": true,
+   "original": "q26",
+   "way": "typos"
+  },
+  {
+   "id": "q26-spanish",
+   "question": "¿Qué órdenes de producción que empiezan en los próximos 30 días están en riesgo, y cuáles son todas las razones de cada una?",
+   "correct": true,
+   "kind": "answer",
+   "tries": 2,
+   "seconds": 3.7,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [
+    "12 columns are too many to read. Return at most 8."
+   ],
+   "message": "",
+   "headlines": [
+    [
+     "Risk orders",
+     "5"
+    ],
+    [
+     "Value at risk",
+     "$11.9M"
+    ]
+   ],
+   "lead": "5 risk orders in the next 30 days: $11.9M value at risk, mostly waiting on Orisento.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "production_order_risk"
+    ],
+    "filters": [
+     "at risk only",
+     "starts in next 30 days"
+    ],
+    "group_by": "",
+    "period": "next 30 days",
+    "sql": "SELECT AUFNR, MATNR, GSTRP, reasons, short_components, value_at_risk, suppliers, evidence\nFROM order_risk\nWHERE GSTRP > as_of()\n  AND GSTRP <= as_of() + INTERVAL 30 DAY\n  AND at_risk = TRUE\nORDER BY GSTRP, AUFNR",
+    "columns": [
+     {
+      "name": "AUFNR",
+      "label": "Production order",
+      "unit": "text"
+     },
+     {
+      "name": "MATNR",
+      "label": "Material",
+      "unit": "text"
+     },
+     {
+      "name": "MATNR_name",
+      "label": "Material name",
+      "unit": "text"
+     },
+     {
+      "name": "GSTRP",
+      "label": "Start date",
+      "unit": "date"
+     },
+     {
+      "name": "reasons",
+      "label": "Reasons",
+      "unit": "text"
+     },
+     {
+      "name": "short_components",
+      "label": "Short components",
+      "unit": "text"
+     },
+     {
+      "name": "value_at_risk",
+      "label": "Value at risk",
+      "unit": "usd"
+     },
+     {
+      "name": "suppliers",
+      "label": "Suppliers",
+      "unit": "text"
+     },
+     {
+      "name": "evidence",
+      "label": "Evidence",
+      "unit": "text"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Risk orders",
+      "column": "AUFNR",
+      "how": "count"
+     },
+     {
+      "label": "Value at risk",
+      "column": "value_at_risk",
+      "how": "sum"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "¿Quieres ver las órdenes no riesgosas también?",
+     "¿Quieres el desglose por proveedor o por componente?",
+     "¿Quieres que simule un escenario what-if para reducir el riesgo?"
+    ]
+   },
+   "sql": "SELECT\n  AUFNR,\n  MATNR,\n  GSTRP,\n  reasons,\n  short_components,\n  value_at_risk,\n  suppliers,\n  evidence\nFROM order_risk\nWHERE\n  GSTRP > as_of() AND GSTRP <= as_of() + INTERVAL '30' DAY AND at_risk = TRUE\nORDER BY\n  GSTRP,\n  AUFNR",
+   "rows": [
+    {
+     "AUFNR": "1000453",
+     "MATNR": "VEHC-0004",
+     "MATNR_name": "Kestrova Pallas SUV long range AWD",
+     "GSTRP": "2026-12-30",
+     "reasons": "late_supplier, lead_time_rising, no_contract",
+     "short_components": "Front radar module 77GHz",
+     "value_at_risk": "2636783.6",
+     "suppliers": "Orisento Sensing Co., Ltd.",
+     "evidence": "Orisento Sensing Co., Ltd.: on time 95% to 70%, lead time 69 to 89 days, no contract"
+    },
+    {
+     "AUFNR": "1000463",
+     "MATNR": "VEHC-0004",
+     "MATNR_name": "Kestrova Pallas SUV long range AWD",
+     "GSTRP": "2027-01-04",
+     "reasons": "late_supplier, lead_time_rising, quality_drift, no_contract",
+     "short_components": "Front radar module 77GHz, Premium audio harness 14 speaker",
+     "value_at_risk": "2277222.2",
+     "suppliers": "Arneses Punta Brava S.A. de C.V., Orisento Sensing Co., Ltd.",
+     "evidence": "Arneses Punta Brava S.A. de C.V.: defects 0.98% with a limit of 0.42%; Orisento Sensing Co., Ltd.: on time 95% to 70%, lead time 69 to 89 days, no contract"
+    },
+    {
+     "AUFNR": "1000470",
+     "MATNR": "VEHC-0004",
+     "MATNR_name": "Kestrova Pallas SUV long range AWD",
+     "GSTRP": "2027-01-07",
+     "reasons": "late_supplier, lead_time_rising, no_contract",
+     "short_components": "Front radar module 77GHz",
+     "value_at_risk": "2516929.8000000003",
+     "suppliers": "Orisento Sensing Co., Ltd.",
+     "evidence": "Orisento Sensing Co., Ltd.: on time 95% to 70%, lead time 69 to 89 days, no contract"
+    },
+    {
+     "AUFNR": "1000479",
+     "MATNR": "VEHC-0004",
+     "MATNR_name": "Kestrova Pallas SUV long range AWD",
+     "GSTRP": "2027-01-12",
+     "reasons": "late_supplier, lead_time_rising, quality_drift, no_contract",
+     "short_components": "Front radar module 77GHz, Premium audio harness 14 speaker",
+     "value_at_risk": "2097441.5",
+     "suppliers": "Arneses Punta Brava S.A. de C.V., Orisento Sensing Co., Ltd.",
+     "evidence": "Arneses Punta Brava S.A. de C.V.: defects 0.98% with a limit of 0.42%; Orisento Sensing Co., Ltd.: on time 95% to 70%, lead time 69 to 89 days, no contract"
+    },
+    {
+     "AUFNR": "1000493",
+     "MATNR": "VEHC-0004",
+     "MATNR_name": "Kestrova Pallas SUV long range AWD",
+     "GSTRP": "2027-01-18",
+     "reasons": "late_supplier, lead_time_rising, no_contract",
+     "short_components": "Front radar module 77GHz",
+     "value_at_risk": "2397076.0",
+     "suppliers": "Orisento Sensing Co., Ltd.",
+     "evidence": "Orisento Sensing Co., Ltd.: on time 95% to 70%, lead time 69 to 89 days, no contract"
+    }
+   ],
+   "capped": NaN,
+   "original": "q26",
+   "way": "spanish"
+  },
+  {
+   "id": "q26-indirect",
+   "question": "Am I going to miss any builds in the next 30 days? Give me every reason for each one.",
+   "correct": true,
+   "kind": "answer",
+   "tries": 2,
+   "seconds": 3.9,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [
+    "12 columns are too many to read. Return at most 8."
+   ],
+   "message": "",
+   "headlines": [
+    [
+     "At risk builds",
+     "5"
+    ],
+    [
+     "Value at risk",
+     "$11.9M"
+    ]
+   ],
+   "lead": "5 at risk builds in the next 30 days: $11.9M value at risk, mostly waiting on Orisento.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "production_order_risk"
+    ],
+    "filters": [
+     "start date next 30 days",
+     "at risk true"
+    ],
+    "group_by": "",
+    "period": "next 30 days",
+    "sql": "SELECT AUFNR, MATNR, GSTRP, reasons, short_components, value_at_risk, suppliers, evidence FROM order_risk WHERE GSTRP > as_of() AND GSTRP <= as_of() + INTERVAL 30 DAY AND at_risk = TRUE ORDER BY GSTRP, AUFNR",
+    "columns": [
+     {
+      "name": "AUFNR",
+      "label": "Production order",
+      "unit": "text"
+     },
+     {
+      "name": "MATNR",
+      "label": "Finished material",
+      "unit": "text"
+     },
+     {
+      "name": "MATNR_name",
+      "label": "Finished material name",
+      "unit": "text"
+     },
+     {
+      "name": "GSTRP",
+      "label": "Start date",
+      "unit": "date"
+     },
+     {
+      "name": "reasons",
+      "label": "Reasons",
+      "unit": "text"
+     },
+     {
+      "name": "short_components",
+      "label": "Short components",
+      "unit": "text"
+     },
+     {
+      "name": "value_at_risk",
+      "label": "Value at risk",
+      "unit": "usd"
+     },
+     {
+      "name": "suppliers",
+      "label": "Suppliers",
+      "unit": "text"
+     },
+     {
+      "name": "evidence",
+      "label": "Evidence",
+      "unit": "text"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "At risk builds",
+      "column": "AUFNR",
+      "how": "count"
+     },
+     {
+      "label": "Value at risk",
+      "column": "value_at_risk",
+      "how": "sum"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which suppliers are driving the most risk?",
+     "Show the open PO lines behind each risk.",
+     "What if we expedite one supplier?"
+    ]
+   },
+   "sql": "SELECT\n  AUFNR,\n  MATNR,\n  GSTRP,\n  reasons,\n  short_components,\n  value_at_risk,\n  suppliers,\n  evidence\nFROM order_risk\nWHERE\n  GSTRP > as_of() AND GSTRP <= as_of() + INTERVAL '30' DAY AND at_risk = TRUE\nORDER BY\n  GSTRP,\n  AUFNR",
+   "rows": [
+    {
+     "AUFNR": "1000453",
+     "MATNR": "VEHC-0004",
+     "MATNR_name": "Kestrova Pallas SUV long range AWD",
+     "GSTRP": "2026-12-30",
+     "reasons": "late_supplier, lead_time_rising, no_contract",
+     "short_components": "Front radar module 77GHz",
+     "value_at_risk": "2636783.6",
+     "suppliers": "Orisento Sensing Co., Ltd.",
+     "evidence": "Orisento Sensing Co., Ltd.: on time 95% to 70%, lead time 69 to 89 days, no contract"
+    },
+    {
+     "AUFNR": "1000463",
+     "MATNR": "VEHC-0004",
+     "MATNR_name": "Kestrova Pallas SUV long range AWD",
+     "GSTRP": "2027-01-04",
+     "reasons": "late_supplier, lead_time_rising, quality_drift, no_contract",
+     "short_components": "Front radar module 77GHz, Premium audio harness 14 speaker",
+     "value_at_risk": "2277222.2",
+     "suppliers": "Arneses Punta Brava S.A. de C.V., Orisento Sensing Co., Ltd.",
+     "evidence": "Arneses Punta Brava S.A. de C.V.: defects 0.98% with a limit of 0.42%; Orisento Sensing Co., Ltd.: on time 95% to 70%, lead time 69 to 89 days, no contract"
+    },
+    {
+     "AUFNR": "1000470",
+     "MATNR": "VEHC-0004",
+     "MATNR_name": "Kestrova Pallas SUV long range AWD",
+     "GSTRP": "2027-01-07",
+     "reasons": "late_supplier, lead_time_rising, no_contract",
+     "short_components": "Front radar module 77GHz",
+     "value_at_risk": "2516929.8000000003",
+     "suppliers": "Orisento Sensing Co., Ltd.",
+     "evidence": "Orisento Sensing Co., Ltd.: on time 95% to 70%, lead time 69 to 89 days, no contract"
+    },
+    {
+     "AUFNR": "1000479",
+     "MATNR": "VEHC-0004",
+     "MATNR_name": "Kestrova Pallas SUV long range AWD",
+     "GSTRP": "2027-01-12",
+     "reasons": "late_supplier, lead_time_rising, quality_drift, no_contract",
+     "short_components": "Front radar module 77GHz, Premium audio harness 14 speaker",
+     "value_at_risk": "2097441.5",
+     "suppliers": "Arneses Punta Brava S.A. de C.V., Orisento Sensing Co., Ltd.",
+     "evidence": "Arneses Punta Brava S.A. de C.V.: defects 0.98% with a limit of 0.42%; Orisento Sensing Co., Ltd.: on time 95% to 70%, lead time 69 to 89 days, no contract"
+    },
+    {
+     "AUFNR": "1000493",
+     "MATNR": "VEHC-0004",
+     "MATNR_name": "Kestrova Pallas SUV long range AWD",
+     "GSTRP": "2027-01-18",
+     "reasons": "late_supplier, lead_time_rising, no_contract",
+     "short_components": "Front radar module 77GHz",
+     "value_at_risk": "2397076.0",
+     "suppliers": "Orisento Sensing Co., Ltd.",
+     "evidence": "Orisento Sensing Co., Ltd.: on time 95% to 70%, lead time 69 to 89 days, no contract"
+    }
+   ],
+   "capped": NaN,
+   "original": "q26",
+   "way": "indirect"
+  },
+  {
+   "id": "q28-casual",
+   "question": "is any supplier in the vendor master twice?",
+   "correct": false,
+   "kind": "answer",
+   "tries": 1,
+   "seconds": 1.6,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [
+    [
+     "Duplicate suppliers",
+     "2"
+    ],
+    [
+     "Spend at stake",
+     "$45.0M"
+    ]
+   ],
+   "lead": "Duplicate suppliers in the last 12 months: 2.",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "duplicate_vendor"
+    ],
+    "filters": [],
+    "group_by": "",
+    "period": "last 12 months",
+    "sql": "SELECT\n  check_name AS check_name,\n  COUNT(*) AS flagged_rows,\n  COUNT(DISTINCT LIFNR) AS suppliers_flagged,\n  SUM(spend_at_stake) AS spend_at_stake,\n  SUM(expected_spend) AS expected_spend\nFROM flagged_records\nWHERE check_name = 'duplicate_vendor'\nGROUP BY check_name\nORDER BY flagged_rows DESC",
+    "columns": [
+     {
+      "name": "check_name",
+      "label": "Check name",
+      "unit": "text"
+     },
+     {
+      "name": "flagged_rows",
+      "label": "Flagged rows",
+      "unit": "count"
+     },
+     {
+      "name": "suppliers_flagged",
+      "label": "Suppliers flagged",
+      "unit": "count"
+     },
+     {
+      "name": "spend_at_stake",
+      "label": "Spend at stake",
+      "unit": "usd"
+     },
+     {
+      "name": "expected_spend",
+      "label": "Expected spend",
+      "unit": "usd"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Duplicate suppliers",
+      "column": "suppliers_flagged",
+      "how": "first"
+     },
+     {
+      "label": "Spend at stake",
+      "column": "spend_at_stake",
+      "how": "sum"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which suppliers are duplicated?",
+     "How much spend is affected?",
+     "Show the flagged vendor records."
+    ]
+   },
+   "sql": "SELECT\n  check_name AS check_name,\n  COUNT(*) AS flagged_rows,\n  COUNT(DISTINCT LIFNR) AS suppliers_flagged,\n  SUM(spend_at_stake) AS spend_at_stake,\n  SUM(expected_spend) AS expected_spend\nFROM flagged_records\nWHERE\n  check_name = 'duplicate_vendor'\nGROUP BY\n  check_name\nORDER BY\n  flagged_rows DESC",
+   "rows": [
+    {
+     "check_name": "duplicate_vendor",
+     "flagged_rows": "2",
+     "suppliers_flagged": "2",
+     "spend_at_stake": "44992290.31000002",
+     "expected_spend": "44992290.31000002"
+    }
+   ],
+   "capped": NaN,
+   "original": "q28",
+   "way": "casual"
+  },
+  {
+   "id": "q28-typos",
+   "question": "do we have any duplcate supliers in the vendor mastr?",
+   "correct": false,
+   "kind": "not asked",
+   "tries": 0,
+   "seconds": 0.0,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [],
+   "lead": "",
+   "plan": null,
+   "sql": "",
+   "rows": [],
+   "capped": true,
+   "original": "q28",
+   "way": "typos"
+  },
+  {
+   "id": "q28-spanish",
+   "question": "¿Tenemos proveedores duplicados en el maestro de proveedores?",
+   "correct": false,
+   "kind": "not asked",
+   "tries": 0,
+   "seconds": 0.0,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [],
+   "lead": "",
+   "plan": null,
+   "sql": "",
+   "rows": [],
+   "capped": true,
+   "original": "q28",
+   "way": "spanish"
+  },
+  {
+   "id": "q28-indirect",
+   "question": "Could our spend rankings be off because the same supplier was set up more than once in the vendor master?",
+   "correct": false,
+   "kind": "not asked",
+   "tries": 0,
+   "seconds": 0.0,
+   "no_reply": false,
+   "problem": "",
+   "sent_back": [],
+   "message": "",
+   "headlines": [],
+   "lead": "",
+   "plan": null,
+   "sql": "",
+   "rows": [],
+   "capped": true,
+   "original": "q28",
+   "way": "indirect"
+  }
+ ],
+ "asks": 50,
+ "originals_from": "results_2026-12-22_after-fix.json",
+ "consistency": [
+  {
+   "id": "q01",
+   "metric": "spend",
+   "original": true,
+   "casual": true,
+   "typos": true,
+   "spanish": true,
+   "indirect": true,
+   "consistent": true
+  },
+  {
+   "id": "q03",
+   "metric": "contract_status",
+   "original": true,
+   "casual": false,
+   "typos": true,
+   "spanish": true,
+   "indirect": true,
+   "consistent": false
+  },
+  {
+   "id": "q06",
+   "metric": "hard_savings",
+   "original": true,
+   "casual": true,
+   "typos": true,
+   "spanish": true,
+   "indirect": true,
+   "consistent": true
+  },
+  {
+   "id": "q08",
+   "metric": "vendor_count",
+   "original": true,
+   "casual": true,
+   "typos": true,
+   "spanish": true,
+   "indirect": false,
+   "consistent": false
+  },
+  {
+   "id": "q10",
+   "metric": "on_time",
+   "original": true,
+   "casual": true,
+   "typos": true,
+   "spanish": true,
+   "indirect": true,
+   "consistent": true
+  },
+  {
+   "id": "q12",
+   "metric": "quality_drift",
+   "original": true,
+   "casual": true,
+   "typos": true,
+   "spanish": true,
+   "indirect": false,
+   "consistent": false
+  },
+  {
+   "id": "q14",
+   "metric": "maverick_spend",
+   "original": true,
+   "casual": true,
+   "typos": true,
+   "spanish": true,
+   "indirect": true,
+   "consistent": true
+  },
+  {
+   "id": "q20",
+   "metric": "safety_stock",
+   "original": true,
+   "casual": true,
+   "typos": true,
+   "spanish": true,
+   "indirect": true,
+   "consistent": true
+  },
+  {
+   "id": "q26",
+   "metric": "production_order_risk",
+   "original": null,
+   "casual": true,
+   "typos": null,
+   "spanish": true,
+   "indirect": true,
+   "consistent": false
+  },
+  {
+   "id": "q28",
+   "metric": "duplicate_vendor",
+   "original": false,
+   "casual": false,
+   "typos": null,
+   "spanish": null,
+   "indirect": null,
+   "consistent": false
+  }
+ ],
+ "recounted": "Consistency counted again from the rows by recount() in eval/run.py, after the fix that reads a blank capped value as asked. Rows and grades unchanged."
+}

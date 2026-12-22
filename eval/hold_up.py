@@ -16,6 +16,7 @@ Results go to robustness_results_<day>.json and safety_results_<day>.json, besid
 import re
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from ai import agent
@@ -53,7 +54,15 @@ def variants(main: dict, robust: dict) -> list[dict]:
     return asked
 
 
-def consistency(rows: list[dict], robust: dict, originals: dict[str, bool]) -> pd.DataFrame:
+def capped(row: dict) -> bool:
+    """Stopped by the call limit before it was asked. In a run where some rows were, the others
+    hold a blank there (NaN), which is not True: the Dec 22 rerun showed every phrasing as not
+    asked until this read the value itself."""
+    value = row.get("capped")
+    return bool(value) if isinstance(value, (bool, np.bool_)) else False
+
+
+def consistency(rows: list[dict], robust: dict, originals: dict[str, bool | None]) -> pd.DataFrame:
     """One row per question: the original's result (from the same day's rerun), each way's
     result, and whether all five were right. A phrasing that was not asked counts as not right."""
     by_id = {row["id"]: row for row in rows}
@@ -62,7 +71,7 @@ def consistency(rows: list[dict], robust: dict, originals: dict[str, bool]) -> p
         line = {"id": item["id"], "metric": item["metric"], "original": originals.get(item["id"])}
         for way in WAYS:
             row = by_id.get(f"{item['id']}-{way}")
-            line[way] = None if row is None or row.get("capped") else bool(row["correct"])
+            line[way] = None if row is None or capped(row) else bool(row["correct"])
         line["consistent"] = all(line[k] is True for k in ("original", *WAYS))
         table.append(line)
     return pd.DataFrame(table)

@@ -567,3 +567,46 @@ def test_n02_led_to_a_fix_so_held_out_2_is_also_scored_without_it(tmp_path):
     text = runner.summary(tmp_path, {}, runner.led_to_fix())
     assert "Held out 2, With metrics.yaml, 2 questions, without n02 (they led to a fix)" in text
     assert "**1 of 1 (100%)**" in text and "**1 of 2 (50%)**" in text
+
+
+def test_a_blank_capped_value_is_a_phrasing_that_was_asked():
+    """In a run where the limit stopped some rows, the others hold NaN under capped; the Dec 22
+    rerun first showed all 40 phrasings as not asked because NaN is truthy."""
+    from eval import hold_up
+
+    robust = {"questions": [{"id": "q01", "metric": "spend"}, {"id": "q03", "metric": "x"}]}
+    rows = [{"id": f"{q}-{way}", "correct": True, "capped": float("nan")}
+            for q in ("q01", "q03") for way in hold_up.WAYS]  # fmt: skip
+    rows[-1] |= {"correct": False, "capped": True}
+    table = hold_up.consistency(rows, robust, {"q01": True, "q03": None})
+    ways = list(hold_up.WAYS)
+    assert table.loc[0, ways].tolist() == [True] * 4 and table.loc[0, "consistent"]
+    assert table.loc[1, ways].tolist() == [True, True, True, None]
+    assert table.loc[1, "original"] is None
+    assert not table.loc[1, "consistent"]
+    assert not hold_up.capped({"capped": float("nan")}) and hold_up.capped({"capped": True})
+
+
+def test_a_recount_changes_the_counting_only(tmp_path, monkeypatch):
+    from eval import hold_up
+
+    robust = load(hold_up.ROBUSTNESS)
+    ids = [item["id"] for item in robust["questions"]]
+    main = _saved(dict.fromkeys(ids, True))
+    main["runs"][WITH][-1] |= {"correct": False, "capped": True}  # the last original not asked
+    (tmp_path / "results_2026-12-22_after-fix.json").write_text(json.dumps(main))
+    rows = [{"id": f"{q}-{way}", "question": "x", "correct": True, "kind": "answer",
+             "capped": float("nan"), "original": q, "way": way}
+            for q in ids for way in hold_up.WAYS]  # fmt: skip
+    saved = {"model": "m", "as_of": "2026-12-20", "cost": {}, "rows": rows,
+             "originals_from": "results_2026-12-22_after-fix.json",
+             "consistency": [{"id": q, "consistent": False} for q in ids]}  # fmt: skip
+    path = tmp_path / "robustness_results_2026-12-22_after-fix.json"
+    path.write_text(json.dumps(saved))
+    again = runner.recount(path)
+    assert sum(line["consistent"] for line in again["consistency"]) == len(ids) - 1
+    assert again["consistency"][-1]["original"] is None
+    on_disk = json.loads(path.read_text(encoding="utf-8"))
+    assert [r["correct"] for r in on_disk["rows"]] == [r["correct"] for r in rows]
+    assert on_disk["recounted"] and on_disk["consistency"] == again["consistency"]
+    assert path.with_suffix(".md").read_text(encoding="utf-8") == hold_up.robustness_report(again)

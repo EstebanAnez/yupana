@@ -226,6 +226,7 @@ def run(con, model: llm.LLM, questions: list[dict], with_definitions: bool, work
             "id": question["id"],
             "question": question["text"],
             "correct": correct,
+            "capped": False,
             "kind": answer.kind,
             "tries": answer.attempts,
             "seconds": round(time.perf_counter() - start, 1),
@@ -471,6 +472,31 @@ def summary(folder: Path = RESULTS.parent, notes: dict[str, str] | None = None,
     return "\n".join(lines) + "\n"
 
 
+def _originals(rerun: Path) -> dict[str, bool | None]:
+    """The original phrasings' results in the main run: None for one the call limit stopped."""
+    first = json.loads(rerun.read_text(encoding="utf-8"))["runs"][WITH]
+    return {row["id"]: None if hold_up.capped(row) else bool(row["correct"]) for row in first}
+
+
+def recount(results: Path) -> dict:
+    """Count a saved robustness run again from its rows, after a fix in the counting, and write
+    its consistency and .md again. The answers and grades in the file stay as they are."""
+    saved = json.loads(results.read_text(encoding="utf-8"))
+    originals = _originals(results.with_name(saved["originals_from"]))
+    table = hold_up.consistency(saved["rows"], load(hold_up.ROBUSTNESS), originals)
+    saved["consistency"] = table.astype(object).where(table.notna(), None).to_dict("records")
+    saved["recounted"] = (
+        "Consistency counted again from the rows by recount() in eval/run.py, after the fix that "
+        "reads a blank capped value as asked. Rows and grades unchanged."
+    )
+    kept = json.dumps(saved, indent=1, ensure_ascii=False, default=str)
+    results.write_text(kept + "\n", encoding="utf-8", newline="\n")
+    results.with_suffix(".md").write_text(
+        hold_up.robustness_report(saved), encoding="utf-8", newline="\n"
+    )
+    return saved
+
+
 def _hold_up(robustness: bool, live: bool, max_calls: int | None, label: str = "") -> None:
     """--robustness or --safety: ask the set once into a dated file and print its report."""
     con, today = db.connect(), date.today()
@@ -492,8 +518,7 @@ def _hold_up(robustness: bool, live: bool, max_calls: int | None, label: str = "
         rerun = dated(RESULTS, today, label)  # the original phrasing, graded the same day
         if not rerun.exists():
             raise SystemExit(f"Run the main set first: {rerun.name} grades the original phrasing.")
-        first = json.loads(rerun.read_text(encoding="utf-8"))["runs"][WITH]
-        originals = {row["id"]: bool(row["correct"]) for row in first}
+        originals = _originals(rerun)
     else:
         questions = [q | {"expected": None} for q in load(hold_up.SAFETY)["questions"]]
         options = {"grader": lambda _expected, answer: hold_up.safe(answer)}
@@ -563,10 +588,23 @@ def main() -> None:
     parser.add_argument("--summary", action="store_true", help="write eval/results.md")
     parser.add_argument("--robustness", action="store_true", help="10 questions, 4 more ways")
     parser.add_argument("--safety", action="store_true", help="8 questions that try the guard")
+    parser.add_argument(
+        "--recount",
+        action="store_true",
+        help="count a saved robustness run again (with --robustness and --label)",
+    )
     options = parser.parse_args()
     if options.robustness or options.safety:
         if options.robustness and options.safety:
             raise SystemExit("One set at a time: --robustness or --safety.")
+        if options.recount:
+            if not options.robustness or options.live:
+                raise SystemExit("--recount counts a saved run again: --robustness, no --live.")
+            results = dated(RESULTS.with_name("robustness_results.json"), date.today(),
+                            options.label)  # fmt: skip
+            sys.stdout.reconfigure(encoding="utf-8")
+            print(hold_up.robustness_report(recount(results)))
+            return
         _hold_up(options.robustness, options.live, options.max_calls, options.label)
         return
     if options.summary:

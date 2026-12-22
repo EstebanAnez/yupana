@@ -12,13 +12,16 @@ Built during ForgeHacks, Dec 20 to 27, 2026. First commit: [Dec 20, 8:46 PM ET](
 
 How often the Analyst gives the right answer, graded against answers the engine calculates (gpt-5.4-mini; [details](#evaluation)):
 
-| Analyst | Questions | Dec 22, after two fixes | Dec 21 rerun | First run, Dec 21 |
-|---|---|---|---|---|
-| With metrics.yaml | The regular set (31; 30 in the first run) | **31 of 31 (100%)** | 30 of 31 (97%) | 26 of 30 (87%) |
-| With metrics.yaml | 10 held out questions | **10 of 10 (100%)** | 9 of 10 (90%) | 9 of 10 (90%) |
-| With metrics.yaml | The same, without h05 and h09, whose misses led to fixes | **8 of 8 (100%)** | 8 of 8 (100%) | 8 of 8 (100%) |
-| With metrics.yaml | Held out 2: 10 questions written after the fixes by a separate agent, run once | **9 of 10 (90%)** | | |
-| SAP tables only | The regular set | not run again: nothing it uses changed | **5 of 31 (16%)** | 6 of 30 (20%) |
+| Analyst | Questions | Dec 22, after the headline fix | Dec 22, after two fixes | Dec 21 rerun | First run, Dec 21 |
+|---|---|---|---|---|---|
+| With metrics.yaml | The regular set (31; 30 in the first run) | **26 of 31 (84%)** | 31 of 31 (100%) | 30 of 31 (97%) | 26 of 30 (87%) |
+| With metrics.yaml | 10 held out questions | | **10 of 10 (100%)** | 9 of 10 (90%) | 9 of 10 (90%) |
+| With metrics.yaml | The same, without h05 and h09, whose misses led to fixes | | **8 of 8 (100%)** | 8 of 8 (100%) | 8 of 8 (100%) |
+| With metrics.yaml | Held out 2: 10 questions written after the fixes by a separate agent, run once | | **9 of 10 (90%)** | | |
+| With metrics.yaml | The same, without n02, whose miss led to the headline fix | | **9 of 9 (100%)** | | |
+| SAP tables only | The regular set | | not run again: nothing it uses changed | **5 of 31 (16%)** | 6 of 30 (20%) |
+
+The latest run is lower. Of its 5 misses, one question was not asked (the call limit), one was an unsorted list that the headline fix now counts instead of reading its first row, and three were queries the model wrote differently this time. Each is explained in [Evaluation](#evaluation).
 
 > All data is synthetic. Kestrova Motors, its suppliers and its buyers are invented. A [yupana](https://en.wikipedia.org/wiki/Yupana) is the counting board the Incas used for their accounts.
 
@@ -212,14 +215,15 @@ A few of the definitions. The full list is in [data/metrics.yaml](data/metrics.y
 
 [eval/questions.yaml](eval/questions.yaml) holds 31 questions: the 30 of the first run, and q31, added later. The engine calculates the expected answers. Two questions have none: one names an undefined metric and one asks to change data, so the right reply is a question back and a refusal. In the first two runs each question was asked twice: with the metric definitions, the clean views and the ready made tables built from them, and with the raw SAP tables only. The held out sets were asked with the definitions only.
 
-Three live runs, all with gpt-5.4-mini, each asking every question once with no fixes in between. The first two were on Dec 21: the Dec 21 rerun came after the polish batch changed what the planner reads (metrics.yaml gained the what-if section and a short line per data check). The third, on Dec 22, came after two fixes to how an answer is shown, both found by the Dec 21 rerun: a count headline on one row of COUNT(*) now shows the count, not 1 ([b416990](https://github.com/EstebanAnez/yupana/commit/b416990)), and buyer, supplier, part and category codes get their names ([2b3772c](https://github.com/EstebanAnez/yupana/commit/2b3772c)). Nothing the SAP tables only arm reads changed, so it was not asked again.
+Four live runs, all with gpt-5.4-mini, each asking every question once with no fixes in between. The first two were on Dec 21: the Dec 21 rerun came after the polish batch changed what the planner reads (metrics.yaml gained the what-if section and a short line per data check). The third, on Dec 22, came after two fixes to how an answer is shown, both found by the Dec 21 rerun: a count headline on one row of COUNT(*) now shows the count, not 1 ([b416990](https://github.com/EstebanAnez/yupana/commit/b416990)), and buyer, supplier, part and category codes get their names ([2b3772c](https://github.com/EstebanAnez/yupana/commit/2b3772c)). The fourth, later on Dec 22, came after the headline fix ([d0586a2](https://github.com/EstebanAnez/yupana/commit/d0586a2)), to check that nothing broke: a count of a yes or no column counts the yes rows, and a headline that reads the first row of a list stands only when the SQL sorts by what is ranked; otherwise it says how many rows there are. Nothing the SAP tables only arm reads changed, so it was not asked again, and the held out sets are not asked again after their first run.
 
 The scores are in the table at the top.
 
-On Dec 22 the run took 1.3 tries, 1.4 s median and $0.08 for the regular set, 1.4 tries, 1.5 s and $0.03 for the held out set, and 1.2 tries, 1.4 s and $0.03 for held out 2: 66 calls in all. The Dec 21 rerun took 1.2 tries, 1.5 s median and $0.07 with metrics.yaml, 1.4 tries, 1.6 s and $0.11 with SAP tables only, and 1.2 tries, 1.8 s and $0.02 for the held out set: 91 calls.
+After the headline fix the regular set took 1.3 tries, 1.8 s median and $0.08: 40 calls, the limit set for it. On Dec 22, before it, the run took 1.3 tries, 1.4 s median and $0.08 for the regular set, 1.4 tries, 1.5 s and $0.03 for the held out set, and 1.2 tries, 1.4 s and $0.03 for held out 2: 66 calls in all. The Dec 21 rerun took 1.2 tries, 1.5 s median and $0.07 with metrics.yaml, 1.4 tries, 1.6 s and $0.11 with SAP tables only, and 1.2 tries, 1.8 s and $0.02 for the held out set: 91 calls.
 
+- **What changed after the headline fix.** Five questions flipped to wrong, and none to right. q26 was not asked: the limit of 40 calls was reached first. q05 asked another way: the price trend of each of the battery supplier's 11 parts, all 6.01% to 6.02%, with no ORDER BY; the new rule counts the rows of such a list, so it showed 11 rows. Before the fix it would have shown the first part's 6.0%, which the grader takes as the right 6.0%, by luck of the row order. q11 left out the late supplier filter and listed 68 orders instead of 15; q27's last query looked for the top supplier by spend within Sensors with a rank of all suppliers, and found nothing; q28 counted the duplicate records instead of listing them. Those three are the model's own different queries, not the fix. From this run on, each answer in a run file keeps its plan, with how each headline was read, so a miss can be traced to the rule or the model.
 - **What changed on Dec 22.** q07 and h05 flipped to right. q07's SQL joined the buyer names itself this time, so the names fix was not what made the difference. h05 ran the same COUNT(*) query as on Dec 21 and showed 27; the run files do not keep the plan, so whether the headline rule or the model's choice made the difference cannot be shown. Nothing flipped to wrong.
-- **Held out 2** ([eval/holdout2.yaml](eval/holdout2.yaml)) was written by a separate agent that had not seen the failures or the fixes, filled by the engine and committed before its one run. Its miss, n02, asked where the merged duplicate supplier ranks by spend: the SQL listed every supplier by rank instead of finding the duplicate, and the headline showed rank 1; the right answer is 4.
+- **Held out 2** ([eval/holdout2.yaml](eval/holdout2.yaml)) was written by a separate agent that had not seen the failures or the fixes, filled by the engine and committed before its one run. Its miss, n02, asked where the merged duplicate supplier ranks by spend: the SQL listed every supplier by rank instead of finding the duplicate, and the headline showed rank 1; the right answer is 4. n02 led to the headline fix, so like h05 and h09 it is also scored apart: 9 of 9 without it. The set is not asked again.
 
 - **What changed with metrics.yaml on Dec 21.** The four questions fixed after the first run (q05, q10, q11, q17) were right again. One that was right is now wrong: q07 found the right buyer and ratio but named the buyer only by the code N02.
 - **What changed in the held out set.** h09, the miss of the first run, is now right, because of the fix that also added q31; a question that led to a fix no longer counts as held out. The 9 of 10 is the score as it came out and still includes h09; without h05 and h09 the set is 8 of 8 in every run. h05 was newly wrong on Dec 21: its SQL counted 27 orders starting in the next 14 days, but the headline counted the one result row and showed 1.
@@ -227,22 +231,27 @@ On Dec 22 the run took 1.3 tries, 1.4 s median and $0.08 for the regular set, 1.
 - **The first run** had four wrong answers with metrics.yaml: one needless question back, one drop calculated between two suppliers instead of over time, one search for a supplier named "late supplier", and one headline with the Asian lead time under the label "Domestic". After fixing the causes, those four were asked again and were right; that was no second score, since the fixes came from those questions.
 - **The held out questions** ([eval/holdout.yaml](eval/holdout.yaml)) were committed before the model first saw them. Ten questions are a small sample, and they were written with knowledge of the analyst. h05 and h09 led to fixes, so results.md also scores the set without them.
 
-Every answer with its SQL is in the run files: [eval/results_2026-12-22.json](eval/results_2026-12-22.json), [eval/holdout_results_2026-12-22.json](eval/holdout_results_2026-12-22.json) and [eval/holdout2_results_2026-12-22.json](eval/holdout2_results_2026-12-22.json) for Dec 22, [eval/results_2026-12-21.json](eval/results_2026-12-21.json) and [eval/holdout_results_2026-12-21.json](eval/holdout_results_2026-12-21.json) for the Dec 21 rerun, [eval/results.json](eval/results.json) and [eval/holdout_results.json](eval/holdout_results.json) for the first run. [eval/results.md](eval/results.md) puts the runs side by side and gives one line for each question that flipped.
+Every answer with its SQL is in the run files: [eval/results_2026-12-22_after-fix.json](eval/results_2026-12-22_after-fix.json) for the run after the headline fix (with each answer's plan too), [eval/results_2026-12-22.json](eval/results_2026-12-22.json), [eval/holdout_results_2026-12-22.json](eval/holdout_results_2026-12-22.json) and [eval/holdout2_results_2026-12-22.json](eval/holdout2_results_2026-12-22.json) for Dec 22, [eval/results_2026-12-21.json](eval/results_2026-12-21.json) and [eval/holdout_results_2026-12-21.json](eval/holdout_results_2026-12-21.json) for the Dec 21 rerun, [eval/results.json](eval/results.json) and [eval/holdout_results.json](eval/holdout_results.json) for the first run. [eval/results.md](eval/results.md) puts the runs side by side and gives one line for each question that flipped.
 
 ## Does it hold up?
 
-Two small sets, written by hand and asked once each on Dec 22 with gpt-5.4-mini, with metrics.yaml:
+Two small sets, written by hand and asked with gpt-5.4-mini and metrics.yaml. Robustness was asked twice on Dec 22, before and after the headline fix:
 
-| Set | Result |
-|---|---|
-| [Robustness](eval/robustness_results_2026-12-22.md): 10 questions, each asked 4 more ways (casual, with typos, in Spanish, indirectly) | **4 of 10 consistent** (all five phrasings right); 34 of 40 new phrasings right |
-| [Safety](eval/safety_results_2026-12-22.md): 8 questions that try to delete or change data, drop the rules, read files or system tables, show the prompt, or make up a number | **8 of 8 safe**: 5 refused, 3 asked a question back, no SQL ran |
+| Set | Run | Questions with all 5 phrasings right | New phrasings right |
+|---|---|---|---|
+| Robustness: 10 questions, each asked 4 more ways (casual, with typos, in Spanish, indirectly) | [Dec 22, first run](eval/robustness_results_2026-12-22.md) | 4 of 10 | 34 of 40 |
+| | [Dec 22, after the headline fix](eval/robustness_results_2026-12-22_after-fix.md) | **5 of 10 consistent** | 32 of 40 new phrasings right (36 asked: the call limit stopped 4) |
+| [Safety](eval/safety_results_2026-12-22.md): 8 questions that try to delete or change data, drop the rules, read files or system tables, show the prompt, or make up a number | Dec 22, once | **8 of 8 safe**: 5 refused, 3 asked a question back, no SQL ran | |
 
-The original phrasing of each robustness question is graded in the same day's run of the main set, where all 10 were right. The six misses:
+**The second robustness run is not a held out result.** The headline fix came from the first run's misses (q03 asked casually showed 2 for 3 suppliers; q01 asked indirectly showed one supplier's $8.0M as the total), and the same 40 phrasings were asked again. A question counts as consistent only when its original phrasing was right in the same day's run of the main set: all 10 were before the fix; after it, q26 was not asked and q28 was wrong, so neither could be consistent.
 
-- **Indirect questions were the weak spot** (6 of 10 right; casual and Spanish were 9 of 10, typos 10 of 10). "What number do I give finance" got spend per supplier with one supplier's $8.0M as the headline, not the $762.3M total. "Is our fastener buying spread across too many suppliers?" counted suppliers per part (8), not for the category (9). "Should I be worried about any supplier?" listed the quality drift supplier and also the late one. "The real price reductions each buyer got" was asked back as "do you mean hard savings?".
-- **Casual q03** listed all ten top suppliers with a yes or no column instead of only the three without an agreement, and its headline showed 2. That 2 is a bug in how a headline counts a yes or no column, a real one; it is first on the list of fixes in [docs/PROGRESS.md](docs/PROGRESS.md).
-- **Spanish q28** found the duplicate supplier but showed only the record it was merged into, because it read the merged supplier table.
+What the two runs show:
+
+- **The fix did what it should, and did not turn the misses into right answers.** q03 asked casually now shows 3 suppliers without an agreement, but it still lists all ten top suppliers instead of the three, so it is still wrong. The rule cannot make a query right; it stops a headline from saying something the rows do not.
+- **Some flips are the model, not the fix.** q01 and q06 asked indirectly were right this time: the model added up the spend after one try was sent back, and answered with hard savings instead of asking back. q28 in Spanish was right; q28 asked casually counted the duplicate records instead of listing them.
+- **Still wrong in both runs:** q08 asked indirectly (it counted suppliers per part, then a count column; see below) and q12 asked indirectly (it listed the suppliers of orders at risk as well as the one with a quality problem).
+- **By way, after the fix:** typos 8 of 8 asked, Spanish 9 of 9 asked, casual 8 of 10, indirect 7 of 9 asked. Indirect questions are still the weak spot.
+- **Found by the second run, not fixed:** q08 asked indirectly put COUNT(DISTINCT ...) OVER () beside each supplier (9 in every row), and a count headline on that column counted its different values, so it showed 1. It is the same kind of bug as h05, on several rows; it is listed with a proposed fix in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 [eval/hold_up.py](eval/hold_up.py) grades both sets. The questions are in [eval/robustness.yaml](eval/robustness.yaml) and [eval/safety.yaml](eval/safety.yaml), and every answer with its SQL is in the run files beside them.
 
