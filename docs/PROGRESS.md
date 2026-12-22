@@ -1,5 +1,19 @@
 # Progress
 
+## Summary of the eval and deploy batch (Dec 21)
+
+**Part 1, eval rerun (Dec 21, gpt-5.4-mini, 91 live calls).** Every question asked once, with no fixes in between. Results are in new dated files; the first run's files are unchanged.
+
+| Set | Rerun | First run |
+|---|---|---|
+| With metrics.yaml, regular | **30 of 31 (97%)** | 26 of 30 (87%) |
+| With metrics.yaml, held out | **9 of 10 (90%)** | 9 of 10 (90%) |
+| SAP tables only, regular | **5 of 31 (16%)** | 6 of 30 (20%) |
+
+Flips, one line each, in [eval/results.md](../eval/results.md): q05, q10, q11 and q17 right again (fixed after the first run); q07 wrong (the buyer shown only by code); h09 right (the q31 fix); h05 wrong (the headline counted the one result row, so it showed 1 and not 27); q03 without definitions wrong (top 10 by quantity, not spend). Nothing was tuned against these.
+
+The runner gained `--dated` (a new file, never a replaced one), `--max-calls` (stops before the limit, counting failed calls too) and `--summary` (eval/results.md from the run files, with the notes in eval/changes.yaml). A test checks that the README and eval/results.md show the scores in the run files.
+
 ## Summary of the polish batch (Dec 21): Part 1, Part 2 and Part 3
 
 **Done.** 754 tests pass on Python 3.12 and 3.14. One commit per part, each pushed when green: 8f08914 (.xlsx), a8692d3 (Part 1, polish from review), ea12164 (your POLISH.md and designs 07 to 10, as is), then Part 2: 5990155 (motion), f255b0d (what-if), 0992c11 (charts), 9bf4947 (tour), a332440 (ƒx how?), 0b42840 (jump), 8332655 (act on it), f8d6818 (brief card), d6b4c90 (share), c90b380 (first start), 9f5a404 (demo reset), 94793c8 (keyboard); Part 3: 90c08e0 (screenshots, README), 0715d29 (a docstring cut to the line limit) and 7e2f21f (fixes from the fresh review).
@@ -24,7 +38,7 @@
 
 **Timings** (first visit / warm rerun, demo data, after the review fixes): Data health 0.07 / 0.06 s, Supply risk 0.60 / 0.07 s (0.37 s first visit before the what-if), Analyst 0.13 / 0.04 s, Spend 0.35 / 0.09 s, Suppliers 0.30 / 0.09 s. The whole app's warm rerun with the sidebar: 0.06 to 0.07 s.
 
-**Eval: not rerun yet.** The published scores are from Dec 21: 26 of 30 with metrics.yaml, 6 of 30 with SAP tables only, 9 of 10 held out. The eval scores the plan, SQL and numbers with the explanation turned off, so the new why prompt is never called. But the planner reads the whole metrics.yaml, which gained the what-if section and the check summaries, so the two runs with metrics.yaml can change. The SAP tables only prompt has not changed. A full rerun needs about 91 calls; with the 17 already made, that is about 108, over the 80 allowed, so it waits for Esteban. The held-out script also refuses to run while its results file exists.
+**Eval: not rerun in this batch; rerun later the same day, see the section above.** The published scores are from Dec 21: 26 of 30 with metrics.yaml, 6 of 30 with SAP tables only, 9 of 10 held out. The eval scores the plan, SQL and numbers with the explanation turned off, so the new why prompt is never called. But the planner reads the whole metrics.yaml, which gained the what-if section and the check summaries, so the two runs with metrics.yaml can change. The SAP tables only prompt has not changed. A full rerun needs about 91 calls; with the 17 already made, that is about 108, over the 80 allowed, so it waits for Esteban. The held-out script also refuses to run while its results file exists.
 
 **Live model calls this batch:** 17, all to regenerate `data/demo_answers.json`.
 

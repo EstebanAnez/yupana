@@ -1,0 +1,294 @@
+{
+ "model": "gpt-5.4-mini",
+ "as_of": "2026-12-20",
+ "runs": {
+  "With metrics.yaml": [
+   {
+    "id": "h01",
+    "question": "Which buyer had the most maverick spend in the last 12 months?",
+    "correct": true,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 2.6,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "Top buyer",
+      "N05"
+     ],
+     [
+      "Maverick spend",
+      "$2.1M"
+     ]
+    ],
+    "sql": "SELECT\n  ekgrp AS buyer,\n  SUM(spend) AS maverick_spend\nFROM maverick_lines\nWHERE\n  bedat > as_of() - INTERVAL '12' MONTH AND bedat <= as_of()\nGROUP BY\n  1\nORDER BY\n  maverick_spend DESC\nLIMIT 1",
+    "rows": [
+     {
+      "buyer": "N05",
+      "maverick_spend": "2106788.1399999997"
+     }
+    ]
+   },
+   {
+    "id": "h02",
+    "question": "How much did we spend on battery cells and modules from January to June 2026?",
+    "correct": true,
+    "kind": "answer",
+    "tries": 2,
+    "seconds": 3.5,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [
+     "Read spend from vendor_facts or spend_lines, where it is ready made."
+    ],
+    "message": "",
+    "headlines": [
+     [
+      "Spend",
+      "$56.6M"
+     ]
+    ],
+    "sql": "SELECT\n  SUM(spend) AS spend\nFROM spend_lines\nWHERE\n  MATKL = 'BATT'\n  AND BEDAT >= CAST('2026-01-01' AS DATE)\n  AND BEDAT < CAST('2026-07-01' AS DATE)",
+    "rows": [
+     {
+      "spend": "56610784.139999986"
+     }
+    ]
+   },
+   {
+    "id": "h03",
+    "question": "What share of order lines from Mexican suppliers arrived on time in the last 12 months?",
+    "correct": true,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 2.6,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "On-time share",
+      "93.9%"
+     ]
+    ],
+    "sql": "SELECT\n  AVG(CAST(on_time AS INT)) AS on_time_share\nFROM receipt_lines\nWHERE\n  region = 'Mexico'\n  AND received_on > as_of() - INTERVAL '12' MONTH\n  AND received_on <= as_of()",
+    "rows": [
+     {
+      "on_time_share": "0.9386138613861386"
+     }
+    ]
+   },
+   {
+    "id": "h04",
+    "question": "Which three suppliers had the least predictable lead times over the last 12 months? Start with the least predictable.",
+    "correct": true,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 2.6,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "Least predictable supplier",
+      "Bluefern Safety Products Co."
+     ],
+     [
+      "Lead time variability",
+      "0.2"
+     ]
+    ],
+    "sql": "SELECT\n  LIFNR AS supplier,\n  vendor_name,\n  lead_time_variability\nFROM vendor_facts\nORDER BY\n  lead_time_variability DESC,\n  spend_12m DESC,\n  vendor_name\nLIMIT 3",
+    "rows": [
+     {
+      "supplier": "100810",
+      "vendor_name": "Bluefern Safety Products Co.",
+      "lead_time_variability": "0.1882377275935245"
+     },
+     {
+      "supplier": "100288",
+      "vendor_name": "Foldwright Packaging Inc.",
+      "lead_time_variability": "0.17980164541639085"
+     },
+     {
+      "supplier": "100116",
+      "vendor_name": "Kraftmoor Box Company LLC",
+      "lead_time_variability": "0.17740892138319803"
+     }
+    ]
+   },
+   {
+    "id": "h05",
+    "question": "How many production orders start in the next 14 days?",
+    "correct": false,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 1.1,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "Production orders",
+      "1"
+     ]
+    ],
+    "sql": "SELECT\n  COUNT(*) AS order_count\nFROM order_risk AS o\nWHERE\n  o.GSTRP >= as_of() AND o.GSTRP < as_of() + INTERVAL '14' DAY",
+    "rows": [
+     {
+      "order_count": "27"
+     }
+    ]
+   },
+   {
+    "id": "h06",
+    "question": "Which part has the fewest days of stock left?",
+    "correct": true,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 1.3,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "Fewest days left",
+      "4.1 days"
+     ]
+    ],
+    "sql": "SELECT\n  MATNR AS material,\n  material_name,\n  stock_cover_days\nFROM stock_facts\nORDER BY\n  stock_cover_days ASC\nLIMIT 1",
+    "rows": [
+     {
+      "material": "HARN-0001",
+      "material_name": "Premium audio harness 14 speaker",
+      "stock_cover_days": "4.109589041095891"
+     }
+    ]
+   },
+   {
+    "id": "h07",
+    "question": "Which category had the highest defect rate over the last 6 months?",
+    "correct": true,
+    "kind": "answer",
+    "tries": 2,
+    "seconds": 2.0,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [
+     "\"defect rate\" means the metric defect_ppm. Answer the question with it, unless another word in the question names a measure that is not defined."
+    ],
+    "message": "",
+    "headlines": [
+     [
+      "Highest defect rate",
+      "3,889"
+     ]
+    ],
+    "sql": "SELECT\n  category_name AS category,\n  SUM(rejected_qty) * 1000000.0 / SUM(LOSMENGE) AS defect_ppm\nFROM inspection_lots\nWHERE\n  BUDAT > as_of() - INTERVAL '6' MONTH AND BUDAT <= as_of()\nGROUP BY\n  category_name\nORDER BY\n  defect_ppm DESC\nLIMIT 1",
+    "rows": [
+     {
+      "category": "Wiring harnesses",
+      "defect_ppm": "3889.4726583066904"
+     }
+    ]
+   },
+   {
+    "id": "h08",
+    "question": "Which supplier had the most rejected pieces in the last 12 months? I mean the number of pieces, not the rate.",
+    "correct": true,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 1.3,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "Most rejected pieces",
+      "3,105"
+     ]
+    ],
+    "sql": "SELECT\n  l.LIFNR AS supplier_id,\n  l.vendor_name AS supplier,\n  SUM(l.rejected_qty) AS rejected_pieces\nFROM inspection_lots AS l\nWHERE\n  l.BUDAT > as_of() - INTERVAL '12' MONTH AND l.BUDAT <= as_of()\nGROUP BY\n  l.LIFNR,\n  l.vendor_name\nORDER BY\n  rejected_pieces DESC\nLIMIT 1",
+    "rows": [
+     {
+      "supplier_id": "100538",
+      "supplier": "Threadwell Bolt & Nut Inc.",
+      "rejected_pieces": "3105.0"
+     }
+    ]
+   },
+   {
+    "id": "h09",
+    "question": "How many purchase order lines from the last 12 months have no promised delivery date?",
+    "correct": true,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 1.2,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "Missing promised dates",
+      "23"
+     ]
+    ],
+    "sql": "SELECT\n  COUNT(*) AS missing_promised_date_lines\nFROM flagged_records\nWHERE\n  check_name = 'missing_schedule_line'\n  AND BEDAT > as_of() - INTERVAL '12' MONTH\n  AND BEDAT <= as_of()",
+    "rows": [
+     {
+      "missing_promised_date_lines": "23"
+     }
+    ]
+   },
+   {
+    "id": "h10",
+    "question": "Which supplier has the most goods receipts dated before the purchase order, in all the data we have?",
+    "correct": true,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 1.5,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "Most flagged supplier",
+      "Tornillos del Bajio Alto S.A. de C.V."
+     ],
+     [
+      "Flagged receipts",
+      "3"
+     ]
+    ],
+    "sql": "WITH flagged AS (\n  SELECT\n    lifnr,\n    vendor_name,\n    COUNT(*) AS flagged_receipts\n  FROM flagged_records\n  WHERE\n    check_name = 'gr_before_po'\n  GROUP BY\n    lifnr,\n    vendor_name\n)\nSELECT\n  lifnr,\n  vendor_name,\n  flagged_receipts\nFROM flagged\nORDER BY\n  flagged_receipts DESC,\n  lifnr\nLIMIT 1",
+    "rows": [
+     {
+      "LIFNR": "100760",
+      "vendor_name": "Tornillos del Bajio Alto S.A. de C.V.",
+      "flagged_receipts": "3"
+     }
+    ]
+   }
+  ]
+ },
+ "cost": {
+  "With metrics.yaml": {
+   "calls": 12,
+   "new": 1872,
+   "cached": 125952,
+   "output": 2320,
+   "usd": 0.0212904
+  }
+ },
+ "asks": 12
+}

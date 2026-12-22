@@ -1,5 +1,7 @@
 """The evaluation: expected answers from the engine, and a grader that is not easy to please."""
 
+import json
+
 import pandas as pd
 import pytest
 import yaml
@@ -213,3 +215,74 @@ def test_right_answers_pass(wanted, given):
 @pytest.mark.parametrize(("wanted", "given"), WRONG)
 def test_wrong_answers_fail(wanted, given):
     assert not grade(wanted, given)
+
+
+# -------------------------------------------------------------------- reruns
+
+
+def test_a_capped_model_stops_before_the_limit_and_counts_failed_calls():
+    def reply(system, messages, schema):
+        if messages == ["boom"]:
+            raise LLMError("busy")
+        return "ok"
+
+    capped = runner.Capped(FakeLLM(reply), 2)
+    assert capped.ask("", ["hi"], None) == "ok"
+    with pytest.raises(LLMError):
+        capped.ask("", ["boom"], None)
+    with pytest.raises(runner.CallBudgetSpent):
+        capped.ask("", ["hi"], None)
+    assert capped.calls == 2 and len(capped.model.calls) == 2, "the third call never left"
+
+
+def test_a_dated_rerun_never_replaces_a_file(tmp_path, monkeypatch):
+    from datetime import date
+
+    monkeypatch.setattr(runner, "HOLDOUT_RESULTS", tmp_path / "holdout_results.json")
+    (tmp_path / "holdout_results.json").write_text("{}")
+    today = runner.dated(runner.HOLDOUT_RESULTS, date.today())
+    assert today.name == f"holdout_results_{date.today().isoformat()}.json"
+    today.write_text("{}")
+    monkeypatch.setattr(runner.llm, "from_env", lambda: pytest.fail("no model may be asked"))
+    monkeypatch.setattr("sys.argv", ["run", "--live", "--holdout", "--dated"])
+    with pytest.raises(SystemExit, match="never replaces"):
+        runner.main()
+    assert (tmp_path / "holdout_results.json").read_text() == "{}"
+
+
+def _saved(marks: dict[str, bool], model="m") -> dict:
+    rows = [{"id": k, "question": k, "correct": v, "tries": 1, "seconds": 1.0} for k, v in
+            marks.items()]  # fmt: skip
+    return {"model": model, "as_of": "2026-12-20", "runs": {WITH: rows}, "cost": {}}
+
+
+def test_the_summary_comes_from_the_files_and_names_each_flip(tmp_path):
+    first = _saved({"q01": True, "q02": False}) | {"added": {"q03": {"correct": True}}}
+    rerun = _saved({"q01": False, "q02": True, "q03": True})
+    (tmp_path / "results.json").write_text(json.dumps(first))
+    (tmp_path / "results_2026-12-21.json").write_text(json.dumps(rerun))
+    (tmp_path / "results_notes.json").write_text("{}")  # not a run: left out
+    text = runner.summary(tmp_path, {f"{WITH}/q01": "It read the wrong view."})
+    assert "**1 of 2 (50%)**" in text and "**2 of 3 (67%)**" in text
+    assert f"| q01 | {WITH} | ✓ → ✗ | It read the wrong view. |" in text
+    assert f"| q02 | {WITH} | ✗ → ✓ |  |" in text and "| q03 |" not in text.split("## Reg")[0]
+    assert "latest run (results_2026-12-21.json)" in text
+
+
+def test_the_readme_and_results_md_show_the_scores_in_the_run_files():
+    from pathlib import Path
+
+    folder = Path(runner.RESULTS).parent
+    readme = (folder.parent / "README.md").read_text(encoding="utf-8")
+    summary = (folder / "results.md").read_text(encoding="utf-8")
+    notes = yaml.safe_load((folder / "changes.yaml").read_text(encoding="utf-8"))
+    assert summary == runner.summary(folder, notes), "run: uv run python -m eval.run --summary"
+    for name, saved in runner._runs(folder):
+        for rows in saved["runs"].values():
+            assert f"**{runner._score(rows)}**" in summary, name
+    latest = {}
+    for name, saved in runner._runs(folder):
+        latest[name.removesuffix(".json").split("_2")[0]] = saved  # oldest first: the last stays
+    for saved in latest.values():
+        for rows in saved["runs"].values():
+            assert f"**{runner._score(rows)}**" in readme

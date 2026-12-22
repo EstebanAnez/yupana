@@ -4,6 +4,9 @@
     uv run python -m eval.run --live                 the real model from .env: costs money
     uv run python -m eval.run --live --only q07 q11  asks these again, after a fix in the analyst
     uv run python -m eval.run --live --holdout       the 10 held out questions, only once
+    uv run python -m eval.run --live --dated         a rerun into results_<today>.json, beside
+                                                     the earlier files, which it never changes
+    uv run python -m eval.run --summary              eval/results.md from every run's file
 
 A live run keeps every answer in eval/results.json and writes eval/results.md. Asking again never
 replaces the first result: both are shown. A question written after the first run stands apart.
@@ -13,8 +16,10 @@ import argparse
 import json
 import re
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -227,6 +232,32 @@ def run_live(con, model: llm.LLM, questions: list[dict], with_definitions: bool)
     return rows.reset_index(drop=True)
 
 
+class CallBudgetSpent(BaseException):
+    """Raised before a call that would go over --max-calls. A BaseException, so that the
+    per-question safety net in run() does not swallow it and the whole run stops."""
+
+
+class Capped:
+    """A model that refuses to make more than `limit` calls. Every ask counts, even one that ends
+    in a provider error, because it still reached the provider."""
+
+    def __init__(self, model: llm.LLM, limit: int):
+        self.model, self.limit, self.calls = model, limit, 0
+        self.lock = threading.Lock()
+
+    def __getattr__(self, name):  # usage, models
+        return getattr(self.model, name)
+
+    def ask(self, system, messages, schema, smart=False):
+        with self.lock:
+            if self.calls >= self.limit:
+                raise CallBudgetSpent(
+                    f"Stopped before call {self.calls + 1}: the limit is reached."
+                )
+            self.calls += 1
+        return self.model.ask(system, messages, schema, smart)
+
+
 def cost(usage: list[llm.Tokens]) -> dict:
     """Tokens of all calls and what they cost at list prices, or None for an unknown model."""
     total = {"calls": len(usage), "new": 0, "cached": 0, "output": 0, "usd": 0.0}
@@ -288,11 +319,14 @@ def report(saved: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _live(con, questions: list[dict], as_of, only: list[str], arms: tuple[str, ...]) -> dict:
+def _live(con, questions: list[dict], as_of, only: list[str], arms: tuple[str, ...],
+          max_calls: int | None = None) -> dict:  # fmt: skip
     try:
         model = llm.from_env()
     except llm.NoKey as error:
         raise SystemExit(str(error)) from error
+    if max_calls is not None:
+        model = Capped(model, max_calls)
     if only:
         saved = json.loads(RESULTS.read_text(encoding="utf-8"))
         asked_first = {row["id"] for row in saved["runs"][WITH]}
@@ -315,7 +349,71 @@ def _live(con, questions: list[dict], as_of, only: list[str], arms: tuple[str, .
         first = len(model.usage)
         saved["runs"][name] = run_live(con, model, questions, name == WITH).to_dict("records")
         saved["cost"][name] = cost(model.usage[first:])
+    if isinstance(model, Capped):
+        saved["asks"] = model.calls  # every call made, including any that ended in an error
     return saved
+
+
+def dated(results: Path, day: date) -> Path:
+    """results_2026-12-21.json beside results.json: a rerun never replaces an earlier file."""
+    return results.with_name(f"{results.stem}_{day.isoformat()}.json")
+
+
+def _runs(folder: Path) -> list[tuple[str, dict]]:
+    """Every saved run, oldest first: (file name, saved)."""
+    found = []
+    for stem in ("results", "holdout_results"):
+        for file in sorted(folder.glob(f"{stem}*.json")):
+            if re.fullmatch(rf"{stem}(_\d{{4}}-\d{{2}}-\d{{2}})?\.json", file.name):
+                found.append((file.name, json.loads(file.read_text(encoding="utf-8"))))
+    return found
+
+
+def _score(rows: list[dict]) -> str:
+    right = sum(bool(row["correct"]) for row in rows)
+    return f"{right} of {len(rows)} ({right / len(rows):.0%})" if rows else "–"
+
+
+def summary(folder: Path = RESULTS.parent, notes: dict[str, str] | None = None) -> str:
+    """eval/results.md: each run's scores side by side, the questions whose result flipped
+    between the first run and the latest, then the latest run per question. Written from the
+    saved files only, so no score is typed in by hand. `notes` explain a flip, by question id."""
+    runs, notes = _runs(folder), notes or {}
+    regular = [(name, saved) for name, saved in runs if name.startswith("results")]
+    held = [(name, saved) for name, saved in runs if name.startswith("holdout")]
+    lines = ["# Evaluation results", "", "Written by `uv run python -m eval.run --summary` from "
+             "the files named below. Every run is kept; a rerun goes to a new dated file.", "",
+             "| Set | Run | File | Model | Correct |", "|---|---|---|---|---|"]  # fmt: skip
+    for title, group in (("Regular", regular), ("Held out", held)):
+        for i, (name, saved) in enumerate(group):
+            label = "first run" if i == 0 else "rerun"
+            for arm, rows in saved["runs"].items():
+                count = f"{title}, {arm}, {len(rows)} questions"
+                lines.append(f"| {count} | {label} | [{name}]({name}) | {saved['model']} "
+                             f"| **{_score(rows)}** |")  # fmt: skip
+    flips = []
+    for group in (regular, held):
+        if len(group) < 2:
+            continue
+        (_, first), (_, latest) = group[0], group[-1]
+        for arm, rows in latest["runs"].items():
+            before = {row["id"]: row["correct"] for row in first["runs"].get(arm, [])}
+            before |= {k: row["correct"] for k, row in first.get("added", {}).items()
+                       if arm == WITH}  # fmt: skip
+            for row in rows:
+                if row["id"] in before and bool(before[row["id"]]) != bool(row["correct"]):
+                    turn = "✗ → ✓" if row["correct"] else "✓ → ✗"
+                    note = notes.get(f"{arm}/{row['id']}", "")
+                    flips.append(f"| {row['id']} | {arm} | {turn} | {note} |")
+    if flips:
+        lines += ["", "## What changed", "",
+                  "Questions whose result flipped between the first run and the rerun.", "",
+                  "| Question | Set | Result | Why |", "|---|---|---|---|", *flips]  # fmt: skip
+    for title, group in (("Regular questions", regular), ("Held out questions", held)):
+        if group:
+            name, saved = group[-1]
+            lines += ["", f"## {title}, latest run ({name})", "", report(saved).rstrip()]
+    return "\n".join(lines) + "\n"
 
 
 def main() -> None:
@@ -323,13 +421,31 @@ def main() -> None:
     parser.add_argument("--live", action="store_true", help="use the real model (costs money)")
     parser.add_argument("--only", nargs="+", default=[], metavar="ID", help="ask these again")
     parser.add_argument("--holdout", action="store_true", help="the held out questions, once")
+    parser.add_argument("--dated", action="store_true", help="a rerun into a new dated file")
+    parser.add_argument("--max-calls", type=int, help="stop before going over this many calls")
+    parser.add_argument("--summary", action="store_true", help="write eval/results.md")
     options = parser.parse_args()
+    if options.summary:
+        notes_file = RESULTS.with_name("changes.yaml")
+        notes = (
+            yaml.safe_load(notes_file.read_text(encoding="utf-8")) if notes_file.exists() else {}
+        )
+        RESULTS.with_suffix(".md").write_text(summary(RESULTS.parent, notes or {}),
+                                              encoding="utf-8", newline="\n")  # fmt: skip
+        print(f"Saved {RESULTS.with_suffix('.md')}")
+        return
     if options.holdout and options.only:
         raise SystemExit("Held out questions are never asked again.")
-    if options.holdout and options.live and HOLDOUT_RESULTS.exists():
+    if options.dated and options.only:
+        raise SystemExit("A dated rerun asks every question; --only adds to results.json.")
+    results = HOLDOUT_RESULTS if options.holdout else RESULTS
+    if options.dated:
+        results = dated(results, date.today())
+        if results.exists():
+            raise SystemExit(f"{results} exists already, and a run never replaces a file.")
+    elif options.holdout and options.live and HOLDOUT_RESULTS.exists():
         raise SystemExit(f"The held out questions were asked already: {HOLDOUT_RESULTS}")
     arms = (WITH,) if options.holdout else (WITH, WITHOUT)
-    results = HOLDOUT_RESULTS if options.holdout else RESULTS
     document, con = load(HOLDOUT if options.holdout else FILE), db.connect()
     as_of = con.execute("SELECT as_of()").fetchall()[0][0]
     if document.get("as_of") != as_of:
@@ -340,7 +456,10 @@ def main() -> None:
         )
     questions = document["questions"]
     if options.live:
-        saved = _live(con, questions, as_of, options.only, arms)
+        try:
+            saved = _live(con, questions, as_of, options.only, arms, options.max_calls)
+        except CallBudgetSpent as error:
+            raise SystemExit(f"{error} Nothing was saved.") from None
     else:
         model = reference.fake_llm(questions)
         saved = {"model": "none, reference plans", "as_of": str(as_of), "cost": {}, "runs": {
@@ -371,6 +490,8 @@ def main() -> None:
         results.write_text(kept + "\n", encoding="utf-8", newline="\n")
         results.with_suffix(".md").write_text(text, encoding="utf-8", newline="\n")
         print(f"Saved {results} and its .md file. Cost: {saved['cost']}")
+        if options.live:
+            print("Calls made:", saved.get("asks", "not counted, no --max-calls"))
 
 
 if __name__ == "__main__":

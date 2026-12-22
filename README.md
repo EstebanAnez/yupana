@@ -150,20 +150,23 @@ A few of the definitions. The full list is in [data/metrics.yaml](data/metrics.y
 
 [eval/questions.yaml](eval/questions.yaml) holds 31 questions: the 30 of the first run, and q31, added later. The engine calculates the expected answers. Two questions have none: one names an undefined metric and one asks to change data, so the right reply is a question back and a refusal. Each question is asked twice: with the metric definitions, the clean views and the ready made tables built from them, and with the raw SAP tables only.
 
-Live runs on Dec 21, 2026 with gpt-5.4-mini for every question:
+Two live runs, both on Dec 21, 2026, with gpt-5.4-mini. The rerun came after the polish batch changed what the planner reads: metrics.yaml gained the what-if section and a short line per data check. It asked every question once, with no fixes in between.
 
-| Analyst | Questions | Correct | Average tries | Median time | Cost |
-|---|---|---|---|---|---|
-| With metrics.yaml | The 30 questions, first run, before any fix | **26 of 30 (87%)** | 1.3 | 1.8 s | $0.09 |
-| With metrics.yaml | 10 held out questions, written after the fixes | **9 of 10 (90%)** | 1.7 | 3.5 s | $0.04 |
-| SAP tables only | The 30 questions, first run | **6 of 30 (20%)** | 1.2 | 1.4 s | $0.06 |
+| Analyst | Questions | Rerun, Dec 21 | First run, Dec 21 |
+|---|---|---|---|
+| With metrics.yaml | The regular set (31 in the rerun, 30 in the first run) | **30 of 31 (97%)** | 26 of 30 (87%) |
+| With metrics.yaml | 10 held out questions | **9 of 10 (90%)** | 9 of 10 (90%) |
+| SAP tables only | The regular set | **5 of 31 (16%)** | 6 of 30 (20%) |
 
-- **Without definitions**, the model mostly asks back: 19 of its 24 misses are questions such as "what counts as maverick spend?". The other 5 are wrong results that look fine, such as a supplier ranking with a duplicate record left unmerged.
-- **With definitions**, four answers were wrong: one needless question back, one drop calculated between two suppliers instead of over time, one search for a supplier named "late supplier", and one headline with the Asian lead time under the label "Domestic".
-- **After fixing the causes**, those four were asked again and all were right, for $0.02 more. That is no second score: the fixes came from these questions, and the other 26 were not asked again.
-- **The held out questions** ([eval/holdout.yaml](eval/holdout.yaml)) were committed before the model saw them and asked once, with the analyst unchanged since the fixes. One failed: asked how many order lines have no promised delivery date, the analyst looked in the receipts instead of the data health results, its checks refused the plan three times, and it said that it could not answer. It showed no wrong number. That cause was fixed later, and the question is now q31 of the regular set, where it is right. The 9 of 10 stays, because a question that led to a fix is no longer held out. Ten questions are a small sample, and they were written with knowledge of the analyst.
+The rerun took 1.2 tries, 1.5 s median and $0.07 with metrics.yaml, 1.4 tries, 1.6 s and $0.11 with SAP tables only, and 1.2 tries, 1.8 s and $0.02 for the held out set: 91 calls in all.
 
-Every answer with its SQL is in [eval/results.json](eval/results.json) and [eval/holdout_results.json](eval/holdout_results.json), the list per question in [eval/results.md](eval/results.md) and [eval/holdout_results.md](eval/holdout_results.md).
+- **What changed with metrics.yaml.** The four questions fixed after the first run (q05, q10, q11, q17) were right again. One that was right is now wrong: q07 found the right buyer and ratio but named the buyer only by the code N02.
+- **What changed in the held out set.** h09, the miss of the first run, is now right, because of the fix that also added q31; a question that led to a fix no longer counts as held out. h05 is newly wrong: its SQL counted 27 orders starting in the next 14 days, but the headline counted the one result row and showed 1.
+- **Without definitions**, the model mostly asks back or answers wrong: of 26 misses, 11 are questions back such as "what counts as maverick spend?", 14 are wrong results that look fine, and 1 was refused by the checks. q03 flipped to wrong: it ranked the top 10 suppliers by quantity, not spend.
+- **The first run** had four wrong answers with metrics.yaml: one needless question back, one drop calculated between two suppliers instead of over time, one search for a supplier named "late supplier", and one headline with the Asian lead time under the label "Domestic". After fixing the causes, those four were asked again and were right; that was no second score, since the fixes came from those questions.
+- **The held out questions** ([eval/holdout.yaml](eval/holdout.yaml)) were committed before the model first saw them. Ten questions are a small sample, and they were written with knowledge of the analyst. The h05 miss above is not fixed in this batch, so the score is not tuned against it.
+
+Every answer with its SQL is in the run files: [eval/results_2026-12-21.json](eval/results_2026-12-21.json) and [eval/holdout_results_2026-12-21.json](eval/holdout_results_2026-12-21.json) for the rerun, [eval/results.json](eval/results.json) and [eval/holdout_results.json](eval/holdout_results.json) for the first run. [eval/results.md](eval/results.md) puts the runs side by side and gives one line for each question that flipped.
 
 ## Run it
 
@@ -182,7 +185,7 @@ The generate step is optional: the app generates its data on first start if ther
 ```bash
 bash scripts/check.sh                 # lint and all tests, no network needed
 uv run python -m eval.run             # checks the evaluation itself, no key needed
-uv run python -m eval.run --live      # real model, 60 to 180 calls, about $0.15 with gpt-5.4-mini
+uv run python -m eval.run --live --dated --max-calls 110   # real model, about 80 to 110 calls, about $0.20 with gpt-5.4-mini; a new dated file
 uv run python -m sheets.export        # Google Sheets workbook (setup: docs/SHEETS_SETUP.md)
 uv run python -m sheets.verify        # reads the Check tab back, fails on any FALSE
 uv run playwright install chromium --only-shell && uv run python scripts/screenshots.py  # pictures
