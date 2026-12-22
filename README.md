@@ -100,6 +100,18 @@ Also in the sidebar: Jump to anything (orders, purchase orders, suppliers; press
 
 All pictures: 1440 px wide, data as of Dec 20, 2026, taken with `uv run python scripts/screenshots.py`.
 
+## Why it matters
+
+- 70% of 300 manufacturers surveyed use supply chain planning that relies on spreadsheets and manual processes ([Plex](https://plex.rockwellautomation.com/en-us/blog/how-do-300-manufacturers-feel-about-supply-chain-planning.html)).
+- Close to three-quarters of supply chain functions rely on spreadsheets for planning ([McKinsey](https://www.mckinsey.com/capabilities/operations/our-insights/to-improve-your-supply-chain-modernize-your-supply-chain-it)).
+
+The question "Which builds next month are at risk, and why?" shows the difference:
+
+| | How it is answered |
+|---|---|
+| **Before** | Export the tables, join them with lookups, find the duplicate supplier, fix the per-100 prices |
+| **After** | One page that is already checked, with the reasons and the source of each number |
+
 ## Architecture
 
 ![How Yupana works: SAP tables, data checks, clean views, the engine with metrics.yaml, the Analyst's checked steps, and the pages and workbook](docs/architecture.png)
