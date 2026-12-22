@@ -2,6 +2,8 @@
 
 import hashlib
 import os
+import threading
+import uuid
 from contextlib import suppress
 from pathlib import Path
 
@@ -14,6 +16,11 @@ from engine.config import definitions, param
 RAW_TABLES = (
     "LFA1 T024 MARA T023T EKKO EKPO EINA_EINE EKET EKBE MARD AFKO RESB QALS STD_COST PRICE_EVENTS"
 ).split()
+
+# One build at a time inside a server process: sessions that start together wait for it. Other
+# processes build into drafts of their own, and the first complete file renamed into place wins.
+_BUILD = threading.Lock()
+_LOCKDOWN = threading.Lock()  # one session at a time locks a shared database down
 
 # Tables whose LIFNR must point at the golden record after duplicates are merged.
 VENDOR_TABLES = ("EKKO", "EINA_EINE", "QALS", "PRICE_EVENTS")
@@ -82,6 +89,9 @@ def build(raw_dir: Path = RAW_DIR, answers: bool = True) -> Path:
 
     The file name carries a hash of the engine code, the definitions and the data files, so a change
     makes a new file instead of touching one that a running app has open (Windows refuses that).
+
+    Safe when several sessions or processes start at once: an existing file is always complete,
+    since a build writes a draft of its own and renames it into place in one step, and it is reused.
     """
     raw_dir = Path(raw_dir).resolve()
     if not (raw_dir / "_meta.parquet").exists():
@@ -100,27 +110,46 @@ def build(raw_dir: Path = RAW_DIR, answers: bool = True) -> Path:
     key = f"{duckdb.__version__}{answers}{stamps}{script}{definitions()}{code}"
     digest = hashlib.sha256(key.encode()).hexdigest()[:12]
     path = raw_dir / f"yupana_{digest}.duckdb"
-    if not path.exists():
-        draft = path.with_suffix(f".{os.getpid()}.tmp")
+    if path.exists():
+        return path
+    with _BUILD:
+        if not path.exists():  # another session may have built it while this one waited
+            _write(path, script, answers)
+    return path
+
+
+def _write(path: Path, script: str, answers: bool) -> None:
+    """Build into a draft no other build uses, then rename it into place in one step."""
+    draft = path.with_name(f"{path.stem}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
+    try:
         with duckdb.connect(str(draft)) as con:
             con.execute(f"BEGIN;\n{script};\nCOMMIT")
             if answers:
                 metric_tables.create(con)
-        os.replace(draft, path)
-        for old in raw_dir.glob("yupana_*.duckdb"):
-            if old != path:
-                with suppress(PermissionError):  # still open in a running app
-                    old.unlink()
-    return path
+        try:
+            os.replace(draft, path)
+        except PermissionError:  # Windows: another process put the same file in place and has
+            if not path.exists():  # it open, so that one is used
+                raise
+    finally:
+        for leftover in (draft, draft.with_name(f"{draft.name}.wal")):
+            with suppress(FileNotFoundError, PermissionError):
+                leftover.unlink()
+    for old in path.parent.glob("yupana_*.duckdb"):
+        if old != path:
+            with suppress(PermissionError, FileNotFoundError):  # still open in a running app
+                old.unlink()
 
 
 def connect(raw_dir: Path = RAW_DIR, answers: bool = True) -> duckdb.DuckDBPyConnection:
     """Read only connection. It can read the generated parquet files and nothing else on disk."""
     con = duckdb.connect(str(build(raw_dir, answers)), read_only=True)
-    # DuckDB shares one database per file inside a process, so it may be locked down already.
-    if con.execute("SELECT current_setting('lock_configuration')").fetchall()[0][0]:
-        return con
-    con.execute("SET allowed_directories = [$dir]", {"dir": Path(raw_dir).resolve().as_posix()})
-    con.execute("SET enable_external_access = false")
-    con.execute("SET lock_configuration = true")
+    # DuckDB shares one database per file inside a process, so it may be locked down already, or
+    # being locked down by a session that connected at the same moment.
+    with _LOCKDOWN:
+        if con.execute("SELECT current_setting('lock_configuration')").fetchall()[0][0]:
+            return con
+        con.execute("SET allowed_directories = [$dir]", {"dir": Path(raw_dir).resolve().as_posix()})
+        con.execute("SET enable_external_access = false")
+        con.execute("SET lock_configuration = true")
     return con
