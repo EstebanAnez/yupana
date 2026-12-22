@@ -133,3 +133,22 @@ def test_a_data_date_that_is_no_date_falls_back_to_the_demo_date_with_one_warnin
     warned = [r for r in caplog.records if r.levelname == "WARNING"]
     assert len(warned) == 1 and pinned in warned[0].getMessage()
     assert "2026-12-20" in warned[0].getMessage()
+
+
+def test_the_backup_host_runs_the_same_app_with_uv_and_holds_no_secret():
+    """render.yaml (docs/BACKUP_HOST.md): the lock, the start command, a key Render asks for."""
+    import yaml
+
+    root = Path(__file__).resolve().parent.parent
+    (service,) = yaml.safe_load((root / "render.yaml").read_text(encoding="utf-8"))["services"]
+    assert service["type"] == "web" and service["runtime"] == "python"
+    assert service["buildCommand"] == "uv sync --locked --no-dev"
+    assert service["startCommand"].endswith(
+        "streamlit run app.py --server.port $PORT --server.address 0.0.0.0"
+    )
+    assert service["startCommand"].startswith("uv run")
+    env = {item["key"]: item for item in service["envVars"]}
+    assert env["OPENAI_API_KEY"] == {"key": "OPENAI_API_KEY", "sync": False}
+    assert env["YUPANA_AS_OF"]["value"] == "2026-12-20"
+    assert env["PYTHON_VERSION"]["value"].startswith("3.12.")
+    assert not [k for k in env if k != "OPENAI_API_KEY" and "KEY" in k]
