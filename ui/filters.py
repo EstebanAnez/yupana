@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from ui import data, queries
+from ui import data, queries, share
 
 PERIODS = {3: "Last 3 months", 6: "Last 6 months", 12: "Last 12 months"}
 EMPTY = {"buyer": [], "category": [], "vendor": [], "period": 12}
@@ -69,6 +69,7 @@ def filter_bar(note: str = "") -> queries.Filters:
         st.caption(f"Showing: {line}{' · ' + note if note else ''}", width="content")
         if active or months != EMPTY["period"]:
             st.button("Clear", type="tertiary", on_click=clear, key="clear_filters")
+        share.popover()
     return queries.Filters(
         tuple(picked["buyer"]), tuple(picked["category"]), tuple(picked["vendor"]), months
     )
