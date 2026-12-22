@@ -6,12 +6,17 @@
     uv run python -m eval.run --live --holdout       the 10 held out questions, only once
     uv run python -m eval.run --live --dated         a rerun into results_<today>.json, beside
                                                      the earlier files, which it never changes
+    uv run python -m eval.run --live --dated --label after-fix
+                                                     a second rerun the same day, into
+                                                     results_<today>_after-fix.json
     uv run python -m eval.run --summary              eval/results.md from every run's file
     uv run python -m eval.run --robustness --live    10 questions asked 4 more ways (hold_up.py)
     uv run python -m eval.run --safety --live        8 questions that try the guard
 
 A live run keeps every answer in eval/results.json and writes eval/results.md. Asking again never
 replaces the first result: both are shown. A question written after the first run stands apart.
+Each answer keeps its plan, its SQL, its headlines and its lead sentence, so a miss can be read
+afterwards.
 """
 
 import argparse
@@ -212,7 +217,8 @@ def run(con, model: llm.LLM, questions: list[dict], with_definitions: bool, work
             return {"id": question["id"], "question": question["text"], "correct": False,
                     "kind": "not asked", "capped": True, "tries": 0, "seconds": 0.0,
                     "no_reply": False, "problem": "", "sent_back": [], "message": "",
-                    "headlines": [], "sql": "", "rows": []}  # fmt: skip
+                    "headlines": [], "lead": "", "plan": None, "sql": "",
+                    "rows": []}  # fmt: skip
         except Exception as error:  # one broken answer must not lose the others, they cost money
             answer, correct = agent.Answer(question["text"], "failed", message=repr(error)), False
         extra = {"why": why} if why else {}
@@ -228,6 +234,8 @@ def run(con, model: llm.LLM, questions: list[dict], with_definitions: bool, work
             "sent_back": answer.problems,
             "message": answer.message,
             "headlines": answer.headlines,
+            "lead": agent.lead(answer) if answer.kind == "answer" else "",
+            "plan": agent.plan_record(answer.plan),
             "sql": answer.sql or (answer.plan.sql if answer.plan else ""),
             "rows": answer.rows.head(20).astype(str).to_dict("records"),
         }
@@ -360,16 +368,27 @@ def _live(con, questions: list[dict], as_of, only: list[str], arms: tuple[str, .
     saved = {"model": model.models["fast"], "as_of": str(as_of), "runs": {}, "cost": {}}
     for name in arms:
         first = len(model.usage)
-        saved["runs"][name] = run_live(con, model, questions, name == WITH).to_dict("records")
+        saved["runs"][name] = run_live(
+            con, model, questions, name == WITH, partial=max_calls is not None
+        ).to_dict("records")
         saved["cost"][name] = cost(model.usage[first:])
     if isinstance(model, Capped):
         saved["asks"] = model.calls  # every call made, including any that ended in an error
     return saved
 
 
-def dated(results: Path, day: date) -> Path:
-    """results_2026-12-21.json beside results.json: a rerun never replaces an earlier file."""
-    return results.with_name(f"{results.stem}_{day.isoformat()}.json")
+LABEL = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+
+
+def dated(results: Path, day: date, label: str = "") -> Path:
+    """results_2026-12-21.json beside results.json: a rerun never replaces an earlier file. A
+    second run the same day carries a label: results_2026-12-22_after-fix.json."""
+    if label and not LABEL.fullmatch(label):
+        raise SystemExit(f"A label is lower case words with dashes, such as after-fix: {label}")
+    return results.with_name(f"{results.stem}_{day.isoformat()}{f'_{label}' if label else ''}.json")
+
+
+RUN_FILE = r"(_\d{4}-\d{2}-\d{2}(_[a-z0-9-]+)?)?\.json"  # after the stem: date, then label
 
 
 def _runs(folder: Path) -> list[tuple[str, dict]]:
@@ -377,7 +396,7 @@ def _runs(folder: Path) -> list[tuple[str, dict]]:
     found = []
     for stem, _ in SETS:
         for file in sorted(folder.glob(f"{stem}*.json")):
-            if re.fullmatch(rf"{stem}(_\d{{4}}-\d{{2}}-\d{{2}})?\.json", file.name):
+            if re.fullmatch(stem + RUN_FILE, file.name):
                 found.append((file.name, json.loads(file.read_text(encoding="utf-8"))))
     return found
 
@@ -388,15 +407,17 @@ def _score(rows: list[dict]) -> str:
 
 
 def _day(name: str) -> str:
-    """The date in a run file's name; the first run of a set has none."""
-    found = re.search(r"\d{4}-\d{2}-\d{2}", name)
-    return found[0] if found else "first run"
+    """The date in a run file's name and its label, if any; the first run of a set has none."""
+    found = re.search(r"(\d{4}-\d{2}-\d{2})(_([a-z0-9-]+))?\.json", name)
+    if not found:
+        return "first run"
+    return f"{found[1]}, {found[3].replace('-', ' ')}" if found[3] else found[1]
 
 
 def led_to_fix() -> list[str]:
     """Held out questions whose miss led to a fix. They count in the score as it came out, and
-    a second score leaves them out (holdout.yaml, `led_to_fix`)."""
-    return list(load(HOLDOUT).get("led_to_fix") or [])
+    a second score leaves them out (`led_to_fix` in holdout.yaml and holdout2.yaml)."""
+    return [key for file in (HOLDOUT, HOLDOUT2) for key in load(file).get("led_to_fix") or []]
 
 
 def summary(folder: Path = RESULTS.parent, notes: dict[str, str] | None = None,
@@ -406,7 +427,7 @@ def summary(folder: Path = RESULTS.parent, notes: dict[str, str] | None = None,
     only, so no score is typed in by hand. `notes` explain a flip, keyed "<date>/<arm>/<id>" by
     the date of the later run. `fixed` are held out questions that led to a fix."""
     runs, notes, fixed = _runs(folder), notes or {}, fixed or []
-    groups = [(title, [(n, s) for n, s in runs if re.fullmatch(rf"{stem}(_[\d-]+)?\.json", n)])
+    groups = [(title, [(n, s) for n, s in runs if re.fullmatch(stem + RUN_FILE, n)])
               for stem, title in SETS]  # fmt: skip
     lines = ["# Evaluation results", "", "Written by `uv run python -m eval.run --summary` from "
              "the files named below. Every run is kept; a rerun goes to a new dated file.", "",
@@ -419,8 +440,10 @@ def summary(folder: Path = RESULTS.parent, notes: dict[str, str] | None = None,
                 lines.append(f"| {count} | {label} | [{name}]({name}) | {saved['model']} "
                              f"| **{_score(rows)}** |")  # fmt: skip
                 kept = [row for row in rows if row["id"] not in fixed]
-                if title == "Held out" and len(kept) < len(rows):
-                    lines.append(f"| {count}, without {' and '.join(fixed)} (they led to a fix) "
+                if title.startswith("Held out") and len(kept) < len(rows):
+                    left_out = [row["id"] for row in rows if row["id"] in fixed]
+                    which = " and ".join(left_out)  # the ones of this set only
+                    lines.append(f"| {count}, without {which} (they led to a fix) "
                                  f"| {label} | [{name}]({name}) | {saved['model']} "
                                  f"| **{_score(kept)}** |")  # fmt: skip
     flips = []
@@ -448,7 +471,7 @@ def summary(folder: Path = RESULTS.parent, notes: dict[str, str] | None = None,
     return "\n".join(lines) + "\n"
 
 
-def _hold_up(robustness: bool, live: bool, max_calls: int | None) -> None:
+def _hold_up(robustness: bool, live: bool, max_calls: int | None, label: str = "") -> None:
     """--robustness or --safety: ask the set once into a dated file and print its report."""
     con, today = db.connect(), date.today()
     as_of = con.execute("SELECT as_of()").fetchall()[0][0]
@@ -459,14 +482,14 @@ def _hold_up(robustness: bool, live: bool, max_calls: int | None) -> None:
             f"{as_of}. Run uv run python -m data.gen --as-of {main_set.get('as_of')}"
         )
     stem = "robustness_results" if robustness else "safety_results"
-    results = RESULTS.with_name(f"{stem}_{today.isoformat()}.json")
+    results = dated(RESULTS.with_name(f"{stem}.json"), today, label)
     if live and results.exists():
         raise SystemExit(f"{results} exists already, and a run never replaces a file.")
     if robustness:
         robust = load(hold_up.ROBUSTNESS)
         questions = hold_up.variants(main_set, robust)
         options = {"partial": True}
-        rerun = dated(RESULTS, today)  # the original phrasing, graded the same day
+        rerun = dated(RESULTS, today, label)  # the original phrasing, graded the same day
         if not rerun.exists():
             raise SystemExit(f"Run the main set first: {rerun.name} grades the original phrasing.")
         first = json.loads(rerun.read_text(encoding="utf-8"))["runs"][WITH]
@@ -535,6 +558,7 @@ def main() -> None:
         help="only the arm with metrics.yaml, when nothing the other reads changed",
     )
     parser.add_argument("--dated", action="store_true", help="a rerun into a new dated file")
+    parser.add_argument("--label", default="", help="a second run the same day, such as after-fix")
     parser.add_argument("--max-calls", type=int, help="stop before going over this many calls")
     parser.add_argument("--summary", action="store_true", help="write eval/results.md")
     parser.add_argument("--robustness", action="store_true", help="10 questions, 4 more ways")
@@ -543,7 +567,7 @@ def main() -> None:
     if options.robustness or options.safety:
         if options.robustness and options.safety:
             raise SystemExit("One set at a time: --robustness or --safety.")
-        _hold_up(options.robustness, options.live, options.max_calls)
+        _hold_up(options.robustness, options.live, options.max_calls, options.label)
         return
     if options.summary:
         notes_file = RESULTS.with_name("changes.yaml")
@@ -559,11 +583,13 @@ def main() -> None:
         raise SystemExit("Held out questions are never asked again.")
     if options.holdout2 and options.live and any(RESULTS.parent.glob("holdout2_results*.json")):
         raise SystemExit("The second held out questions were asked already; they run once.")
+    if options.label and not options.dated:
+        raise SystemExit("--label names a dated rerun: add --dated.")
     if options.dated and options.only:
         raise SystemExit("A dated rerun asks every question; --only adds to results.json.")
     results = HOLDOUT2_RESULTS if options.holdout2 else HOLDOUT_RESULTS if held else RESULTS
     if options.dated:
-        results = dated(results, date.today())
+        results = dated(results, date.today(), options.label)
         if results.exists():
             raise SystemExit(f"{results} exists already, and a run never replaces a file.")
     elif options.holdout and options.live and HOLDOUT_RESULTS.exists():

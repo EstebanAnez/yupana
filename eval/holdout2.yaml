@@ -1,7 +1,12 @@
 # 10 more held out questions, written by a separate agent after the fixes and before any live run.
 # They cover all five pages: Data health, Supply risk, the Analyst, Spend and savings, Suppliers.
 # expected: filled by the engine (eval/fill_expected.py), never by hand.
+# Asked once, on Dec 22: 9 of 10. n02 failed: every supplier listed by rank, and the headline read
+# the first row's rank, 1. That led to the headline rule for lists (checks.fit_to_rows). The set
+# is never asked again; the score stays 9 of 10.
 
+# Their misses led to fixes, so results.md also scores the set without them.
+led_to_fix: [n02]
 as_of: 2026-12-20  # the data these answers belong to
 questions:
   - {id: n01, area: data health, text: "How much spend sits on purchase order lines that fail a data quality check, counting each line only once?", expected: {"numbers": [[55470290.0]]}}

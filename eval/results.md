@@ -16,6 +16,7 @@ Written by `uv run python -m eval.run --summary` from the files named below. Eve
 | Held out, With metrics.yaml, 10 questions | rerun, 2026-12-22 | [holdout_results_2026-12-22.json](holdout_results_2026-12-22.json) | gpt-5.4-mini | **10 of 10 (100%)** |
 | Held out, With metrics.yaml, 10 questions, without h05 and h09 (they led to a fix) | rerun, 2026-12-22 | [holdout_results_2026-12-22.json](holdout_results_2026-12-22.json) | gpt-5.4-mini | **8 of 8 (100%)** |
 | Held out 2, With metrics.yaml, 10 questions | first run | [holdout2_results_2026-12-22.json](holdout2_results_2026-12-22.json) | gpt-5.4-mini | **9 of 10 (90%)** |
+| Held out 2, With metrics.yaml, 10 questions, without n02 (they led to a fix) | first run | [holdout2_results_2026-12-22.json](holdout2_results_2026-12-22.json) | gpt-5.4-mini | **9 of 9 (100%)** |
 
 ## What changed
 

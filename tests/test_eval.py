@@ -477,3 +477,93 @@ def test_the_readme_shows_the_hold_up_scores_in_the_run_files():
     assert safety.with_suffix(".md").read_text(encoding="utf-8") == hold_up.safety_report(saved)
     assert f"[Robustness]({robust.with_suffix('.md').name})" not in readme  # linked from eval/
     assert f"(eval/{robust.with_suffix('.md').name})" in readme
+
+
+# -------------------------------------------------------------------- evidence in the run files
+
+
+def test_every_run_row_keeps_the_plan_the_sql_the_headlines_and_the_lead(one_world):
+    """So a future miss can be explained from the file (h05 on Dec 22 could not be)."""
+    rows = run(one_world.con, reference.fake_llm(QUESTIONS), QUESTIONS[:2], True, workers=1)
+    for row in rows.to_dict("records"):
+        assert row["kind"] == "answer" and row["sql"] and row["headlines"] and row["lead"]
+        plan = row["plan"]
+        assert plan["sql"] and plan["metrics"] and plan["columns"]
+        assert {h["how"] for h in plan["headlines"]} <= {"first", "sum", "count", "rows"}
+        assert [h["label"] for h in plan["headlines"][:2]] == [h for h, _ in row["headlines"]]
+    json.dumps(rows.to_dict("records"), default=str)  # it goes into a file
+
+
+def test_a_headline_that_counts_rows_is_saved_as_rows():
+    from ai.plan import Column, Headline, Plan
+
+    counted = Headline(label="Suppliers", column="spend", how="count")
+    counted._rows = True
+    made = Plan(action="answer", metrics=["spend"], filters=[], group_by="supplier", period="",
+                sql="SELECT 1", columns=[Column(name="spend", label="Spend", unit="usd")],
+                headlines=[counted, Headline(label="Suppliers", column="spend", how="count")],
+                message="", follow_ups=[])  # fmt: skip
+    assert [h["how"] for h in agent.plan_record(made)["headlines"]] == ["rows", "count"]
+    assert agent.plan_record(None) is None
+
+
+def test_a_second_run_the_same_day_carries_a_label_and_never_replaces_a_file(tmp_path,
+                                                                          monkeypatch):  # fmt: skip
+    from datetime import date
+
+    day = date(2026, 12, 22)
+    assert runner.dated(tmp_path / "results.json", day, "after-fix").name == (
+        "results_2026-12-22_after-fix.json"
+    )
+    with pytest.raises(SystemExit, match="lower case words"):
+        runner.dated(tmp_path / "results.json", day, "After Fix")
+    monkeypatch.setattr(runner, "RESULTS", tmp_path / "results.json")
+    labelled = runner.dated(runner.RESULTS, date.today(), "after-fix")
+    labelled.write_text("{}")
+    monkeypatch.setattr(runner.llm, "from_env", lambda: pytest.fail("no model may be asked"))
+    monkeypatch.setattr("sys.argv", ["run", "--live", "--dated", "--label", "after-fix"])
+    with pytest.raises(SystemExit, match="never replaces"):
+        runner.main()
+    assert labelled.read_text() == "{}"
+    monkeypatch.setattr("sys.argv", ["run", "--live", "--label", "after-fix"])
+    with pytest.raises(SystemExit, match="add --dated"):
+        runner.main()
+
+
+def test_a_labelled_robustness_run_grades_the_originals_of_the_run_with_the_same_label(
+    tmp_path, monkeypatch, eval_con
+):
+    from datetime import date
+
+    monkeypatch.setattr(runner, "RESULTS", tmp_path / "results.json")
+    monkeypatch.setattr(runner.db, "connect", lambda: eval_con)
+    (tmp_path / f"results_{date.today().isoformat()}.json").write_text("{}")  # before the fix
+    with pytest.raises(SystemExit, match=f"results_{date.today().isoformat()}_after-fix.json"):
+        runner._hold_up(True, False, None, "after-fix")
+
+
+def test_a_labelled_rerun_is_compared_with_the_run_before_it_the_same_day(tmp_path):
+    (tmp_path / "results.json").write_text(json.dumps(_saved({"q01": True, "q02": False})))
+    before = _saved({"q01": True, "q02": False})
+    (tmp_path / "results_2026-12-22.json").write_text(json.dumps(before))
+    (tmp_path / "results_2026-12-22_after-fix.json").write_text(
+        json.dumps(_saved({"q01": False, "q02": True}))
+    )
+    names = [name for name, _ in runner._runs(tmp_path)]
+    assert names == ["results.json", "results_2026-12-22.json", "results_2026-12-22_after-fix.json"]
+    note = {f"2026-12-22, after fix/{WITH}/q02": "The headline rule."}
+    text = runner.summary(tmp_path, note)
+    assert "| rerun, 2026-12-22, after fix | [results_2026-12-22_after-fix.json]" in text
+    assert f"| q02 | {WITH} | 2026-12-22, after fix | ✗ → ✓ | The headline rule. |" in text
+    assert f"| q01 | {WITH} | 2026-12-22, after fix | ✓ → ✗ |  |" in text
+    assert "latest run (results_2026-12-22_after-fix.json)" in text
+
+
+def test_n02_led_to_a_fix_so_held_out_2_is_also_scored_without_it(tmp_path):
+    assert "n02" in runner.led_to_fix() and {"h05", "h09"} <= set(runner.led_to_fix())
+    (tmp_path / "holdout2_results_2026-12-22.json").write_text(
+        json.dumps(_saved({"n01": True, "n02": False}))
+    )
+    text = runner.summary(tmp_path, {}, runner.led_to_fix())
+    assert "Held out 2, With metrics.yaml, 2 questions, without n02 (they led to a fix)" in text
+    assert "**1 of 1 (100%)**" in text and "**1 of 2 (50%)**" in text
