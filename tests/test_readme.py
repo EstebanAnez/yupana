@@ -16,7 +16,8 @@ def test_the_first_screen_holds_logo_tagline_line_tour_gif_and_scores_in_that_or
         "answers and shows the work behind every number.",
         "Built during ForgeHacks, Dec 20 to 27, 2026. First commit: [Dec 20, 8:46 PM ET]"
         "(https://github.com/EstebanAnez/yupana/commit/d1fba52).",
-        "[Try it in 60 seconds](LIVE_URL?tour=1)",
+        "[Try it in 60 seconds](https://yupana.streamlit.app/?tour=1)",
+        "[yupana-analyst.vercel.app](https://yupana-analyst.vercel.app)",
         "(docs/tour.gif)",
         "| With metrics.yaml |",
     ]
@@ -44,7 +45,7 @@ def test_every_local_link_and_picture_exists():
 
     targets = re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", README)
     targets += re.findall(r'<img src="([^"]+)"', README)
-    local = [t for t in targets if not t.startswith(("http", "LIVE_URL"))]
+    local = [t for t in targets if not t.startswith("http")]
     missing = [t for t in local if not (ROOT / t).exists()]
     assert not missing
 

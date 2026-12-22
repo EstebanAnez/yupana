@@ -79,6 +79,9 @@ The rule for every finding was the same: first a test that fails, then the fix, 
 | Fixes found in the temperature 0 runs | 926 | [2eeda62](https://github.com/EstebanAnez/yupana/commit/2eeda62) |
 | Saved replies that say no | 928 | [94afe49](https://github.com/EstebanAnez/yupana/commit/94afe49) |
 | Video beats for the replies that say no | 930 | [af3971f](https://github.com/EstebanAnez/yupana/commit/af3971f) |
+| Cold start: concurrent database builds | 933 | [743174e](https://github.com/EstebanAnez/yupana/commit/743174e) |
+| The server installs the app only | 934 | [6912803](https://github.com/EstebanAnez/yupana/commit/6912803) |
+| KPI cards at medium widths | 935 | [284a328](https://github.com/EstebanAnez/yupana/commit/284a328) |
 
 The whole suite runs on Python 3.12, the version the deploy uses, and on 3.14.
 

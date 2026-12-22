@@ -6,7 +6,7 @@ Yupana is an AI analyst for SAP supply chain data. It checks the data before it 
 
 Built during ForgeHacks, Dec 20 to 27, 2026. First commit: [Dec 20, 8:46 PM ET](https://github.com/EstebanAnez/yupana/commit/d1fba52).
 
-**[Try it in 60 seconds](LIVE_URL?tour=1)**: a guided tour in four steps. It needs no API key.
+**[Try it in 60 seconds](https://yupana.streamlit.app/?tour=1)**: a guided tour in four steps. It needs no API key. The project page, with the results and how it works: [yupana-analyst.vercel.app](https://yupana-analyst.vercel.app).
 
 ![The tour in 20 seconds: the data checks, the five orders at risk, a verified answer, and the workbook](docs/tour.gif)
 

@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 HTML = (SITE / "index.html").read_text(encoding="utf-8")
 CSS = (SITE / "style.css").read_text(encoding="utf-8")
-PLACEHOLDERS = ("LIVE_URL", "VIDEO_URL")
+PLACEHOLDERS = ("VIDEO_URL",)  # until the video is up
 
 
 class Page(HTMLParser):
@@ -85,8 +85,11 @@ def test_the_link_preview_image_is_the_one_in_site():
     assert re.search(r'<meta name="description" content="[^"]{50,}"', HTML)
 
 
-def test_the_two_placeholders_are_where_the_launch_and_video_buttons_are():
-    assert 'href="LIVE_URL?tour=1">Launch the app</a>' in HTML
+def test_the_launch_button_opens_the_app_on_its_tour_and_the_video_waits_for_its_link():
+    assert 'href="https://yupana.streamlit.app/?tour=1">Launch the app</a>' in HTML
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "LIVE_URL" not in HTML and "LIVE_URL" not in readme
+    assert "(https://yupana.streamlit.app/?tour=1)" in readme
     assert 'href="VIDEO_URL">Watch the 3 minute video</a>' in HTML
     assert "If the app is waking up, it takes about 30 seconds." in TEXT
 

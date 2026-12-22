@@ -1,5 +1,24 @@
 # Progress
 
+## Deploy fixes, Dec 22 night (freeze: fixes only, no live calls)
+
+| Fix | Commit |
+|---|---|
+| Cold start: sessions or processes that build the database at once no longer crash ("Catalog write-write conflict on create", seen on Community Cloud) | [743174e](https://github.com/EstebanAnez/yupana/commit/743174e) |
+| The server installs the app only: a plain `uv sync` leaves out pytest, ruff and Playwright; CI and tests use `uv sync --group dev` | [6912803](https://github.com/EstebanAnez/yupana/commit/6912803) |
+| KPI cards from 900 to 1440 px: labels wrap, values get smaller, nothing cut off | [284a328](https://github.com/EstebanAnez/yupana/commit/284a328) |
+| The app's link and the landing page filled in; this section | the commit after 284a328 |
+
+- **Cold start.** Each build writes a draft of its own and renames it into place in one step, so a database file that exists is complete and is reused; inside one server a lock lets one session build while the others wait. Testing four sessions at once also found a second race, two sessions locking the same shared connection down; that is under a lock now too. The thread test failed on the old code with the error from Community Cloud.
+- **KPI cards.** In Chromium at 900, 1024, 1280 and 1440 px on all five pages: 18 cut off before (at 900 px 10 labels and 3 values, at 1024 px 5 labels), none after. 1440 looks as before. In the same cards the mono source line now wraps instead of running past the border, and the data check cards put the "Needs review" chip under a long name instead of over it.
+- **Links.** "Try it in 60 seconds" and "Launch the app" open https://yupana.streamlit.app/?tour=1 (also in DEVPOST.local.md). The README's first screen links the landing page, https://yupana-analyst.vercel.app. `VIDEO_URL` is still a placeholder on the landing page.
+
+**For Esteban, by hand**
+
+1. GitHub, the repository page: the gear beside **About**. **Website**: `https://yupana-analyst.vercel.app`. Leave the description as it is, tick nothing else, **Save changes**.
+2. After the push, Streamlit and Vercel redeploy by themselves. On the first visit after the redeploy the app builds its data once (about 10 seconds).
+3. When the video is up: replace `VIDEO_URL` in site/index.html, and the line in tests/test_site.py that looks for it (docs/LANDING.md says which).
+
 ## The eval finished, and the "says no" moments, Dec 22 evening
 
 **Freeze, from here to the deadline.** No new features. Only fixes for bugs, wording and layout. Anything I would change but did not is listed under [After the hackathon](#after-the-hackathon) below, not done.

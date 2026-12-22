@@ -72,7 +72,7 @@ A public link means anyone can make the app call the model on your key. Two limi
    - **Supply risk:** 5 of 68 orders at risk, $11.9M. In the what-if panel, move "Orisento ships later by" and the sentence beside it changes.
    - **Analyst:** pick a suggested question. The line under the answer says "Saved answer, no live call". Then type a question of your own: with a key, the line under the answer shows seconds, the model, tokens and the cost; without one, you see "Live questions are off in this demo."
    - **Workbook:** "Send fix list to Sheets" on Data health either says "Sent" (Sheets set up) or offers **Download .xlsx**. Open the file: it has the Check tab.
-4. Copy the app's URL into the README: replace `LIVE_URL` in the "Try it in 60 seconds" link, keeping `?tour=1`.
+4. The README's "Try it in 60 seconds" and the landing page's "Launch the app" open `https://yupana.streamlit.app/?tour=1`. If the app's address ever changes, change both, and the two tests that check them (tests/test_readme.py, tests/test_site.py).
 
 ## Later
 

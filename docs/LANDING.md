@@ -4,14 +4,13 @@ The landing page is the `site/` folder: one `index.html`, `style.css`, the fonts
 
 ## Before you deploy: the two links
 
-Two placeholders stand where the real links go. Replace them once the app and the video exist:
+The app's link is filled in (Dec 22): `https://yupana.streamlit.app/?tour=1`, and the landing page is at `https://yupana-analyst.vercel.app`. One placeholder is left, for the video:
 
 | Placeholder | Replace with | Where |
 |---|---|---|
-| `LIVE_URL` | The app's address, for example `https://yupana.streamlit.app` (keep `?tour=1` after it) | `site/index.html` ("Launch the app"), `README.md` ("Try it in 60 seconds"), and `DEVPOST.local.md` on your laptop |
 | `VIDEO_URL` | The video's address, for example the YouTube link | `site/index.html` ("Watch the 3 minute video") |
 
-`tests/test_site.py` checks that both buttons are there. It looks for the placeholder text, so after you replace them, change the two lines in `test_the_two_placeholders_are_where_the_launch_and_video_buttons_are` to the real links.
+`tests/test_site.py` checks both buttons. It looks for `VIDEO_URL`, so when you put the video's link in, change that line in `test_the_launch_button_opens_the_app_on_its_tour_and_the_video_waits_for_its_link` to the real link and take `VIDEO_URL` out of `PLACEHOLDERS`.
 
 ## Deploy
 
