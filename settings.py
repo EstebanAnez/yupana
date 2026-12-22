@@ -33,3 +33,19 @@ def table(name: str) -> dict | None:
     """A whole table of Streamlit secrets, such as [gcp_service_account], or None."""
     value = _streamlit_secrets().get(name)
     return dict(value) if isinstance(value, Mapping) else None
+
+
+# Prices of a model, in USD per million tokens, used for the time and cost line under an answer.
+# gpt-5.4-mini: OpenAI's model page, https://developers.openai.com/api/docs/models/gpt-5.4-mini,
+# checked Dec 21, 2026 (input 0.75, cached input 0.075, output 4.50). A price that cannot be
+# confirmed is None, and the app then shows seconds and tokens only: it never guesses a price.
+GPT_5_4_MINI_INPUT_USD_PER_M: float | None = 0.75
+GPT_5_4_MINI_CACHED_INPUT_USD_PER_M: float | None = 0.075
+GPT_5_4_MINI_OUTPUT_USD_PER_M: float | None = 4.50
+PRICES_USD_PER_M: dict[str, tuple[float | None, float | None, float | None]] = {
+    "gpt-5.4-mini": (
+        GPT_5_4_MINI_INPUT_USD_PER_M,
+        GPT_5_4_MINI_CACHED_INPUT_USD_PER_M,
+        GPT_5_4_MINI_OUTPUT_USD_PER_M,
+    ),
+}  # Anthropic models are not listed: their prices were not checked, so no cost is shown

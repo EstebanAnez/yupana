@@ -4,7 +4,10 @@ secrets on Community Cloud, .env or environment variables on a laptop.
 Every call asks for one structured reply: a Pydantic model that the provider fills in.
 """
 
+import re
+import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import NamedTuple, Protocol
 
 import anthropic
@@ -35,6 +38,66 @@ class Tokens(NamedTuple):
     output: int
 
 
+class _Last(threading.local):
+    """What the latest call of this thread used. A Meter reads it right after its own call, so two
+    visitors asking at once never see each other's tokens."""
+
+    tokens: Tokens | None = None
+
+
+@dataclass(frozen=True)
+class Spent:
+    """The line under an answer: how long it took, which model, how many tokens, what it cost."""
+
+    seconds: float
+    model: str
+    tokens: int
+    usd: float | None  # None when the model's price is not in settings.py, or is None there
+
+
+def model_name(reply_model: str) -> str:
+    """A reply names the dated version of a model: gpt-5.4-mini-2026-03-17 is gpt-5.4-mini."""
+    return re.sub(r"-20\d\d-?\d\d-?\d\d$", "", reply_model)
+
+
+def price(used: list[Tokens]) -> float | None:
+    """USD at the prices in settings.py, or None if any call's model has no confirmed price."""
+    total = 0.0
+    for call in used:
+        prices = settings.PRICES_USD_PER_M.get(model_name(call.model))
+        if prices is None or None in prices:
+            return None
+        amounts = zip((call.new, call.cached, call.output), prices, strict=True)
+        total += sum(tokens * per_million / 1e6 for tokens, per_million in amounts)
+    return total
+
+
+class Meter:
+    """Wraps a model for one answer and keeps the tokens of its own calls only."""
+
+    def __init__(self, model: "LLM"):
+        self.model, self.used = model, []
+
+    def __getattr__(self, name):
+        return getattr(self.model, name)
+
+    def ask(self, system, messages, schema, smart=False):
+        last = getattr(self.model, "last", None)
+        if last is not None:
+            last.tokens = None
+        reply = self.model.ask(system, messages, schema, smart)
+        if last is not None and last.tokens is not None:
+            self.used.append(last.tokens)
+        return reply
+
+    def spent(self, seconds: float) -> Spent | None:
+        """None when no call reported its use, such as a stand-in model in tests."""
+        if not self.used:
+            return None
+        tokens = sum(t.new + t.cached + t.output for t in self.used)
+        return Spent(seconds, model_name(self.used[-1].model), tokens, price(self.used))
+
+
 class LLM(Protocol):
     def ask(
         self, system: str, messages: list[dict], schema: type[BaseModel], smart: bool = False
@@ -46,6 +109,7 @@ class AnthropicLLM:
         self.models = models
         self.client = client or anthropic.Anthropic(timeout=TIMEOUT)
         self.usage: list[Tokens] = []
+        self.last = _Last()
 
     def ask(self, system, messages, schema, smart=False):
         try:
@@ -63,6 +127,7 @@ class AnthropicLLM:
             cached = used.cache_read_input_tokens or 0
             new = used.input_tokens + (used.cache_creation_input_tokens or 0)
             self.usage.append(Tokens(reply.model, new, cached, used.output_tokens))
+            self.last.tokens = self.usage[-1]
         if reply.stop_reason == "refusal":
             raise LLMError("The AI model declined this request. Try asking it another way.")
         if reply.parsed_output is None:
@@ -75,6 +140,7 @@ class OpenAILLM:
         self.models = models
         self.client = client or openai.OpenAI(timeout=TIMEOUT)
         self.usage: list[Tokens] = []
+        self.last = _Last()
 
     def ask(self, system, messages, schema, smart=False):
         try:
@@ -91,6 +157,7 @@ class OpenAILLM:
             cached = used.input_tokens_details.cached_tokens
             new = used.input_tokens - cached
             self.usage.append(Tokens(reply.model, new, cached, used.output_tokens))
+            self.last.tokens = self.usage[-1]
         if reply.output_parsed is None:
             raise LLMError("The AI model gave no usable answer. Try asking it another way.")
         return reply.output_parsed

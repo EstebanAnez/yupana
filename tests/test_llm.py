@@ -146,3 +146,55 @@ def test_a_missing_setting_is_named(env, values, words):
     env(**values)
     with pytest.raises(llm.NoKey, match=words):
         llm.from_env()
+
+
+# -------------------------------------------------------------------- time and cost per answer
+
+
+def gpt(new=100, cached=900, output=5, name="gpt-5.4-mini-2026-03-17"):
+    used = SimpleNamespace(input_tokens=new + cached,
+                           input_tokens_details=SimpleNamespace(cached_tokens=cached),
+                           output_tokens=output)  # fmt: skip
+    reply = SimpleNamespace(output_parsed=Reply(text="Hi"), model=name, usage=used)
+    return llm.OpenAILLM(MODELS, client("openai", reply)[0])
+
+
+def test_a_meter_keeps_only_its_own_calls_and_prices_them_from_settings():
+    model = gpt()
+    model.ask(*ASKED)  # an earlier call of the same model: not this answer's
+    meter = llm.Meter(model)
+    meter.ask(*ASKED)
+    meter.ask(*ASKED)
+    spent = meter.spent(2.4)
+    assert spent.model == "gpt-5.4-mini" and spent.tokens == 2 * (100 + 900 + 5)
+    per_call = (100 * settings.GPT_5_4_MINI_INPUT_USD_PER_M
+                + 900 * settings.GPT_5_4_MINI_CACHED_INPUT_USD_PER_M
+                + 5 * settings.GPT_5_4_MINI_OUTPUT_USD_PER_M) / 1e6  # fmt: skip
+    assert spent.usd == pytest.approx(2 * per_call) and len(model.usage) == 3
+
+
+def test_an_unconfirmed_price_shows_no_cost(monkeypatch):
+    spent = llm.Meter(gpt(name="claude-haiku-5-5"))
+    spent.ask(*ASKED)
+    assert spent.spent(1.0).usd is None, "no price in settings: never guessed"
+    monkeypatch.setitem(settings.PRICES_USD_PER_M, "gpt-5.4-mini", (0.75, None, 4.5))
+    meter = llm.Meter(gpt())
+    meter.ask(*ASKED)
+    assert meter.spent(1.0).usd is None, "a price set to None is not guessed either"
+
+
+def test_a_model_that_reports_nothing_spends_nothing_shown():
+    meter = llm.Meter(llm.FakeLLM(lambda *_: Reply(text="Hi")))
+    meter.ask(*ASKED)
+    assert meter.spent(0.5) is None
+
+
+def test_the_line_reads_seconds_model_tokens_and_cost():
+    from ui import text
+
+    line = text.spent(llm.Spent(2.43, "gpt-5.4-mini", 3120, 0.00112))
+    assert line == "2.4 s · gpt-5.4-mini · 3,120 tokens · $0.0011"
+    assert text.spent(llm.Spent(2.0, "claude-haiku-5-5", 900, None)) == (
+        "2.0 s · claude-haiku-5-5 · 900 tokens"
+    )
+    assert [text.cents(v) for v in (0.25, 0.012, 0.0011, 0)] == ["$0.25", "$0.012", "$0.0011", "$0"]

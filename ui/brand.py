@@ -395,6 +395,11 @@ def tab_list(tabs: list[tuple[str, str]]) -> str:
     return f'<div class="yp-tabs">{lines}</div>'
 
 
+def spent_line(words: str) -> str:
+    """The quiet line under an Analyst answer: JetBrains Mono, the secondary text gray."""
+    return f'<div class="yp-mono yp-spent">{html.escape(words)}</div>'
+
+
 def state(title: str, words: str) -> str:
     """A first run, empty or limit state: the mark, a bold first line, one more line."""
     return (

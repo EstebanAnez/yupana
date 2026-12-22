@@ -400,3 +400,27 @@ def test_the_plain_brief_and_its_rows_keep_their_sources(one_world):
     assert all(fact.text in plain for fact in brief.Result(found, written).cited)
     rows = drawers.brief_rows(written, found)
     assert list(rows.columns) == ["Section", "Point", "Sources"] and rows["Sources"].all()
+
+
+def test_a_saved_answer_says_it_made_no_live_call(app, model):
+    app.get("button_group")[0].set_value(AT_RISK).run()
+    assert not model.calls and text.SAVED_NO_CALL in words(app)
+    assert " tokens" not in words(app)
+
+
+def test_a_live_answer_shows_its_time_model_tokens_and_cost(app, model, monkeypatch):
+    """The stand-in model reports tokens like the OpenAI one; the line adds up this answer's."""
+    last = llm._Last()
+
+    def reply_with_tokens(system, messages, schema, smart=False):
+        last.tokens = llm.Tokens("gpt-5.4-mini-2026-03-17", 1200, 1800, 120)
+        return model.reply(system, messages, schema)
+
+    monkeypatch.setattr(model, "last", last, raising=False)
+    monkeypatch.setattr(model, "ask", reply_with_tokens)
+    ask(app, "What was our total spend in the last 12 months?")
+    answer = app.session_state["chat"][0]
+    calls = answer.spent.tokens // 3120
+    assert answer.spent.model == "gpt-5.4-mini" and calls >= 1
+    assert text.spent(answer.spent) in words(app) and answer.spent.usd > 0
+    assert text.SAVED_NO_CALL not in words(app)

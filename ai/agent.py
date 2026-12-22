@@ -7,6 +7,7 @@ result. A plan that fails a check goes back to the LLM with the reason, at most 
 """
 
 import re
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from threading import Timer
@@ -17,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from ai import checks, grounding, guard
-from ai.llm import LLM, LLMError
+from ai.llm import LLM, LLMError, Meter, Spent
 from ai.plan import Explanation, Headline, NoRows, Plan, Problem, UnknownMetric, units
 from engine.config import METRICS_FILE
 from engine.metric_tables import TABLES
@@ -44,6 +45,7 @@ class Answer:
     attempts: int = 1
     problems: list[str] = field(default_factory=list)  # why earlier attempts were sent back
     saved: str = ""  # the day the model wrote a saved answer, which was then run again
+    spent: Spent | None = None  # time, model, tokens and cost of this answer's own calls
 
 
 # -------------------------------------------------------------------- what the LLM reads
@@ -168,7 +170,25 @@ def answer(
 
     `with_definitions=False` leaves only the raw SAP tables, without metrics.yaml and everything
     built from it: the evaluation uses it to measure what the definitions are worth.
+
+    The answer keeps what it spent: seconds from question to answer, and the tokens of its own
+    calls, measured, never estimated.
     """
+    start, meter = time.perf_counter(), Meter(llm)
+    result = _answer(question, con, meter, previous, on_step, with_definitions, explain)
+    result.spent = meter.spent(time.perf_counter() - start)
+    return result
+
+
+def _answer(
+    question: str,
+    con: duckdb.DuckDBPyConnection,
+    llm: LLM,
+    previous: Answer | None,
+    on_step: Callable[[str], None],
+    with_definitions: bool,
+    explain: bool,
+) -> Answer:
     on_step("Reading definitions")
     system = system_prompt(con, with_definitions)
     messages = [*_history(previous), {"role": "user", "content": question}]

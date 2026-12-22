@@ -1,5 +1,7 @@
 """Plain words, icons and number formats used on every page (docs/UI.md sections 4, 5 and 8)."""
 
+import math
+
 import pandas as pd
 
 from engine.config import param
@@ -153,3 +155,21 @@ SAP_FIELDS = {
     "BUDAT": "EKBE.BUDAT", "contract_end": "EKKO.KDATE", "KDATE": "EKKO.KDATE",
     "AUFNR": "AFKO.AUFNR", "GSTRP": "AFKO.GSTRP", "BDTER": "RESB.BDTER",
 }  # fmt: skip
+
+
+SAVED_NO_CALL = "Saved answer, no live call"
+
+
+def cents(usd: float) -> str:
+    """A small cost, to 2 significant figures and at least 2 decimals: $0.0011, $0.012, $0.25."""
+    if usd <= 0:
+        return "$0"
+    return f"${usd:.{max(2, 1 - math.floor(math.log10(usd)))}f}"
+
+
+def spent(used) -> str:
+    """2.4 s · gpt-5.4-mini · 3,120 tokens · $0.0011. No cost when the price is not confirmed."""
+    words = [f"{used.seconds:.1f} s", used.model, f"{used.tokens:,} tokens"]
+    if used.usd is not None:
+        words.append(cents(used.usd))
+    return " · ".join(words)

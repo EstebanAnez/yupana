@@ -227,6 +227,10 @@ def _answer_card(answer: agent.Answer, index: int) -> None:
         if not answer.plan.metrics:
             st.markdown("This answer lists records. It uses no metric.")
         parts.definition_list(dict.fromkeys(answer.plan.metrics, ""))
+    if answer.saved:
+        st.html(brand.spent_line(text.SAVED_NO_CALL))
+    elif answer.spent:
+        st.html(brand.spent_line(text.spent(answer.spent)))
 
 
 # -------------------------------------------------------------------- the page
