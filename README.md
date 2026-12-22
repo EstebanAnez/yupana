@@ -4,6 +4,8 @@
 
 Yupana is an AI analyst for SAP supply chain data. It checks the data before it answers and shows the work behind every number.
 
+Built during ForgeHacks, Dec 20 to 27, 2026. First commit: [Dec 20, 8:46 PM ET](https://github.com/EstebanAnez/yupana/commit/d1fba52).
+
 **[Try it in 60 seconds](LIVE_URL?tour=1)**: a guided tour in four steps. It needs no API key.
 
 ![The tour in 20 seconds: the data checks, the five orders at risk, a verified answer, and the workbook](docs/tour.gif)
@@ -214,7 +216,7 @@ Every answer with its SQL is in the run files: [eval/results_2026-12-21.json](ev
 
 ## How it was built
 
-Built by Esteban, orchestrating parallel Claude Code agents for implementation and review. Made for ForgeHacks December 2026, in this order: definitions, data with planted stories, engine, pages, analyst, evaluation, brief.
+Built by Esteban, orchestrating parallel Claude Code agents for implementation and review, in this order: definitions, data with planted stories, engine, pages, analyst, evaluation, brief.
 
 - **The specification came first.** [docs/SPEC.md](docs/SPEC.md), [docs/UI.md](docs/UI.md) and the metric definitions were written before the code.
 - **Tests guard the stories.** If a change makes one of the eight planted stories disappear, `scripts/check.sh` fails.
