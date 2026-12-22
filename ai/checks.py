@@ -624,9 +624,49 @@ def _match_names(plan: Plan, rows: pd.DataFrame) -> None:
         headline.column = spelling.get(headline.column.lower(), headline.column)
 
 
+def _made_by(checked: guard.Checked, column: str) -> exp.Expression | None:
+    """The expression of the query's last SELECT that makes this result column."""
+    tree = checked.tree
+    selects = tree.selects if isinstance(tree, exp.Select) else []
+    return next((s for s in selects if s.alias_or_name.lower() == column.lower()), None)
+
+
+def _counted(plan: Plan, checked: guard.Checked, column: str) -> bool:
+    """Does the column already hold a count or another total: its unit says so, or the query's
+    last SELECT makes it with an aggregate such as COUNT(*)?"""
+    if units(plan).get(column) == "count":
+        return True
+    made = _made_by(checked, column)
+    return made is not None and made.find(exp.AggFunc) is not None
+
+
+def fit_to_rows(plan: Plan, checked: guard.Checked, rows: pd.DataFrame) -> None:
+    """Headlines follow the shape of the result. "count" counts different values, which fits a
+    list of names or codes. On one row of a column that already holds a count, such as
+    COUNT(*) AS orders, it would always say 1, so the headline reads the value instead (h05)."""
+    if len(rows) != 1:
+        return
+    for headline in plan.headlines:
+        column = headline.column
+        if (headline.how == "count" and column in rows
+                and pd.api.types.is_numeric_dtype(rows[column])
+                and _counted(plan, checked, column)):  # fmt: skip
+            headline.how = "first"
+            made = _made_by(checked, column)
+            for described in plan.columns:  # COUNT(*) shows as 27, not 27.0
+                if (
+                    described.name == column
+                    and described.unit == "number"
+                    and made is not None
+                    and made.find(exp.Count) is not None
+                ):
+                    described.unit = "count"
+
+
 def _headlines(plan: Plan, checked: guard.Checked, rows: pd.DataFrame) -> None:
     if not plan.headlines:
         raise Problem("Add at least one headline.")
+    fit_to_rows(plan, checked, rows)
     plan.headlines = [h for i, h in enumerate(plan.headlines) if h not in plan.headlines[:i]]
     if len({(headline.column, headline.how) for headline in plan.headlines}) < len(plan.headlines):
         raise Problem(

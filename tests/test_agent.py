@@ -1061,3 +1061,73 @@ def test_the_python_sentence_reads_well_and_passes_its_own_check(one_world):
     assert answer.explanation and agent.grounded(answer)
     answer.explanation = "Savings were 123456789 this year."
     assert not agent.grounded(answer)
+
+
+# ------------------------------------------------- headlines follow the shape of the result
+
+NEXT_14 = "GSTRP >= as_of() AND GSTRP < as_of() + INTERVAL '14' DAY"
+
+
+def orders_next_14(con) -> int:
+    return con.sql(f"SELECT count(*) FROM order_risk WHERE {NEXT_14}").fetchall()[0][0]
+
+
+@pytest.mark.parametrize("unit", ["count", "number"])
+def test_a_counted_column_on_one_row_shows_its_value_not_one(con, unit):
+    """h05: COUNT(*) gave 27 in one row, and a "count" headline counted the one row instead."""
+    made = plan(
+        f"SELECT count(*) AS order_count FROM order_risk WHERE {NEXT_14}",
+        [("order_count", unit)], metrics=[], period="next 14 days",
+        headline=Headline(label="Production orders", column="order_count", how="count"),
+    )  # fmt: skip
+    result = agent.answer("How many production orders start in the next 14 days?", con,
+                          scripted(made))  # fmt: skip
+    n = orders_next_14(con)
+    assert n > 1 and result.kind == "answer"
+    assert result.headlines == [("Production orders", f"{n:,}")]
+    assert result.rows["order_count"].iloc[0] == n, "the headline agrees with the row shown"
+    assert agent.lead(result).count(str(n)) == 1 and " 1 " not in agent.lead(result)
+
+
+def test_a_one_row_list_still_counts_its_one_thing(con):
+    """One order at risk is one order, not the order's number."""
+    made = plan(
+        "SELECT AUFNR FROM order_risk WHERE at_risk ORDER BY GSTRP LIMIT 1",
+        [("AUFNR", "text")], metrics=["production_order_risk"], period="next 30 days",
+        headline=Headline(label="Orders at risk", column="AUFNR", how="count"),
+    )  # fmt: skip
+    result = agent.answer("Which order at risk starts first?", con, scripted(made))
+    assert result.headlines == [("Orders at risk", "1")]
+
+
+def test_a_sum_over_several_rows_is_their_total(con):
+    made = plan(
+        f"SELECT LIFNR, sum(spend) AS spend FROM spend_lines WHERE {YEAR} GROUP BY LIFNR",
+        [("LIFNR", "text"), ("spend", "usd")], group_by="supplier",
+        headline=Headline(label="Total spend", column="spend", how="sum"),
+    )  # fmt: skip
+    result = agent.answer("What did we spend by supplier?", con, scripted(made))
+    assert result.headlines == [("Total spend", text.money(result.rows["spend"].sum()))]
+
+
+def test_a_top_n_headline_is_the_first_row_shown(con):
+    made = plan(
+        f"SELECT LIFNR, sum(spend) AS spend FROM spend_lines WHERE {YEAR} GROUP BY LIFNR "
+        "ORDER BY spend DESC LIMIT 5",
+        [("LIFNR", "text"), ("spend", "usd")], group_by="supplier",
+        headline=Headline(label="Largest supplier spend", column="spend", how="first"),
+    )  # fmt: skip
+    result = agent.answer("Who are our top 5 suppliers?", con, scripted(made))
+    assert len(result.rows) == 5
+    assert result.headlines == [("Largest supplier spend", text.money(result.rows["spend"][0]))]
+
+
+def test_an_empty_result_shows_no_headline_at_all(con):
+    made = plan(
+        "SELECT count(*) AS order_count, AUFNR FROM order_risk WHERE GSTRP < DATE '1990-01-01' "
+        "GROUP BY AUFNR",
+        [("order_count", "count"), ("AUFNR", "text")], metrics=[], period="before 1990",
+        headline=Headline(label="Production orders", column="order_count", how="count"),
+    )  # fmt: skip
+    result = agent.answer("How many orders started before 1990?", con, scripted(made))
+    assert result.kind == "answer" and result.rows.empty and result.headlines == []
