@@ -236,3 +236,7 @@ Built by Esteban, orchestrating parallel Claude Code agents for implementation a
 - **Choices are written down.** [docs/DECISIONS.md](docs/DECISIONS.md) lists each one with its alternatives, and [docs/PROGRESS.md](docs/PROGRESS.md) is the build log.
 
 The longer story, with the reviews, the fix commits and the test counts: [docs/HOW_IT_WAS_BUILT.md](docs/HOW_IT_WAS_BUILT.md).
+
+## License
+
+[MIT](LICENSE), copyright Esteban Anez.
