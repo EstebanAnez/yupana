@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from engine.config import param
-from ui import charts, data, drawers, parts, queries, sentences, sheets, text, whatif
+from ui import data, drawers, echarts, parts, queries, sentences, sheets, text, whatif
 from ui.filters import PERIODS, filter_bar
 
 ASK = "Which production orders next month are at risk, and why?"  # a suggested question
@@ -161,10 +161,10 @@ def _trends(risk: dict, filters) -> None:
     with left:
         title = drawers.on_time_title(short, history["on_time_trend"].loc[first])
         limit = param("production_order_risk", "late_supplier_below")
-        charts.draw(charts.on_time_lines(history, chosen, limit), title, key="on_time_trend")
+        echarts.draw(echarts.on_time_lines(history, chosen, limit), title, key="on_time_trend")
     with right:
         title = drawers.lead_time_title(short, history["normal"].loc[first])
-        charts.draw(charts.lead_time_lines(history, chosen), title, key="lead_time_trend")
+        echarts.draw(echarts.lead_time_lines(history, chosen), title, key="lead_time_trend")
     st.caption(f"{PERIODS[filters.months]}. {drawers.TREND_NOTE}")
 
 

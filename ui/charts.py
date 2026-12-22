@@ -94,46 +94,6 @@ def records_by_buyer(counts: pd.DataFrame, names: dict[str, str]) -> go.Figure:
     return fig
 
 
-def lead_time_lines(history: dict, names: dict[str, str]) -> go.Figure:
-    """Monthly mean lead time per supplier, with the first supplier's normal range shaded."""
-    frame, normal = history["lead_time"], history["normal"]
-    fig = go.Figure()
-    first = next(iter(names))
-    if first in normal.index:
-        row = normal.loc[first]
-        low = row["lead_time_before"] - row["lead_time_before_sd"]
-        high = row["lead_time_before"] + row["lead_time_before_sd"]
-        fig.add_hrect(y0=low, y1=high, fillcolor=BAND, opacity=0.6, line_width=0,
-                      annotation_text=f"Normal range, {names[first]}: {low:.0f} to {high:.0f} days",
-                      annotation_position="outside bottom left",
-                      annotation_font_size=12)  # fmt: skip
-    for (lifnr, name), color in zip(names.items(), [ACCENT, *GRAYS], strict=False):
-        rows = frame[frame["LIFNR"] == lifnr]
-        fig.add_scatter(x=rows["month"], y=rows["lead_time"], name=name, mode="lines+markers",
-                        line={"color": color, "width": 2.6 if lifnr == first else 2},
-                        hovertemplate="%{x|%b %Y}: %{y:.1f} days<extra>"
-                        + name + "</extra>")  # fmt: skip
-    fig.update_yaxes(title="Lead time (days)", rangemode="tozero")
-    fig.update_xaxes(tickformat="%b %Y")
-    return fig
-
-
-def on_time_lines(history: dict, names: dict[str, str], limit: float) -> go.Figure:
-    frame = history["on_time"]
-    fig = go.Figure()
-    for (lifnr, name), color in zip(names.items(), [ACCENT, *GRAYS], strict=False):
-        rows = frame[frame["LIFNR"] == lifnr]
-        fig.add_scatter(x=rows["month"], y=rows["on_time"], name=name, mode="lines+markers",
-                        line={"color": color, "width": 2.6 if lifnr == next(iter(names)) else 2},
-                        customdata=rows["received_lines"],
-                        hovertemplate="%{x|%b %Y}: %{y:.1%} of %{customdata} lines<extra>"
-                        + name + "</extra>")  # fmt: skip
-    limit_line(fig, limit, f"Late supplier below {limit:.0%}", RED)
-    fig.update_yaxes(title="Lines on time", tickformat=".0%", range=[0, 1.05])
-    fig.update_xaxes(tickformat="%b %Y")
-    return fig
-
-
 def p_chart(chart: pd.DataFrame) -> go.Figure:
     drift = chart["drift"]
     fig = go.Figure()

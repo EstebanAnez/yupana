@@ -107,3 +107,75 @@ def scenario_bars(orders: pd.DataFrame) -> dict:
             },
         ],  # fmt: skip
     }
+
+
+# docs/BRAND.md: the focus series Indigo, the others gray, in this order.
+GRAYS = ["#A9B4BE", "#7A8B99", "#C5CDD4", INDIGO_200]
+
+
+def _lines(frame: pd.DataFrame, names: dict[str, str], column: str, scale: float) -> list[dict]:
+    series = []
+    first = next(iter(names))
+    for (lifnr, name), color in zip(names.items(), [INDIGO, *GRAYS], strict=False):
+        rows = frame[frame["LIFNR"] == lifnr]
+        points = [[pd.Timestamp(m).date().isoformat(), round(float(v) * scale, 1)]
+                  for m, v in zip(rows["month"], rows[column], strict=True)]  # fmt: skip
+        series.append(
+            {
+                "name": name,
+                "type": "line",
+                "data": points,
+                "symbolSize": 6,
+                "z": 3 if lifnr == first else 2,
+                "lineStyle": {"color": color, "width": 2.6 if lifnr == first else 2},
+                "itemStyle": {"color": color},
+            }  # fmt: skip
+        )
+    return series
+
+
+def _frame(axis_name: str, unit: str, series: list[dict], top: float | None = None) -> dict:
+    y = {"type": "value", "name": axis_name, "nameLocation": "middle", "nameGap": 42, "min": 0,
+         "axisLabel": {"formatter": "{value}" + unit, "color": INDIGO_400},
+         "splitLine": {"lineStyle": {"color": INDIGO_50}}}  # fmt: skip
+    if top is not None:
+        y["max"] = top
+    return {
+        "grid": {"left": 32, "right": 16, "top": 64, "bottom": 8, "containLabel": True},
+        "legend": {"top": 26, "right": 0, "textStyle": {"color": NIGHT}},
+        "tooltip": {"trigger": "axis", "valueFormatter": "{value}" + unit},
+        "xAxis": {"type": "time", "axisLabel": {"formatter": "{MMM} {yyyy}", "color": INDIGO_400}},
+        "yAxis": y,
+        "series": series,
+    }
+
+
+def on_time_lines(history: dict, names: dict[str, str], limit: float) -> dict:
+    """Monthly share of lines on time per supplier, with the late supplier threshold dashed red."""
+    series = _lines(history["on_time"], names, "on_time", 100)
+    if series:
+        series[0]["markLine"] = {
+            "symbol": "none", "silent": True,
+            "lineStyle": {"color": RED, "type": "dashed", "width": 1},
+            "label": {"formatter": f"Late supplier below {limit:.0%}", "color": RED,
+                      "position": "insideStartBottom"},
+            "data": [{"yAxis": round(limit * 100, 1)}],
+        }  # fmt: skip
+    return _frame("Lines on time", "%", series, top=100)
+
+
+def lead_time_lines(history: dict, names: dict[str, str]) -> dict:
+    """Monthly mean lead time per supplier, with the first supplier's normal range as a band."""
+    series = _lines(history["lead_time"], names, "lead_time", 1)
+    first, normal = next(iter(names)), history["normal"]
+    if series and first in normal.index:
+        row = normal.loc[first]
+        low = row["lead_time_before"] - row["lead_time_before_sd"]
+        high = row["lead_time_before"] + row["lead_time_before_sd"]
+        series[0]["markArea"] = {
+            "silent": True, "itemStyle": {"color": INDIGO_50},
+            "label": {"formatter": f"Normal range, {names[first]}: {low:.0f} to {high:.0f} days",
+                      "position": [4, -16], "color": INDIGO_400},
+            "data": [[{"yAxis": round(float(low), 1)}, {"yAxis": round(float(high), 1)}]],
+        }  # fmt: skip
+    return _frame("Lead time (days)", "", series)

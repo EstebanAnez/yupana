@@ -9,7 +9,7 @@ import streamlit as st
 
 from ai import brief, llm
 from engine.config import param
-from ui import brand, charts, data, limits, parts, queries, sheets, text
+from ui import brand, charts, data, echarts, limits, parts, queries, sheets, text
 from ui.weights import current_weights
 
 STEADY = 0.05  # smaller changes are called steady in chart titles
@@ -301,12 +301,12 @@ def _supplier_delivery(profile: dict, names: dict) -> None:
         st.info("No deliveries in the last 90 days, so there is no trend to show.")
         return
     if len(lead):
-        fig = charts.lead_time_lines(profile["history"], names)
-        charts.draw(fig, lead_time_title(short, lead.iloc[0]), key="drawer_lead", height=270)
+        spec = echarts.lead_time_lines(profile["history"], names)
+        echarts.draw(spec, lead_time_title(short, lead.iloc[0]), key="drawer_lead", height=270)
     if len(on_time):
         limit = param("production_order_risk", "late_supplier_below")
-        fig = charts.on_time_lines(profile["history"], names, limit)
-        charts.draw(fig, on_time_title(short, on_time.iloc[0]), key="drawer_on_time", height=270)
+        spec = echarts.on_time_lines(profile["history"], names, limit)
+        echarts.draw(spec, on_time_title(short, on_time.iloc[0]), key="drawer_on_time", height=270)
     st.caption(TREND_NOTE)
     parts.how_calculated(
         {"lead_time_trend": lead.attrs["sql"], "on_time_trend": on_time.attrs["sql"]}
