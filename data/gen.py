@@ -9,6 +9,7 @@ always give the same tables. The planted rows are returned separately, for tests
 
 import argparse
 import json
+import logging
 import math
 import zlib
 from collections import defaultdict
@@ -782,6 +783,7 @@ def write(as_of: date, out_dir: Path = RAW_DIR, seed: int = SEED) -> dict[str, p
     return tables
 
 
+log = logging.getLogger(__name__)
 DEMO_AS_OF = date(2026, 12, 20)  # the README numbers and the evaluation belong to this date
 
 
@@ -789,7 +791,13 @@ def default_as_of() -> date:
     """YUPANA_AS_OF from the app's secrets or the environment (.env included), or else the demo
     date, so a deploy with no setting shows the same numbers as the README."""
     pinned = settings.get("YUPANA_AS_OF")
-    return date.fromisoformat(pinned) if pinned else DEMO_AS_OF
+    if not pinned:
+        return DEMO_AS_OF
+    try:
+        return date.fromisoformat(pinned)
+    except ValueError:  # a typo in a setting must not stop the app
+        log.warning("YUPANA_AS_OF=%r is not a date like 2026-12-20; using %s.", pinned, DEMO_AS_OF)
+        return DEMO_AS_OF
 
 
 def main():

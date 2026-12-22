@@ -7,6 +7,8 @@ import tomllib
 from datetime import date
 from pathlib import Path
 
+import pytest
+
 import settings
 from data import gen
 from ui import data
@@ -119,3 +121,15 @@ def test_every_runtime_dependency_is_imported_by_the_app_or_needed_by_one_that_i
     used = set(re.findall(r"^\s*(?:import|from) (\w+)", code, re.M))
     unused = [n for n in names if n not in indirect and imports.get(n, n) not in used]
     assert not unused
+
+
+@pytest.mark.parametrize("pinned", ["2026-13-01", "Dec 20", "tomorrow"])
+def test_a_data_date_that_is_no_date_falls_back_to_the_demo_date_with_one_warning(
+    monkeypatch, caplog, pinned
+):
+    monkeypatch.setenv("YUPANA_AS_OF", pinned)
+    with caplog.at_level("WARNING", logger="data.gen"):
+        assert gen.default_as_of() == gen.DEMO_AS_OF
+    warned = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warned) == 1 and pinned in warned[0].getMessage()
+    assert "2026-12-20" in warned[0].getMessage()
