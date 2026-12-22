@@ -1,4 +1,4 @@
-"""Jump to anything (docs/POLISH.md 5.2): orders, PO lines and suppliers, each opening its drawer."""
+"""Jump to anything (docs/POLISH.md 5.2): orders, PO lines and suppliers, each opens its drawer."""
 
 import pytest
 from streamlit.testing.v1 import AppTest
