@@ -1131,3 +1131,72 @@ def test_an_empty_result_shows_no_headline_at_all(con):
     )  # fmt: skip
     result = agent.answer("How many orders started before 1990?", con, scripted(made))
     assert result.kind == "answer" and result.rows.empty and result.headlines == []
+
+
+# ------------------------------------------------------------- names, not codes (q07)
+
+
+def buyer_name(con, code: str) -> str:
+    return con.sql(f"SELECT EKNAM FROM clean_T024 WHERE EKGRP = '{code}'").fetchall()[0][0]
+
+
+def test_a_buyer_code_is_shown_with_the_buyers_name(con):
+    """q07 answered with the code N02 only. The answer now names the buyer, code in brackets."""
+    made = plan(
+        f"SELECT EKGRP AS buyer, sum(hard_savings) AS hard_savings FROM savings_lines "
+        f"WHERE {YEAR} GROUP BY EKGRP ORDER BY hard_savings DESC LIMIT 1",
+        [("buyer", "text"), ("hard_savings", "usd")], metrics=["hard_savings"],
+        headline=Headline(label="Top buyer", column="buyer", how="first"),
+    )  # fmt: skip
+    result = agent.answer("Which buyer saved the most?", con, scripted(made))
+    code = result.rows["buyer"].iloc[0]
+    name = buyer_name(con, code)
+    assert result.headlines == [("Top buyer", f"{name} ({code})")]
+    assert result.rows["buyer_name"].iloc[0] == name, "the table names the buyer beside the code"
+    assert [c.name for c in result.plan.columns][:2] == ["buyer", "buyer_name"]
+    assert name in agent.lead(result)
+
+
+def test_suppliers_parts_and_categories_are_named_too(con):
+    made = plan(
+        f"SELECT LIFNR, MATNR, MATKL, sum(spend) AS spend FROM spend_lines WHERE {YEAR} "
+        "GROUP BY ALL ORDER BY spend DESC LIMIT 3",
+        [("LIFNR", "text"), ("MATNR", "text"), ("MATKL", "text"), ("spend", "usd")],
+        headline=Headline(label="Largest spend", column="spend", how="first"),
+    )  # fmt: skip
+    result = agent.answer("Where does most spend go?", con, scripted(made))
+    first = result.rows.iloc[0]
+    names = {
+        "LIFNR_name": ("clean_vendors", "LIFNR", "NAME1"),
+        "MATNR_name": ("clean_MARA", "MATNR", "MAKTX"),
+        "MATKL_name": ("clean_T023T", "MATKL", "WGBEZ"),
+    }
+    for column, (table, key, field) in names.items():
+        code = first[column.removesuffix("_name")]
+        sql = f"SELECT {field} FROM {table} WHERE {key} = '{code}'"
+        assert first[column] == con.sql(sql).fetchall()[0][0]
+
+
+def test_a_result_that_already_names_its_rows_gets_no_second_name(con):
+    made = plan(
+        f"SELECT s.LIFNR, v.NAME1 AS vendor_name, sum(s.spend) AS spend FROM spend_lines s "
+        f"JOIN clean_vendors v USING (LIFNR) WHERE {YEAR} GROUP BY ALL ORDER BY spend DESC "
+        "LIMIT 3",
+        [("LIFNR", "text"), ("vendor_name", "text"), ("spend", "usd")],
+        headline=Headline(label="Largest spend", column="spend", how="first"),
+    )  # fmt: skip
+    result = agent.answer("Who are our largest suppliers?", con, scripted(made))
+    assert list(result.rows.columns) == ["LIFNR", "vendor_name", "spend"]
+
+
+def test_codes_that_name_nothing_stay_as_they_are(con):
+    """Order numbers have no name table, and a code missing from it is shown as it is."""
+    made = plan(
+        "SELECT AUFNR, value_at_risk FROM order_risk WHERE at_risk ORDER BY GSTRP",
+        [("AUFNR", "text"), ("value_at_risk", "usd")], metrics=["production_order_risk"],
+        period="next 30 days",
+        headline=Headline(label="First order at risk", column="AUFNR", how="first"),
+    )  # fmt: skip
+    result = agent.answer("Which orders are at risk?", con, scripted(made))
+    assert list(result.rows.columns) == ["AUFNR", "value_at_risk"]
+    assert result.headlines[0][1] == result.rows["AUFNR"].iloc[0]

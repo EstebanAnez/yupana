@@ -28,7 +28,9 @@ def test_a_replay_counts_the_same_rows_and_keeps_the_sentence(one_world, entries
     result = saved.replay(entry, one_world.con)
     assert result.kind == "answer" and result.saved == entry["saved_on"]
     assert result.sql == entry["sql"], "the saved SQL passed the same checks again"
-    assert saved.rows_as_json(result.rows) == entry["rows"]
+    assert saved.rows_as_json(saved.data_rows(result)) == entry["rows"]
+    for code, names in result.names.items():  # a name beside each code the table names
+        assert result.rows[f"{code}_name"].tolist() == result.rows[code].map(names).tolist()
     lead = agent.lead(result, agent.vendor_names(one_world.con))
     assert result.explanation == f"{lead} {entry['why']}".strip()
     assert lead and not agent.why_problems(entry["why"], agent.vendor_names(one_world.con))

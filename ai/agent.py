@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from ai import checks, grounding, guard
+from ai.lineage import Lineage
 from ai.llm import LLM, LLMError, Meter, Spent
 from ai.plan import Explanation, Headline, NoRows, Plan, Problem, UnknownMetric, units
 from engine.config import METRICS_FILE
@@ -46,6 +47,7 @@ class Answer:
     problems: list[str] = field(default_factory=list)  # why earlier attempts were sent back
     saved: str = ""  # the day the model wrote a saved answer, which was then run again
     spent: Spent | None = None  # time, model, tokens and cost of this answer's own calls
+    names: dict[str, dict[str, str]] = field(default_factory=dict)  # code column: code -> name
 
 
 # -------------------------------------------------------------------- what the LLM reads
@@ -215,7 +217,10 @@ def _answer(
             on_step("Running")
             result.rows = checks.tidy(_run(con, checked.sql))
             checks.after_running(plan, checked, result.rows)
-            result.headlines = [_headline(h, plan, result.rows) for h in plan.headlines[:2]]
+            result.rows, result.names = named(con, checked, plan, result.rows)
+            result.headlines = [
+                _headline(h, plan, result.rows, result.names) for h in plan.headlines[:2]
+            ]
         except guard.NotReadOnly as error:
             result.kind, result.sql = "refuse", ""
             result.message = f"{error} Ask me a question about the data instead."
@@ -368,9 +373,59 @@ def headline_value(headline: Headline, rows: pd.DataFrame):
     return column.sum() if headline.how == "sum" else column.iloc[0]
 
 
-def _headline(headline: Headline, plan: Plan, rows: pd.DataFrame) -> tuple[str, str]:
+def _headline(
+    headline: Headline, plan: Plan, rows: pd.DataFrame, names: dict | None = None
+) -> tuple[str, str]:
     unit = "count" if headline.how == "count" else units(plan)[headline.column]
-    return headline.label, show(headline_value(headline, rows), unit)
+    value = headline_value(headline, rows)
+    name = (names or {}).get(headline.column, {}).get(value) if isinstance(value, str) else None
+    return headline.label, f"{name} ({value})" if name else show(value, unit)
+
+
+# Codes a person knows by name, and the clean table that names them.
+NAMES = {
+    "ekgrp": ("clean_T024", "EKGRP", "EKNAM"),
+    "lifnr": ("clean_vendors", "LIFNR", "NAME1"),
+    "matnr": ("clean_MARA", "MATNR", "MAKTX"),
+    "matkl": ("clean_T023T", "MATKL", "WGBEZ"),
+}
+
+
+def named(con, checked: guard.Checked, plan: Plan, rows: pd.DataFrame):
+    """Rows with a name column beside each column of buyer, supplier, part or category codes, and
+    the names by code for the headlines. q07 showed "N02"; a person reads "Mateus Quillfeather".
+
+    A column is a code column when its values come from EKGRP, LIFNR, MATNR or MATKL. Nothing is
+    added when another column already holds the names, or when a code has no name."""
+    try:
+        lineage = Lineage(checked.tree)
+    except Exception:  # a query the tracer cannot follow is shown as it is
+        return rows, {}
+    out, found = rows, {}
+    for column in [c for c in plan.columns if c.unit == "text" and c.name in rows]:
+        kinds = {field for _, field in lineage.output(column.name) if field in NAMES}
+        codes = rows[column.name].dropna().astype(str).unique().tolist()
+        if len(kinds) != 1 or not codes:
+            continue
+        table, key, field = NAMES[kinds.pop()]
+        marks = ", ".join("?" * len(codes))
+        known = dict(con.execute(
+            f"SELECT {key}, {field} FROM {table} WHERE {key} IN ({marks})", codes
+        ).fetchall())  # fmt: skip
+        first = str(rows[column.name].iloc[0])
+        texts = {str(v) for c in rows.columns if c != column.name for v in rows[c].head(1)}
+        if first not in known or known[first] in texts:  # no name, or already shown
+            continue
+        found[column.name] = known
+        place = list(out.columns).index(column.name) + 1
+        out = out.copy()
+        out.insert(place, f"{column.name}_name", rows[column.name].astype(str).map(known))
+        at = plan.columns.index(column) + 1
+        plan.columns.insert(at, column.model_copy(update={
+            "name": f"{column.name}_name",
+            "label": re.sub(r"\s+(code|id|number|no\.?)$", "", column.label, flags=re.I) + " name",
+        }))  # fmt: skip
+    return out, found
 
 
 def sentence(result: Answer, llm: LLM, vendors: Iterable[str] = ()) -> str:

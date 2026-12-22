@@ -57,12 +57,17 @@ class Replay:
         raise LLMError("A saved answer has nothing more to say.")
 
 
+def data_rows(result: agent.Answer) -> pd.DataFrame:
+    """The rows the SQL returned, without the name columns shown beside codes: what is saved."""
+    return result.rows.drop(columns=[f"{column}_name" for column in result.names])
+
+
 def replay(entry: dict, con, on_step: Callable[[str], None] = lambda step: None) -> agent.Answer:
     """The saved answer, checked and counted again on the current data."""
     result = agent.answer(entry["question"], con, Replay(entry), None, on_step, explain=False)
     result.saved = entry["saved_on"]
     if result.kind == "answer" and result.headlines:
         on_step("Explaining")
-        same = rows_as_json(result.rows) == entry["rows"]
+        same = rows_as_json(data_rows(result)) == entry["rows"]
         agent.sentence(result, Replay(entry, explanation=same), agent.vendor_names(con))
     return result

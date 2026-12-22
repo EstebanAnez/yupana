@@ -90,7 +90,7 @@ def main() -> None:
                     "saved_on": date.today().isoformat(),
                     "plan": result.plan.model_dump(mode="json"),
                     "sql": result.sql,
-                    "rows": saved.rows_as_json(result.rows),
+                    "rows": saved.rows_as_json(saved.data_rows(result)),
                     "why": result.why,
                     "tries": tries,
                     "model": model.models["fast"],
