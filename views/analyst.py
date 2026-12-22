@@ -67,7 +67,7 @@ def _widths(rows: pd.DataFrame, labels: dict[str, str], room: int) -> dict[str, 
     longest = {
         n: max(len(labels[n]), 10)
         if pd.api.types.is_numeric_dtype(rows[n]) or pd.api.types.is_datetime64_any_dtype(rows[n])
-        else max(len(labels[n]), *rows[n].astype(str).str.len())
+        else max(len(labels[n]), *rows[n].fillna("").astype(str).str.len())
         for n in rows
     }
     wanted = {n: 8 * size + 24 for n, size in longest.items() if n != "reasons" or not _chips(rows)}

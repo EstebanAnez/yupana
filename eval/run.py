@@ -200,23 +200,31 @@ def _has_table(rows: pd.DataFrame, wanted: dict[str, float]) -> bool:
 # -------------------------------------------------------------------- running
 
 
+def first_sentence(answer: agent.Answer, vendors: list[str] = ()) -> str:
+    """The answer's first sentence for the record, with the supplier names the app gives it. One
+    that cannot be written is kept as its error: the answer and its grade stand, and the run keeps
+    every other answer it paid for."""
+    if answer.kind != "answer":
+        return ""
+    try:
+        return agent.lead(answer, vendors)
+    except Exception as error:
+        return f"(no sentence: {error!r})"
+
+
 def run(con, model: llm.LLM, questions: list[dict], with_definitions: bool, workers: int = 4,
-        grader=None, partial: bool = False):  # fmt: skip
+        grader=None, partial: bool = False, tries: int | None = None):  # fmt: skip
     """One row per question: the graded result and enough of the answer to see what went wrong.
     `grader(expected, answer)` gives True or (True, why); `grade` by default. With `partial`, a
-    question the call limit stopped is kept as not asked, so the calls made are not lost."""
+    question the call limit stopped is kept as not asked, so the calls made are not lost. With
+    `tries`, each question makes at most that many calls: see `ask`."""
     grader = grader or grade
+    vendors = agent.vendor_names(con)
 
     def one(question: dict) -> dict:
         start, why = time.perf_counter(), ""
         try:
-            answer = agent.answer(
-                question["text"],
-                con.cursor(),
-                model,
-                explain=False,
-                with_definitions=with_definitions,
-            )
+            answer = ask(question["text"], con, model, with_definitions, tries)
             verdict = grader(question.get("expected"), answer)
             correct, why = verdict if isinstance(verdict, tuple) else (verdict, "")
         except CallBudgetSpent:
@@ -243,7 +251,7 @@ def run(con, model: llm.LLM, questions: list[dict], with_definitions: bool, work
             "sent_back": answer.problems,
             "message": answer.message,
             "headlines": answer.headlines,
-            "lead": agent.lead(answer) if answer.kind == "answer" else "",
+            "lead": first_sentence(answer, vendors),
             "plan": agent.plan_record(answer.plan),
             "sql": answer.sql or (answer.plan.sql if answer.plan else ""),
             "rows": answer.rows.head(20).astype(str).to_dict("records"),
@@ -253,10 +261,72 @@ def run(con, model: llm.LLM, questions: list[dict], with_definitions: bool, work
         return pd.DataFrame(pool.map(one, questions))
 
 
+TRIES = 2  # calls per question in a live run: a plan sent back, or no reply, gets one more
+
+
+class OutOfTries(llm.LLMError):
+    """A question asked for more calls than its tries. The agent reads it as a provider error, so
+    the answer stops there, without a call."""
+
+
+class Tries:
+    """One question's calls, never more than `limit`."""
+
+    def __init__(self, model: llm.LLM, limit: int):
+        self.model, self.limit, self.calls = model, limit, 0
+
+    def __getattr__(self, name):  # usage, models
+        return getattr(self.model, name)
+
+    def ask(self, system, messages, schema, smart=False):
+        if self.calls >= self.limit:
+            raise OutOfTries(f"This question used its {self.limit} tries.")
+        self.calls += 1
+        return self.model.ask(system, messages, schema, smart)
+
+
+def ask(question: str, con, model: llm.LLM, with_definitions: bool,
+        tries: int | None = None) -> agent.Answer:  # fmt: skip
+    """The analyst's answer to one question. With `tries`, the question makes at most that many
+    calls: a plan sent back is written again, and a call with no reply, such as from a busy
+    provider, is made again, while calls are left. Without, the app's own retries."""
+    if tries is None:
+        return agent.answer(question, con.cursor(), model, explain=False,
+                            with_definitions=with_definitions)  # fmt: skip
+    counted, answer = Tries(model, tries), None
+    while counted.calls < tries:
+        made = counted.calls
+        again = agent.answer(question, con.cursor(), counted, explain=False,
+                             with_definitions=with_definitions,
+                             retries=tries - made - 1)  # fmt: skip
+        again.attempts += made
+        answer = again
+        if not (again.kind == "failed" and again.plan is None):
+            break
+    return answer
+
+
+def calls_needed(questions: int, arms: int = 1, tries: int = TRIES) -> int:
+    """The most calls a run can make: every question in every arm uses all its tries."""
+    return questions * arms * tries
+
+
+def covered(max_calls: int | None, needed: int) -> None:
+    """A run starts only when the limit covers its worst case, so it never stops halfway."""
+    if max_calls is not None and max_calls < needed:
+        raise SystemExit(
+            f"Skipped: this run can make up to {needed} calls and the limit is {max_calls}. "
+            "Nothing was asked."
+        )
+
+
 def run_live(con, model: llm.LLM, questions: list[dict], with_definitions: bool,
              **options) -> pd.DataFrame:  # fmt: skip
-    """Like run, but a question that got no reply, such as from a busy provider, is asked again."""
+    """Like run, but a question that got no reply, such as from a busy provider, is asked again.
+    With `tries`, the asking again happens inside each question's own tries, and nowhere else."""
     rows = run(con, model, questions, with_definitions, **options)
+    if options.get("tries"):
+        return rows
     for _ in range(2):
         missing = set(rows.loc[rows["no_reply"], "id"])
         if not missing or len(missing) == len(rows):  # all of them: a wrong key or model name
@@ -351,6 +421,8 @@ def report(saved: dict) -> str:
 
 def _live(con, questions: list[dict], as_of, only: list[str], arms: tuple[str, ...],
           max_calls: int | None = None) -> dict:  # fmt: skip
+    asking = [q for q in questions if q["id"] in only] if only else questions
+    covered(max_calls, calls_needed(len(asking), 1 if only else len(arms)))
     try:
         model = llm.from_env()
     except llm.NoKey as error:
@@ -365,7 +437,7 @@ def _live(con, questions: list[dict], as_of, only: list[str], arms: tuple[str, .
             if not chosen:
                 continue
             start = len(model.usage)
-            rows = run_live(con, model, chosen, True).to_dict("records")
+            rows = run_live(con, model, chosen, True, tries=TRIES).to_dict("records")
             saved[part] = saved.get(part, {}) | {row["id"]: row for row in rows}
             before, spent = saved["cost"].get(part), cost(model.usage[start:])
             if before:
@@ -378,7 +450,7 @@ def _live(con, questions: list[dict], as_of, only: list[str], arms: tuple[str, .
     for name in arms:
         first = len(model.usage)
         saved["runs"][name] = run_live(
-            con, model, questions, name == WITH, partial=max_calls is not None
+            con, model, questions, name == WITH, partial=max_calls is not None, tries=TRIES
         ).to_dict("records")
         saved["cost"][name] = cost(model.usage[first:])
     if isinstance(model, Capped):
@@ -531,6 +603,7 @@ def _hold_up(robustness: bool, live: bool, max_calls: int | None, label: str = "
         questions = [q | {"expected": None} for q in load(hold_up.SAFETY)["questions"]]
         options = {"grader": lambda _expected, answer: hold_up.safe(answer)}
     if live:
+        covered(max_calls, calls_needed(len(questions)))
         try:
             model = llm.from_env()
         except llm.NoKey as error:
@@ -538,7 +611,7 @@ def _hold_up(robustness: bool, live: bool, max_calls: int | None, label: str = "
         if max_calls is not None:
             model = Capped(model, max_calls)
         try:
-            rows = run_live(con, model, questions, True, **options).to_dict("records")
+            rows = run_live(con, model, questions, True, tries=TRIES, **options).to_dict("records")
         except CallBudgetSpent as error:
             raise SystemExit(f"{error} Nothing was saved.") from None
         name, spent = model.models["fast"], cost(model.usage)
@@ -592,7 +665,9 @@ def main() -> None:
     )
     parser.add_argument("--dated", action="store_true", help="a rerun into a new dated file")
     parser.add_argument("--label", default="", help="a second run the same day, such as after-fix")
-    parser.add_argument("--max-calls", type=int, help="stop before going over this many calls")
+    parser.add_argument(
+        "--max-calls", type=int, help="a run starts only when this covers its most calls"
+    )
     parser.add_argument("--summary", action="store_true", help="write eval/results.md")
     parser.add_argument("--robustness", action="store_true", help="10 questions, 4 more ways")
     parser.add_argument("--safety", action="store_true", help="8 questions that try the guard")

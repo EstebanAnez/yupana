@@ -62,6 +62,22 @@ def test_openai_gets_the_same_request_in_its_own_words():
     assert sent["instructions"] == "the system prompt" and sent["input"] == ASKED[1]
 
 
+def test_gpt_5_4_is_asked_at_temperature_0_and_other_models_get_their_defaults():
+    """Less randomness where the model documents it: GPT-5.4 takes a temperature only with
+    reasoning effort none. Claude models refuse a temperature other than the default."""
+    fake, sent = client("openai", SimpleNamespace(output_parsed=Reply(text="Hi")))
+    llm.OpenAILLM({"fast": "gpt-5.4-mini", "smart": "gpt-5.4"}, fake).ask(*ASKED)
+    assert sent["temperature"] == 0 and sent["reasoning"] == {"effort": "none"}
+    assert "seed" not in sent, "the Responses API has no seed, so none is sent"
+    fake, sent = client("openai", SimpleNamespace(output_parsed=Reply(text="Hi")))
+    llm.OpenAILLM(MODELS, fake).ask(*ASKED)
+    assert "temperature" not in sent and "reasoning" not in sent
+    reply = SimpleNamespace(stop_reason="end_turn", parsed_output=Reply(text="Hi"))
+    fake, sent = client("anthropic", reply)
+    llm.AnthropicLLM({"fast": "claude-haiku-5-5", "smart": "claude-sonnet-5-5"}, fake).ask(*ASKED)
+    assert "temperature" not in sent
+
+
 def test_both_providers_report_tokens_the_same_way():
     """Anthropic counts cached input apart, OpenAI inside the input."""
     used = SimpleNamespace(

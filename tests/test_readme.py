@@ -68,3 +68,21 @@ def test_the_video_and_devpost_drafts_never_go_into_git():
         assert ignored.returncode == 0, f"{path} is not ignored"
     tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True)
     assert not [f for f in tracked.stdout.splitlines() if ".local" in f]
+
+
+def test_the_eval_numbers_are_the_run_files_numbers():
+    """The regular set's steady runs, both robustness runs and held out 2, from eval/scores.py."""
+    from eval import scores
+
+    assert scores.spread(scores.stable_runs()) in TOP.replace("**", "")
+    assert "Language models vary from run to run, so we report three runs, not the best one." in TOP
+    held = scores.holdout2()
+    assert f"**{held.right} of {held.of} ({held.right / held.of:.0%})**" in TOP
+    assert "n02 led to a fix" in TOP
+    first, after = scores.robustness()
+    assert (
+        f"| {first.consistent} of {first.questions} | {first.right} of {first.phrasings} |"
+        in README
+    )
+    assert f"**{after.consistent} of {after.questions} consistent**" in README
+    assert f"{after.right} of {after.phrasings} new phrasings right ({after.asked} asked" in README

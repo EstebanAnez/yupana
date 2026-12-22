@@ -52,7 +52,7 @@ def allowed_from(frame: pd.DataFrame) -> tuple[set[float], set[float]]:
         elif pd.api.types.is_numeric_dtype(column):
             values |= set(map(float, column))
         else:
-            for cell in column.astype(str):
+            for cell in column.fillna("").astype(str):  # pandas 3 keeps NaN through astype
                 found, rest = from_text(cell)
                 values |= found
                 plain |= rest

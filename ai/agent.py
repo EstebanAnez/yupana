@@ -173,8 +173,10 @@ def answer(
     on_step: Callable[[str], None] = lambda step: None,
     with_definitions: bool = True,
     explain: bool = True,
+    retries: int | None = None,
 ) -> Answer:
-    """Answer one question. `previous` is the answer a follow up builds on.
+    """Answer one question. `previous` is the answer a follow up builds on. `retries` is how often
+    a plan sent back may be written again: RETRIES in the app, fewer in the evaluation.
 
     `with_definitions=False` leaves only the raw SAP tables, without metrics.yaml and everything
     built from it: the evaluation uses it to measure what the definitions are worth.
@@ -183,7 +185,8 @@ def answer(
     calls, measured, never estimated.
     """
     start, meter = time.perf_counter(), Meter(llm)
-    result = _answer(question, con, meter, previous, on_step, with_definitions, explain)
+    retries = RETRIES if retries is None else retries
+    result = _answer(question, con, meter, previous, on_step, with_definitions, explain, retries)
     result.spent = meter.spent(time.perf_counter() - start)
     return result
 
@@ -196,13 +199,14 @@ def _answer(
     on_step: Callable[[str], None],
     with_definitions: bool,
     explain: bool,
+    retries: int = RETRIES,
 ) -> Answer:
     on_step("Reading definitions")
     system = system_prompt(con, with_definitions)
     messages = [*_history(previous), {"role": "user", "content": question}]
     result = Answer(question, "failed")
     problem = None
-    for attempt in range(1, RETRIES + 2):
+    for attempt in range(1, retries + 2):
         result.attempts = attempt
         on_step("Writing SQL")
         try:
@@ -599,8 +603,8 @@ def _row_names(result: Answer, short: bool = True) -> pd.Series:
         first = values.iloc[0]
         if isinstance(first, str) and first and not CODE.match(first) and not SNAKE.match(first):
             if short and _entity(column.name, column.label) == "supplier":
-                return values.astype(str).map(text.short_name)
-            return values.astype(str)
+                return values.fillna("").astype(str).map(text.short_name)
+            return values.fillna("").astype(str)
     return pd.Series([""] * len(rows))
 
 
@@ -610,7 +614,8 @@ def _main_supplier(result: Answer, vendors: list[str]) -> tuple[str, int]:
                and _entity(c.name, c.label) == "supplier"]  # fmt: skip
     if not columns:
         return "", 0
-    cells = result.rows[columns].astype(str).agg(" | ".join, axis=1).str.lower()
+    # pandas 3 keeps a missing cell as NaN through astype(str), so it is emptied first
+    cells = result.rows[columns].fillna("").astype(str).agg(" | ".join, axis=1).str.lower()
     found = {name: int(cells.str.contains(name.lower(), regex=False).sum()) for name in vendors}
     if not vendors:
         found = result.rows[columns[0]].astype(str).value_counts().to_dict()

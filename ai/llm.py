@@ -21,6 +21,19 @@ import settings
 
 MAX_TOKENS = 16_000  # thinking counts too, so a low limit would cut answers off
 TIMEOUT = 90  # seconds
+# Less randomness, where a model takes it. OpenAI documents temperature for GPT-5.4 and GPT-5.2
+# only with reasoning effort "none" (their default), and the Responses API has no seed. Claude
+# models from 4.7 on refuse a temperature other than the default, so Anthropic calls send none.
+STEADY_OPENAI = ("gpt-5.4", "gpt-5.2")
+
+
+def steady(model: str) -> dict:
+    """The sampling settings sent with an OpenAI call to this model: temperature 0, or nothing."""
+    if model.startswith(STEADY_OPENAI):
+        return {"temperature": 0, "reasoning": {"effort": "none"}}
+    return {}
+
+
 DEFAULT_MODELS = {"fast": "claude-haiku-5-5", "smart": "claude-sonnet-5-5"}
 
 
@@ -162,6 +175,7 @@ class OpenAILLM:
                 instructions=system,
                 input=messages,
                 text_format=schema,
+                **steady(self.models["smart" if smart else "fast"]),
             )
         except (openai.OpenAIError, ValidationError) as error:
             raise _explain(error) from error

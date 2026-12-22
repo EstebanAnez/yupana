@@ -924,6 +924,19 @@ def test_the_lead_says_how_many_how_much_and_who():
     assert agent.grounded(result), "every number in the lead is in the rows"
 
 
+def test_a_missing_supplier_cell_never_breaks_the_lead_or_the_grounding():
+    """pandas 3 keeps a missing cell as NaN through astype(str): a join of the cells failed."""
+    result = _orders(["Orisento Sensing Co., Ltd.", None, "Orisento Sensing Co., Ltd."])
+    lead = agent.lead(result, VENDORS)
+    assert lead.endswith("mostly waiting on Orisento.")
+    assert agent.lead(result) and agent.grounded(result)
+    rows = pd.DataFrame({"vendor_name": ["Orisento Sensing Co., Ltd.", None], "spend": [1.0, 2.0]})
+    spend = Headline(label="Spend", column="spend", how="sum")
+    planned = plan("SELECT 1", [("vendor_name", "text"), ("spend", "usd")], spend)
+    named = agent.Answer("Spend by supplier?", "answer", plan=planned, rows=rows)
+    assert agent._row_names(named).tolist()[1] == ""
+
+
 def test_the_lead_says_mostly_or_nothing_about_suppliers():
     mostly = _orders(["Orisento Sensing Co., Ltd."] * 2 + ["Arneses Punta Brava S.A. de C.V."])
     assert agent.lead(mostly, VENDORS).endswith("value at risk, mostly waiting on Orisento.")

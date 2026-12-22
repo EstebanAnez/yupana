@@ -258,6 +258,80 @@ def test_a_capped_model_stops_before_the_limit_and_counts_failed_calls():
     assert capped.calls == 2 and len(capped.model.calls) == 2, "the third call never left"
 
 
+def _tried(replies):
+    """A model that gives these replies in turn: a plan, or an error for no reply."""
+    known = reference.fake_llm(QUESTIONS)
+
+    def reply(system, messages, schema):
+        given = replies[min(len(model.calls), len(replies)) - 1]
+        if given == "busy":
+            raise LLMError("busy")
+        if given == "bad":
+            plan = known.reply(system, messages, schema)
+            return plan.model_copy(update={"sql": "SELECT * FROM nowhere"})
+        return known.reply(system, messages, schema)
+
+    model = FakeLLM(reply)
+    return model
+
+
+def test_a_question_sent_back_every_time_makes_two_calls_not_three(one_world):
+    model = _tried(["bad", "bad", "bad"])
+    rows = run(one_world.con, model, QUESTIONS[:1], True, workers=1, tries=runner.TRIES)
+    assert len(model.calls) == 2 and rows["tries"][0] == 2 and not rows["correct"][0]
+    assert len(rows["sent_back"][0]) == 2, "both plans were sent back, and no third was asked"
+
+
+def test_no_reply_is_asked_again_inside_the_two_tries(one_world):
+    model = _tried(["busy", "good"])
+    rows = run(one_world.con, model, QUESTIONS[:1], True, workers=1, tries=runner.TRIES)
+    assert len(model.calls) == 2 and rows["correct"][0] and rows["tries"][0] == 2
+    model = _tried(["busy", "busy", "good"])
+    rows = run(one_world.con, model, QUESTIONS[:1], True, workers=1, tries=runner.TRIES)
+    assert len(model.calls) == 2 and rows["no_reply"][0], "the third call was never made"
+    model = _tried(["bad", "busy", "good"])
+    rows = run(one_world.con, model, QUESTIONS[:1], True, workers=1, tries=runner.TRIES)
+    assert len(model.calls) == 2 and not rows["correct"][0]
+
+
+def test_a_sentence_that_cannot_be_written_never_loses_the_run(one_world, monkeypatch):
+    def broken(answer, vendors=()):
+        raise TypeError("sequence item 0: expected str instance, float found")
+
+    monkeypatch.setattr(runner.agent, "lead", broken)
+    rows = run(one_world.con, reference.fake_llm(QUESTIONS), QUESTIONS[:2], True, workers=1)
+    assert rows["correct"].all() and len(rows) == 2
+    assert rows["lead"][0].startswith("(no sentence: TypeError")
+
+
+def test_the_record_writes_the_first_sentence_with_the_supplier_names_the_app_uses(one_world):
+    """Without the names, a list with a supplier code first read "all waiting on 100633"."""
+    seen = []
+    model = reference.fake_llm(QUESTIONS)
+    original = runner.agent.lead
+    try:
+        runner.agent.lead = lambda answer, vendors=(): seen.append(list(vendors)) or "x"
+        run(one_world.con, model, QUESTIONS[:1], True, workers=1)
+    finally:
+        runner.agent.lead = original
+    assert seen == [runner.agent.vendor_names(one_world.con)] and seen[0]
+
+
+def test_a_live_run_never_starts_when_the_limit_cannot_cover_it(monkeypatch):
+    assert runner.calls_needed(31) == 62 and runner.calls_needed(31, 2) == 124
+    runner.covered(62, 62)
+    runner.covered(None, 10_000)
+
+    def no_model():
+        raise AssertionError("no model is made for a run that is skipped")
+
+    monkeypatch.setattr(runner.llm, "from_env", no_model)
+    with pytest.raises(SystemExit, match="Skipped: this run can make up to 62 calls"):
+        runner._live(None, QUESTIONS[:31], "2026-12-20", [], (WITH,), max_calls=61)
+    with pytest.raises(SystemExit, match="up to 2 calls and the limit is 1"):  # one arm
+        runner._live(None, QUESTIONS, "2026-12-20", [QUESTIONS[0]["id"]], (WITH, WITHOUT), 1)
+
+
 def test_a_dated_rerun_never_replaces_a_file(tmp_path, monkeypatch):
     from datetime import date
 
