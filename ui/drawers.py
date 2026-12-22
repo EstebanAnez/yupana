@@ -165,7 +165,8 @@ def _order(aufnr: str) -> None:
         return
     st.html(brand.panel(_shortage_sentence(short.iloc[0])))
     st.markdown("#### Why this order is at risk")
-    st.graphviz_chart(order_chain(detail), width="stretch")
+    with st.container(key="yp_trace"):  # motion: the chain appears left to right
+        st.graphviz_chart(order_chain(detail), width="stretch")
     first = short.iloc[0]
     with st.container(horizontal=True):
         if st.button(f"Open supplier {text.short_name(first.vendor_name)}", key="open_first",

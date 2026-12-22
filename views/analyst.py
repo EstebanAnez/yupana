@@ -195,7 +195,7 @@ def _answer_card(answer: agent.Answer, index: int) -> None:
     with card, st.container(horizontal=True, vertical_alignment="top"):
         for label, value in answer.headlines:
             st.metric(label, value, width="content")
-        badge = brand.verified(result.passed, result.detail)
+        badge = brand.verified(result.passed, result.detail, f"totals against {result.page}")
         if badge:
             st.html(f'<div style="text-align:right">{badge}</div>', width="stretch")
     card.markdown(text.md(answer.explanation))

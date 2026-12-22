@@ -1,13 +1,14 @@
 """Building blocks shared by every page: title row, KPIs, tables, totals and definitions."""
 
 import hashlib
+import re
 from collections.abc import Callable, Sequence
 
 import pandas as pd
 import streamlit as st
 
 from engine.config import definitions
-from ui import brand, data, queries, sheets, text
+from ui import brand, data, motion, queries, sheets, text
 
 ROW_HEIGHT = 32
 OWNER_WIDTH = {False: 75, True: 115}  # wider when it starts with a buyer's name
@@ -71,10 +72,16 @@ def next_page(label: str, page: str, key: str) -> None:
 def kpi_row(kpis: Sequence[dict]) -> None:
     """At most four cards, the most important first. Each dict goes to st.metric, except "note"
     (a gray line of context) and "source" (the definition or tables, in mono) shown under it."""
-    for column, kpi in zip(st.columns(4), kpis, strict=False):
+    counted = st.session_state.setdefault("yp_counted", set())
+    for index, (column, kpi) in enumerate(zip(st.columns(4), kpis, strict=False)):
         kpi = dict(kpi)
         words, source = kpi.pop("note", ""), kpi.pop("source", "")
-        with column, st.container(border=True, height="stretch", gap="xxsmall"):
+        key = "yp_kpi_" + re.sub(r"\W+", "_", str(kpi["label"]).lower()) if index == 0 else None
+        with column, st.container(border=True, height="stretch", gap="xxsmall", key=key):
+            if key and kpi["label"] not in counted:  # the headline counts up once per visit
+                counted.add(kpi["label"])
+                if css := motion.count_up(key, str(kpi["value"])):
+                    st.html(f"<style>{css}</style>")
             st.metric(**kpi)
             lines = f'<div class="yp-kpi-note">{brand.e(words)}</div>' if words else ""
             lines += f'<div class="yp-mono">{brand.e(source)}</div>' if source else ""

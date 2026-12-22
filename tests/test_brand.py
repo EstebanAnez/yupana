@@ -63,8 +63,8 @@ def test_gold_only_when_the_check_passed():
         assert brand.verified(failed, "matches Supply risk") == ""
         assert brand.checks_passed(failed) == ""
     assert "Checks passed" in brand.checks_passed(True)
-    assert brand.GOLD_ON_LIGHT not in drawn(brand.loader(4, 5, ""))  # the answer waits for the end
-    assert brand.GOLD_ON_LIGHT in drawn(brand.loader(5, 5, ""))
+    assert 'class="gold"' not in brand.loader(4, 5, "")  # the answer waits for the end
+    assert 'class="gold"' in brand.loader(5, 5, "")
 
 
 def test_page_sentences_come_from_the_engine(one_world):

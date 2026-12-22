@@ -99,7 +99,7 @@ def _ready(url: str, matching: int, total: int) -> None:
     st.html(brand.tab_list([(tab, export.TAB_NOTES[tab]) for tab in export.ORDER]))
     words = f"Check tab: {matching} of {total} totals match the app"
     passed = total > 0 and matching == total
-    badge = brand.verified(passed) or brand.chip("needs_review")
+    badge = brand.verified(passed, checking="the Check tab") or brand.chip("needs_review")
     st.html(f'<div class="yp-panel" style="font-size:15px">{badge}&nbsp; {brand.e(words)}</div>')
     if not passed:
         st.caption("Run `uv run python -m sheets.verify` to list each total that differs.")

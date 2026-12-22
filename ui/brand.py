@@ -9,19 +9,29 @@ import html
 import re
 from pathlib import Path
 
+from ui import motion
+from ui.palette import (  # noqa: F401 (pages and charts read the colors from brand)
+    CREAM,
+    GOLD,
+    GOLD_ON_LIGHT,
+    GRAY,
+    HEADING,
+    INDIGO,
+    INDIGO_50,
+    INDIGO_100,
+    INDIGO_200,
+    INDIGO_400,
+    MONO,
+    NIGHT,
+    SANS,
+)
+
 BRAND = Path(__file__).resolve().parent.parent / "assets" / "brand"
 LOGO, MARK, ICON = (
     BRAND / "yupana-lockup.svg",
     BRAND / "yupana-mark.svg",
     BRAND / "yupana-icon-64.png",
 )
-
-INDIGO, INDIGO_400, INDIGO_200, INDIGO_100, INDIGO_50 = (
-    "#2A2470", "#726EA1", "#BFBDD4", "#E1E0EB", "#F2F2F6"
-)  # fmt: skip
-NIGHT, CREAM, GOLD, GOLD_ON_LIGHT = "#17153A", "#F6F3EA", "#F5B700", "#E3A500"
-GRAY = "#C5CDD4"
-SANS, HEADING, MONO = "Inter", "'Space Grotesk'", "'JetBrains Mono'"
 
 CSS = f"""
 .stMainBlockContainer {{padding: 3.1rem 1rem 3rem}}
@@ -95,7 +105,7 @@ CSS = f"""
 
 def style() -> str:
     """The brand CSS as one <style> tag, injected once from app.py."""
-    return f"<style>{CSS}</style>"
+    return f"<style>{CSS}{motion.CSS}</style>"
 
 
 def e(value) -> str:
@@ -199,12 +209,17 @@ def chip(kind: str, label: str = "") -> str:
     )
 
 
-def verified(passed: bool, detail: str = "") -> str:
-    """The gold Verified badge, only when its check really passed; otherwise nothing at all."""
+def verified(passed: bool, detail: str = "", checking: str = "") -> str:
+    """The gold Verified badge, only when its check really passed; otherwise nothing at all.
+
+    With `checking` ("totals against Supply risk") the stamp lands after that line fades: the one
+    moment of motion a passed check earns. Without motion the badge shows at once.
+    """
     if passed is not True:
         return ""
     words = "Verified" + (f" · {e(detail)}" if detail else "")
-    return f'<span class="yp-verified">{CHECK_ICON}{words}</span>'
+    line = f'<span class="yp-checking yp-mono">checking {e(checking)}…</span>' if checking else ""
+    return f'{line}<span class="yp-verified yp-stamp">{CHECK_ICON}{words}</span>'
 
 
 def checks_passed(passed: bool) -> str:
@@ -233,10 +248,14 @@ def counters(
     shown = min(total, most)
     on = min(flagged, shown)
     color = SEVERITY[kind][2]
-    dots = [f'<i style="background:{color}"></i>'] * on + [
+    dots = [f'<i class="yp-fill" style="background:{color};--i:{i}"></i>' for i in range(on)] + [
         f'<i style="background:{INDIGO_100}"></i>'
     ] * (shown - on)
-    return f'<div class="yp-counters" title="{flagged:,} of {total:,}">{"".join(dots)}</div>'
+    step = f"--yp-step:{motion.stagger(on)}ms"
+    return (
+        f'<div class="yp-counters" style="{step}" title="{flagged:,} of {total:,}">'
+        f"{''.join(dots)}</div>"
+    )
 
 
 def check_card(name: str, flagged: int, noun: str, stake: str, why: str, scale: int) -> str:
@@ -254,10 +273,28 @@ def check_card(name: str, flagged: int, noun: str, stake: str, why: str, scale: 
     )
 
 
+def loader_mark(lit: int = 6, size: int = 34) -> str:
+    """The mark as six HTML counters that light one by one, the gold one last, while work runs.
+
+    Without motion the first `lit` counters show lit and stay still.
+    """
+    scale = size / 48
+    dots = []
+    found = mark_counters()
+    for index, (x, y, r) in enumerate(found):
+        kind = ("gold" if index == len(found) - 1 else "on") if index < lit else ""
+        place = (
+            f"left:{(x - r) * scale:.1f}px;top:{(y - r) * scale:.1f}px;"
+            f"width:{2 * r * scale:.1f}px;height:{2 * r * scale:.1f}px;--i:{index}"
+        )
+        dots.append(f'<i class="{kind}" style="{place}"></i>')
+    return f'<span class="yp-loader-mark" role="img" aria-label="Working">{"".join(dots)}</span>'
+
+
 def loader(step: int, of: int, words: str) -> str:
     """The counting loader: counters light up one by one, the gold one last, with real words."""
     lit = round(6 * step / of) if of else 0
-    return f'<div class="yp-loader">{mark(lit, gold=step >= of)}<span>{_bold(words)}</span></div>'
+    return f'<div class="yp-loader">{loader_mark(lit)}<span>{_bold(words)}</span></div>'
 
 
 def merge_story(before: list[int], after: int, sentence: str) -> str:
