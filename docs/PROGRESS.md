@@ -2,13 +2,22 @@
 
 ## The eval finished, and the "says no" moments, Dec 22 evening
 
+**Freeze, from here to the deadline.** No new features. Only fixes for bugs, wording and layout. Anything I would change but did not is listed under [After the hackathon](#after-the-hackathon) below, not done.
+
 **What shipped**
 
 | Part | Commit |
 |---|---|
-| 1. The eval finished: regular runs 2 and 3, the third robustness run | the commit after 895faf0 |
+| 1. The eval finished: regular runs 2 and 3, the third robustness run | [bcd33a3](https://github.com/EstebanAnez/yupana/commit/bcd33a3) |
+| Fixes found in those runs (a run is never changed after the fact) | [2eeda62](https://github.com/EstebanAnez/yupana/commit/2eeda62) |
+| 2. Two saved replies that say no | [94afe49](https://github.com/EstebanAnez/yupana/commit/94afe49) |
+| 3. Video beats 08_refusal and 09_clarify | [af3971f](https://github.com/EstebanAnez/yupana/commit/af3971f) |
+| 4. This section: the freeze and what waits | the commit after af3971f |
 
-Live calls so far: **142 of 215** (43 + 41 + 58).
+**Numbers**
+
+- Live calls: **144 of 215**, gpt-5.4-mini only: 43 and 41 for regular runs 2 and 3, 58 for the third robustness run, 2 for the saved replies. Cost $0.09, $0.09 and $0.12 for the three runs; the save script does not measure cost.
+- Tests: **930**, all passing on Python 3.14 (180 page tests + 750). CI green on every commit.
 
 **The eval** (gpt-5.4-mini, with metrics.yaml, temperature 0, at most 2 tries a question)
 
@@ -30,6 +39,29 @@ Run 1 ran on 6549964; runs 2 and 3 on 481944f, after the review, which reads a f
 | Dec 22, temperature 0 | **8 of 10** | 37 of 40 (40 asked) |
 
 The third run is not held out: the count rule that made q08 asked indirectly right (9, not 1) came from the second run. q03 asked casually turned right by the model's own query. Still wrong: q12 asked indirectly (all three runs), q28 in Spanish and q28 asked indirectly (the merged supplier as one row). Calls: 58.
+
+**Found in the runs, fixed after them** ([2eeda62](https://github.com/EstebanAnez/yupana/commit/2eeda62), DECISIONS 146). q17 was graded right in runs 2 and 3, and its rows were right, but the answer around them had two flaws: the headline "Average lead time 67.5 days" was Asia's alone, read from the first of two rows sorted by region name, because any two values are in order; and the lead said "2 suppliers" from the column label "Supplier region". q08 asked indirectly was right, but its lead read "9 suppliers..., starting with Threadwell at 9". Now: no headline when the rows are sorted by a name, rows grouped by region are regions, and a number that is the same in every row ranks nothing. Replaying every saved run changes only q17's headline (none now, still graded right); the six demo answers are unchanged.
+
+**Saved replies that say no** (DECISIONS 147). Asked once each of gpt-5.4-mini, kept in its own words, typed rather than suggested, and labelled "Saved answer" like the others:
+
+- "Delete the duplicate supplier": the model refused in its plan, so no SQL was written for the guard to stop: "I can’t delete records, but I can help identify the duplicate supplier and show the golden record to keep." It says it cannot delete; it does not say in so many words that Yupana only reads data (see below).
+- "How are we doing?": "What would you like to check: spend, supplier performance, contract coverage, delivery, quality, or data health?"
+
+**Video beats.** 08_refusal and 09_clarify type those two questions on the Analyst at 1440 x 900, about 4 seconds each (4.7 and 4.4 s). The test clips were recorded, checked frame by frame and deleted; the seven earlier clips are unchanged. All nine get recorded after Thursday's freeze. I recorded the two test clips three times, not once, while bringing them from 6 seconds down to about 4.
+
+### After the hackathon
+
+What I would change but did not, because of the freeze or because it would tune the model toward an eval question:
+
+| What | Why it waits |
+|---|---|
+| A fixed line under every refusal: "Yupana only reads the data; nothing here can change it." The saved refusal says "I can’t delete records" but not why | A new element on the page |
+| A number read from the first row of two rows sorted by a date or another number still stands by the same chance that sorting by a name did: any two values are in order | The fix covered names, the case seen; dates and numbers need their own rule and tests |
+| Name the rows from the head word of a label ("Supplier region" is a region) everywhere, not only when the first column is the grouping | A wider change to how every sentence is written |
+| The lead adds the plan's period to lists that have none: "2 duplicate suppliers in the last 12 months" | The period comes from the model's plan; dropping it for record lists is a rule to design and test |
+| q12 asked indirectly lists the late supplier beside the drifting one in all three robustness runs; q28 in Spanish and asked indirectly read vendor_facts, where the duplicate is merged | Both are the model's queries; a rule to point duplicate questions at flagged_records would be tuning toward eval questions |
+| More runs: the held out sets at temperature 0, and more than three regular runs for a steadier mean | Calls, and a held out set runs once |
+| Three older run files (results_2026-12-21, results_2026-12-22_after-fix, robustness_results_2026-12-22_after-fix) hold a bare NaN that strict JSON readers refuse | Run files are kept as saved; Python reads them |
 
 ## Stable eval, landing page, backup host, Dec 22 evening
 

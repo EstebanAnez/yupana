@@ -75,6 +75,10 @@ The rule for every finding was the same: first a test that fails, then the fix, 
 | Backup host on Render, not deployed | 888 | [24f2962](https://github.com/EstebanAnez/yupana/commit/24f2962) |
 | Upload your own PO lines | 906 | [748f50a](https://github.com/EstebanAnez/yupana/commit/748f50a) |
 | Stable eval batch, after its review | 923 | [481944f](https://github.com/EstebanAnez/yupana/commit/481944f) |
+| The eval finished: three runs at temperature 0, the third robustness run | 924 | [bcd33a3](https://github.com/EstebanAnez/yupana/commit/bcd33a3) |
+| Fixes found in the temperature 0 runs | 926 | [2eeda62](https://github.com/EstebanAnez/yupana/commit/2eeda62) |
+| Saved replies that say no | 928 | [94afe49](https://github.com/EstebanAnez/yupana/commit/94afe49) |
+| Video beats for the replies that say no | 930 | [af3971f](https://github.com/EstebanAnez/yupana/commit/af3971f) |
 
 The whole suite runs on Python 3.12, the version the deploy uses, and on 3.14.
 

@@ -22,6 +22,7 @@ AI supply chain data analyst for SAP style data (procurement, logistics, product
 - Library versions are newer than your training data (duckdb 2.x, pandas 3.x, streamlit 1.68, openai 3.x, anthropic 2.x). Check the installed API (help(), docs) before assuming a signature.
 - Small commits with clear messages after each working step. Never commit .env or credentials/.
 - Never add Co-Authored-By lines, "Generated with Claude Code" lines, Claude-Session lines or any other AI attribution to commit messages or PR descriptions. Esteban must be the only author and contributor.
+- Freeze since Dec 22 evening: no new features, only fixes for bugs, wording and layout. Anything you would change but don't goes under "After the hackathon" in docs/PROGRESS.md.
 
 # Gotchas
 - Google Sheets export needs credentials/service_account.json and SHEETS_SHARE_EMAIL in .env; formulas must be written with value_input_option USER_ENTERED.
