@@ -561,3 +561,61 @@ def supplier_profile(con, lifnr: str) -> dict:
         "at_risk_orders": sorted(set(risky[risky["LIFNR"] == lifnr]["AUFNR"])),
         "lines": lines,
     }
+
+
+def jump(con) -> pd.DataFrame:
+    """Everything "Jump to anything" finds: production orders of the risk horizon, open PO lines
+    and suppliers, each with the drawer it opens and its status word (BRAND.md voice 7)."""
+    summary = risk.risk_summary(con)
+    orders = pd.DataFrame(
+        {
+            "group": "Order",
+            "id": summary["AUFNR"].astype(str),
+            "words": [
+                f"{text.short_product(p)} · starts {text.day(d)}"
+                for p, d in zip(summary["product"], summary["GSTRP"], strict=True)
+            ],
+            "status": [text.AT_RISK if r else text.OK for r in summary["at_risk"]],
+            "target": [("order", str(a)) for a in summary["AUFNR"]],
+        }
+    )
+    lines = con.execute(
+        """
+        SELECT p.EBELN, p.EBELP, k.LIFNR, m.MAKTX, p.MENGE, e.EINDT
+        FROM clean_EKPO p JOIN clean_EKKO k USING (EBELN) JOIN clean_EKET e USING (EBELN, EBELP)
+        JOIN clean_MARA m USING (MATNR)
+        WHERE k.BSTYP = 'F' AND e.EINDT > as_of() AND NOT EXISTS (
+            SELECT 1 FROM clean_EKBE b WHERE b.EBELN = p.EBELN AND b.EBELP = p.EBELP)
+        ORDER BY e.EINDT, p.EBELN, p.EBELP
+        """
+    ).df()
+    pos = pd.DataFrame(
+        {
+            "group": "PO",
+            "id": [f"{n}/{i}" for n, i in zip(lines["EBELN"], lines["EBELP"], strict=True)],
+            "words": [
+                f"{name} · {qty:,.0f} · due {text.day(due)}"
+                for name, qty, due in zip(
+                    lines["MAKTX"], lines["MENGE"], lines["EINDT"], strict=True
+                )
+            ],  # fmt: skip
+            "status": "Open",
+            "target": [("supplier", str(v), "PO lines") for v in lines["LIFNR"]],
+        }
+    )
+    delivery = supplier_delivery(con, Filters())
+    vendors = pd.DataFrame(
+        {
+            "group": "Supplier",
+            "id": delivery["vendor_name"],
+            "words": [
+                f"{country} · on time {text.percent(share, 0)}"
+                for country, share in zip(
+                    delivery["LAND1"], delivery["on_time_recent"], strict=True
+                )
+            ],  # fmt: skip
+            "status": delivery["why"],
+            "target": [("supplier", str(v)) for v in delivery["LIFNR"]],
+        }
+    )
+    return pd.concat([orders, pos, vendors], ignore_index=True)
