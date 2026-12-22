@@ -1,0 +1,23 @@
+"""scripts/record_beats.py: the video's beats, in order, and the two that show Yupana saying no."""
+
+import inspect
+
+from ai import saved
+from scripts import record_beats
+
+
+def test_the_nine_beats_in_the_video_order():
+    assert list(record_beats.BEATS) == [
+        "01_intro", "02_data_health", "03_supply_risk_drawer", "04_what_if", "05_analyst",
+        "06_sheets", "07_architecture", "08_refusal", "09_clarify",
+    ]  # fmt: skip
+    assert record_beats.VIEW == {"width": 1440, "height": 900}
+
+
+def test_the_beats_that_say_no_type_the_questions_with_saved_replies():
+    """Each types a question that has a saved reply, so the clip needs no model and no key."""
+    for name, kind in (("08_refusal", "refuse"), ("09_clarify", "clarify")):
+        source = inspect.getsource(record_beats.BEATS[name])
+        typed = next(q for q in saved.SAYS_NO if f'"{q}"' in source)
+        assert saved.SAYS_NO[typed] == kind
+        assert saved.load()[typed]["plan"]["action"] == kind

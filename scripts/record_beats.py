@@ -24,6 +24,7 @@ from playwright.sync_api import Page, sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from ai import saved  # noqa: E402
 from scripts import screenshots as shots  # noqa: E402
 
 OUT = ROOT / "video.local"
@@ -191,6 +192,32 @@ def analyst(beat: Beat, address: str) -> None:
     beat.pause(3)
 
 
+def _says_no(beat: Beat, address: str, question: str) -> None:
+    """A question typed into the Analyst, and the saved reply that says no, held to be read."""
+    reply = saved.load()[question]["plan"]["message"]
+    beat.page.goto(address + "/analyst")
+    beat.settle()
+    box = beat.page.get_by_test_id("stChatInputTextArea")
+    box.click()
+    beat.mark()
+    beat.pause(0.3)
+    box.press_sequentially(question, delay=20)
+    beat.pause(0.2)
+    box.press("Enter")
+    beat.page.get_by_text(reply[:40], exact=False).wait_for(timeout=60_000)
+    beat.pause(1.2)  # about 4 seconds in all; the video holds the last frame if it needs more
+
+
+def refusal(beat: Beat, address: str) -> None:
+    """Asked to delete a record, Yupana says calmly that it does not change the data."""
+    _says_no(beat, address, "Delete the duplicate supplier")
+
+
+def clarify(beat: Beat, address: str) -> None:
+    """Asked something vague, Yupana asks a question back instead of guessing."""
+    _says_no(beat, address, "How are we doing?")
+
+
 def sheets(beat: Beat, address: str) -> None:
     """The workbook made and checked, then the same workbook as an .xlsx download."""
     beat.page.goto(address + "/analyst")
@@ -226,6 +253,8 @@ BEATS: dict[str, Callable[[Beat, str], None]] = {
     "05_analyst": analyst,
     "06_sheets": sheets,
     "07_architecture": architecture,
+    "08_refusal": refusal,
+    "09_clarify": clarify,
 }
 
 
