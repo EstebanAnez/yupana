@@ -70,6 +70,21 @@ def money(value: float) -> str:
     return f"{sign}${size:,.0f}"
 
 
+def money3(value: float) -> str:
+    """Money in a sentence, to 3 significant figures: $4.47M, $44.8K, $762M, $930."""
+    if value is None or pd.isna(value):
+        return "–"
+    size, sign = abs(value), "-" if value < 0 else ""
+    for scale, unit in ((1e9, "B"), (1e6, "M"), (1e3, "K")):
+        scaled = size / scale
+        if round(scaled, 2) >= 1:
+            decimals = 2 if scaled < 9.995 else 1 if scaled < 99.95 else 0
+            if round(scaled, decimals) >= 1000 and unit != "B":
+                continue  # 999.96K is $1.00M
+            return f"{sign}${scaled:,.{decimals}f}{unit}"
+    return f"{sign}${size:,.0f}"
+
+
 def price(value: float) -> str:
     """A unit price. Cheap parts keep four decimals."""
     return f"${value:,.4f}" if abs(value) < 1 else f"${value:,.2f}"

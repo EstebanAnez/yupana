@@ -4,13 +4,15 @@ import pandas as pd
 import streamlit as st
 
 from engine.config import param
-from ui import charts, data, drawers, parts, queries, sentences, text
+from ui import charts, data, drawers, parts, queries, sentences, sheets, text
 from ui.filters import PERIODS, filter_bar
 
 ASK = "Which production orders next month are at risk, and why?"  # a suggested question
 
 
 def _actions() -> None:
+    if st.button("Send to Sheets", key="send_workbook", icon=":material/table_view:"):
+        sheets.send_workbook(data.connection())
     if st.button("Ask the analyst why", key="ask_why", type="primary",
                  icon=":material/arrow_forward:", icon_position="right"):  # fmt: skip
         st.session_state["ask"] = ASK
@@ -35,24 +37,28 @@ def page() -> None:
                     "label": f"Orders at risk, next {days} days",
                     "value": len(orders),
                     "help": parts.definition("production_order_risk"),
+                    "source": "production_order_risk",
                 }
                 | parts.note(f"of {risk['orders_in_horizon']} orders starting"),
                 {
                     "label": "Value at risk",
                     "value": text.money(risk["value_at_risk"]),
                     "help": "Units on at risk orders times the product's standard cost.",
+                    "source": "AFKO.PSMNG × STD_COST",
                 }
                 | parts.note("At standard cost"),
                 {
                     "label": "Short components",
                     "value": risk["short_components"],
                     "help": "Parts that stock and purchase orders do not cover in time.",
+                    "source": "RESB · MARD · EKET",
                 }
                 | parts.note("Stock and open POs are not enough"),
                 {
                     "label": "Suppliers involved",
                     "value": len(risk["suppliers_involved"]),
                     "help": "Suppliers of the short components.",
+                    "source": "production_order_risk · LFA1",
                 }
                 | parts.note(f"of {risk['active_suppliers']} active suppliers"),
             ]

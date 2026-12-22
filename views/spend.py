@@ -36,6 +36,7 @@ def page() -> None:
                     "label": f"{filters.months} month spend",
                     "value": text.money(spend["spend"]),
                     "help": parts.definition("spend"),
+                    "source": "spend",
                 }
                 | parts.note(text.count(len(spend["pareto"]), "supplier"))
                 | sparkline("spend"),
@@ -43,6 +44,7 @@ def page() -> None:
                     "label": "Hard savings",
                     "value": text.money(spend["hard_savings"]),
                     "help": parts.definition("hard_savings"),
+                    "source": "hard_savings",
                 }
                 | parts.note("Lower prices paid")
                 | sparkline("hard_savings"),
@@ -50,6 +52,7 @@ def page() -> None:
                     "label": "Cost avoidance",
                     "value": text.money(spend["cost_avoidance"]),
                     "help": parts.definition("cost_avoidance"),
+                    "source": "cost_avoidance",
                 }
                 | parts.note("Increases talked down, not savings")
                 | sparkline("cost_avoidance"),
@@ -57,6 +60,7 @@ def page() -> None:
                     "label": "Spend under management",
                     "value": text.percent(spend["spend_under_management"]),
                     "help": parts.definition("spend_under_management"),
+                    "source": "spend_under_management",
                 }
                 | parts.note(f"{maverick} maverick spend")
                 | sparkline("spend_under_management"),

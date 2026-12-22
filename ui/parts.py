@@ -69,15 +69,22 @@ def next_page(label: str, page: str, key: str) -> None:
 
 
 def kpi_row(kpis: Sequence[dict]) -> None:
-    """At most four cards, the most important first. Each dict is passed to st.metric."""
-    grid = st.grid(4)
-    for kpi in kpis:
-        grid.metric(border=True, **kpi)
+    """At most four cards, the most important first. Each dict goes to st.metric, except "note"
+    (a gray line of context) and "source" (the definition or tables, in mono) shown under it."""
+    for column, kpi in zip(st.columns(4), kpis, strict=False):
+        kpi = dict(kpi)
+        words, source = kpi.pop("note", ""), kpi.pop("source", "")
+        with column, st.container(border=True, height="stretch", gap="xxsmall"):
+            st.metric(**kpi)
+            lines = f'<div class="yp-kpi-note">{brand.e(words)}</div>' if words else ""
+            lines += f'<div class="yp-mono">{brand.e(source)}</div>' if source else ""
+            if lines:
+                st.html(lines)
 
 
 def note(words: str) -> dict:
     """A gray line under a KPI: context, not a change."""
-    return {"delta": words, "delta_color": "off", "delta_arrow": "off"}
+    return {"note": words}
 
 
 def definition_list(metrics: dict[str, str]) -> None:

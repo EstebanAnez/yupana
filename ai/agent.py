@@ -6,7 +6,8 @@ computes and formats the headline, and rejects an explanation with a number that
 result. A plan that fails a check goes back to the LLM with the reason, at most twice.
 """
 
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from threading import Timer
 from typing import Literal
@@ -37,7 +38,8 @@ class Answer:
     sql: str = ""
     rows: pd.DataFrame = field(default_factory=pd.DataFrame)
     headlines: list[tuple[str, str]] = field(default_factory=list)  # label, formatted value
-    explanation: str = ""
+    explanation: str = ""  # the lead sentence Python writes, then the model's why if it passed
+    why: str = ""  # the model's sentence alone, kept so a saved answer can replay it
     changed: list[str] = field(default_factory=list)
     attempts: int = 1
     problems: list[str] = field(default_factory=list)  # why earlier attempts were sent back
@@ -87,13 +89,11 @@ PLAIN_RULES = (
     """No metric definitions are available. Use your own judgment and leave metrics empty."""
 )
 
-EXPLAIN = """You explain a result to a buyer or planner in exactly two sentences. The first
-answers the question. The second says what stands out or what to look at next. Keep each sentence
-under 25 words. Use names, not ID numbers. Use plain words, no
-SQL and no table or column names. The reader sees the table too, so name at most three rows and
-never list a value for every row. Copy numbers exactly as they are written in the result. Do not
-calculate, add, compare or estimate new numbers, and never add hard savings and cost avoidance
-together."""
+WHY = """The reader already sees the lead sentence and the table of the result. Write the one
+sentence that comes after the lead: why it is so, or what the rows have in common, from the result.
+At most 20 words. No digits and no number words. No codes or ID numbers: use names. No SQL and no
+table or column names. Do not repeat the lead sentence and do not add new facts."""
+WHY_WORDS = 20
 
 
 def system_prompt(con, with_definitions: bool = True) -> str:
@@ -225,7 +225,7 @@ def answer(
         ]
         if explain:
             on_step("Explaining")
-            result.explanation = sentence(result, llm)
+            sentence(result, llm, vendor_names(con))
         return result
 
     if isinstance(problem, NoRows):
@@ -353,33 +353,215 @@ def _headline(headline: Headline, plan: Plan, rows: pd.DataFrame) -> tuple[str, 
     return headline.label, show(headline_value(headline, rows), unit)
 
 
-def sentence(result: Answer, llm: LLM) -> str:
-    """Two sentences from the LLM, or one from Python if it keeps adding numbers."""
+def sentence(result: Answer, llm: LLM, vendors: Iterable[str] = ()) -> str:
+    """The engine's lead sentence, then at most one short why from the model.
+
+    The model's sentence may hold no number at all, so every number shown comes from the lead. It
+    gets one retry when it breaks a rule; after that the lead stands alone.
+    """
+    vendors = list(vendors)
+    first = lead(result, vendors)
     rows = result.rows.head(ROWS_TO_EXPLAIN)
     unit = units(result.plan)
     labels = {c.name: c.label for c in result.plan.columns}
     shown = pd.DataFrame({labels.get(n, n): [show(v, unit[n]) for v in rows[n]] for n in rows})
-    headlines = "\n".join(f"{label}: {value}" for label, value in result.headlines)
     facts = (
-        f"Question: {result.question}\nPeriod: {result.plan.period}\n{headlines}\n"
+        f"Question: {result.question}\nPeriod: {result.plan.period}\nLead sentence: {first}\n"
         f"Rows in the result: {len(result.rows)}\n{shown.to_csv(index=False)}"
     )
-    values, plain = _allowed(result)
     messages = [{"role": "user", "content": facts}]
+    result.why = ""
     for _ in range(2):
         try:
-            words = llm.ask(EXPLAIN, messages, Explanation).text.strip()
+            words = llm.ask(WHY, messages, Explanation).text.strip()
         except LLMError:
             break
-        wrong = grounding.unsupported(words, values, plain)
-        if words and not wrong:
-            return words
+        broken = why_problems(words, vendors)
+        if not broken:
+            result.why = words
+            break
         messages += [
             {"role": "assistant", "content": words or "(empty)"},
-            {"role": "user", "content": f"Not in the result: {', '.join(wrong)}. Write it again "
-             "with only numbers from the result."},
+            {"role": "user", "content": f"That sentence breaks a rule: {'; '.join(broken)}. "
+             "Write it again."},
         ]  # fmt: skip
-    return plain_sentence(result)
+    result.explanation = f"{first} {result.why}".strip()
+    return result.explanation
+
+
+# Words that are numbers, and names that belong to SAP rather than to the reader.
+NUMBER_WORDS = re.compile(
+    rf"\b({'|'.join(w for w in grounding.WORDS if w != 'one')}|thousand|million|billion|dozen"
+    r"|half|twice|double|triple)s?\b",
+    re.IGNORECASE,
+)
+SAP_TABLES = set(
+    "EKKO EKPO EKET EKBE LFA1 MARA MARC MARD MBEW RESB AFKO AFPO QALS EINA EINE T024 T023T".split()
+)
+SAP_NAMES = {key.upper() for key in text.SAP_FIELDS} | SAP_TABLES
+CAPS = re.compile(r"\b[A-Z][A-Z0-9]{3,}\b")  # EKPO, MATKL, FAST: codes, not words
+SNAKE = re.compile(r"\b[A-Za-z]+_[A-Za-z_]+\b")  # value_at_risk: a column name
+
+
+def why_problems(words: str, vendors: Iterable[str] = ()) -> list[str]:
+    """What keeps the model's why sentence off the screen. Empty means it may be shown."""
+    if not words:
+        return ["it is empty"]
+    rest = words
+    for name in sorted(vendors, key=len, reverse=True):  # names hold "Co., Ltd." and capitals
+        rest = re.sub(re.escape(name), "Supplier", rest, flags=re.IGNORECASE)
+    problems = []
+    if re.search(r"\d", words):
+        problems.append("it has a digit")
+    if NUMBER_WORDS.search(rest):
+        problems.append("it has a number word")
+    if len(words.split()) > WHY_WORDS:
+        problems.append(f"it is longer than {WHY_WORDS} words")
+    if re.search(r"[.!?;]\s+\S", rest.rstrip()):
+        problems.append("it is more than one sentence")
+    codes = [w for w in CAPS.findall(rest) if w not in ("OTIF",)] + SNAKE.findall(rest)
+    codes += [w for w in re.findall(r"\b\w+\b", rest) if w.upper() in SAP_NAMES and w.isupper()]
+    if codes:
+        problems.append(f"it has a code or field name ({', '.join(dict.fromkeys(codes))})")
+    return problems
+
+
+def vendor_names(con) -> list[str]:
+    """Supplier names, so a sentence can be checked and its main supplier found."""
+    try:
+        return [name for (name,) in con.sql("SELECT NAME1 FROM clean_vendors").fetchall()]
+    except duckdb.Error:
+        return []
+
+
+# -------------------------------------------------------------------- the lead sentence
+
+ENTITIES = (  # (words in a column name or label, what one row is)
+    (("purchase order", "ebeln"), "purchase order"),
+    (("aufnr", "order"), "order"),
+    (("lifnr", "vendor", "supplier"), "supplier"),
+    (("buyer", "ekgrp"), "buyer"),
+    (("category", "matkl"), "category"),
+    (("matnr", "material", "part", "component"), "part"),
+)
+CODE = re.compile(r"^[A-Z0-9][A-Z0-9_-]*\d[A-Z0-9_-]*$")  # 1000453, FAST-0019: not a name
+
+
+def _entity(name: str, label: str) -> str:
+    words = f"{name} {label}".lower()
+    return next((thing for keys, thing in ENTITIES if any(k in words for k in keys)), "row")
+
+
+def _lower(label: str) -> str:
+    """At-risk orders -> at-risk orders, but OTIF stays OTIF."""
+    return label if label[:2].isupper() else label[:1].lower() + label[1:]
+
+
+def _plural(word: str, n: int) -> str:
+    if n == 1:
+        return word
+    return word[:-1] + "ies" if word.endswith("y") else word + "s"
+
+
+def _period(period: str, already: str) -> str:
+    period = period.strip()
+    if not period or period.lower() in already.lower():
+        return ""
+    timed = period.lower().startswith(("last ", "past ", "next ", "this "))
+    if timed and re.search(r"\d", period):
+        return f" in the {period}"  # in the last 12 months, in the next 30 days
+    return f" {period}" if timed else f", {period}"  # next month, this year
+
+
+def _amount(value, unit: str) -> str:
+    return text.money3(value) if unit == "usd" and pd.notna(value) else show(value, unit)
+
+
+def _row_names(result: Answer, short: bool = True) -> pd.Series:
+    """The column that names each row: a product, supplier or buyer, not a code or a date."""
+    rows, plan = result.rows, result.plan
+    for column in plan.columns:
+        values = rows[column.name] if column.name in rows else None
+        if column.unit != "text" or values is None or not len(values):
+            continue
+        first = values.iloc[0]
+        if isinstance(first, str) and first and not CODE.match(first) and not SNAKE.match(first):
+            if short and _entity(column.name, column.label) == "supplier":
+                return values.astype(str).map(text.short_name)
+            return values.astype(str)
+    return pd.Series([""] * len(rows))
+
+
+def _main_supplier(result: Answer, vendors: list[str]) -> tuple[str, int]:
+    """The supplier named in the most rows, and in how many, when rows are not suppliers."""
+    columns = [c.name for c in result.plan.columns if c.unit == "text" and c.name in result.rows
+               and _entity(c.name, c.label) == "supplier"]  # fmt: skip
+    if not columns:
+        return "", 0
+    cells = result.rows[columns].astype(str).agg(" | ".join, axis=1).str.lower()
+    found = {name: int(cells.str.contains(name.lower(), regex=False).sum()) for name in vendors}
+    if not vendors:
+        found = result.rows[columns[0]].astype(str).value_counts().to_dict()
+    if not found or max(found.values()) == 0:
+        return "", 0
+    best = max(found, key=lambda name: found[name])  # the first of equals: the row order decides
+    return text.short_name(best), found[best]
+
+
+def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
+    """The first sentence, written by Python from the answer's own rows: how many, how much, who.
+
+    "5 at-risk orders next month: $11.9M value at risk, all waiting on Orisento."
+    """
+    plan, rows = result.plan, result.rows
+    if plan is None or rows.empty:
+        return ""
+    unit = units(plan)
+    count = next((h for h in plan.headlines[:2] if h.how == "count" and h.column in rows), None)
+    value = next((h for h in plan.headlines[:2] if h.how != "count" and h.column in rows), None)
+    names = _row_names(result)
+    if count:
+        n = int(rows[count.column].nunique())
+        label = _lower(count.label.strip())
+        words = label.removesuffix("s") if n == 1 and label.endswith("s") else label
+        subject = f"{n} {words}"
+        thing = _entity(count.column, count.label)
+    else:
+        n = len(rows)
+        first = plan.columns[0]
+        thing = _entity(first.name, first.label)
+        subject = f"{n} {_plural(thing, n)}"
+    period = _period(plan.period, subject)
+
+    if len(rows) == 1:
+        name = names.iloc[0]
+        if value:
+            title = value.label.strip()
+            amount = _amount(headline_value(value, rows), unit.get(value.column, "number"))
+            said = f"{name} at {amount}" if name else amount
+            return f"{title[:1].upper()}{title[1:]}{_period(plan.period, title)}: {said}."
+        return f"{subject}{period}{': ' + name if name else ''}".rstrip(".") + "."
+
+    words = f"{subject}{period}"
+    if value and value.how == "sum":
+        words += f": {_amount(headline_value(value, rows), unit.get(value.column, 'number'))} "
+        words += _lower(value.label.strip())
+    elif value and names.iloc[0]:
+        amount = _amount(headline_value(value, rows), unit.get(value.column, "number"))
+        words += f", led by {names.iloc[0]} at {amount}"
+    elif n <= 3 and names.iloc[0]:
+        listed = [name for name in names if name]
+        if len({name.lower() for name in listed}) < len(listed):  # two short names alike: say all
+            listed = [name for name in _row_names(result, short=False) if name]
+        words += ": " + (" and ".join(listed) if len(listed) < 3
+                         else f"{', '.join(listed[:-1])} and {listed[-1]}")  # fmt: skip
+    supplier, k = _main_supplier(result, list(vendors)) if thing != "supplier" else ("", 0)
+    waiting = "waiting on" if thing == "order" else "from"
+    if supplier and k == len(rows):
+        words += f", all {waiting} {supplier}"
+    elif supplier and k > len(rows) / 2:
+        words += f", mostly {waiting} {supplier}"
+    return words.rstrip(".") + "."
 
 
 def _allowed(result: Answer) -> tuple[set, set]:
@@ -396,16 +578,6 @@ def grounded(result: Answer) -> bool:
     if result.rows.empty or not result.plan:
         return not grounding.unsupported(result.explanation)
     return not grounding.unsupported(result.explanation, *_allowed(result))
-
-
-def plain_sentence(result: Answer) -> str:
-    """The sentence Python writes itself: the first headline and the rows behind it."""
-    label, value = result.headlines[0]
-    label = label[:1].upper() + label[1:]
-    return (
-        f"{label}: {value.rstrip('.')}. The table shows the "
-        f"{text.count(len(result.rows), 'row')} behind it."
-    )
 
 
 def _changed(previous: Answer | None, plan: Plan) -> list[str]:

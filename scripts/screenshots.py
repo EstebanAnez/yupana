@@ -25,11 +25,8 @@ FOLDER = ROOT / "docs" / "screenshots"
 AS_OF = date(2026, 12, 20)
 WIDTH, HEIGHT = 1440, 900
 DEMO_QUESTION = "Which production orders next month are at risk, and why?"
-# Stands in for the two sentences of the AI. The app still checks it against the rows.
-DEMO_EXPLANATION = (
-    "All of them wait for a radar module from Orisento, which delivers later than it used to and "
-    "has no contract. Two also wait for a harness from Arneses, whose defects are rising."
-)
+# Stands in for the AI's why sentence after the lead. The app still runs it through its filter.
+DEMO_WHY = "Each waits for a radar module from Orisento, which delivers late and has no contract."
 ROW, HEADER = 32, 32  # pixels of a row of the orders table and its header
 
 
@@ -69,18 +66,22 @@ PICTURES: dict[str, tuple[str, Callable[[Page], None] | None]] = {
 
 
 def demo_model():
-    """The stored plans of the evaluation, with two hand written sentences for the demo question."""
+    """The stored plans of the evaluation. The demo question gets the plan the real model wrote
+    for it (data/demo_answers.json), which visitors without a key see too, and a written why."""
     import yaml
 
-    from ai import agent, llm
+    from ai import agent, llm, saved
     from eval import reference
 
     questions = yaml.safe_load((ROOT / "eval/questions.yaml").read_text(encoding="utf-8"))
     stored = reference.fake_llm(questions["questions"])
+    demo = saved.load()[DEMO_QUESTION]["plan"]
 
     def reply(system, messages, schema):
-        if schema is agent.Explanation and DEMO_QUESTION in messages[0]["content"]:
-            return schema(text=DEMO_EXPLANATION)
+        if DEMO_QUESTION in messages[0]["content"]:
+            if schema is agent.Explanation:
+                return schema(text=DEMO_WHY)
+            return agent.Plan.model_validate(demo)
         return stored.reply(system, messages, schema)
 
     return llm.FakeLLM(reply)

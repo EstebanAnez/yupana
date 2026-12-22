@@ -48,7 +48,7 @@ def supply_risk(risk: dict, days: int, health: float) -> tuple[str, list[str]]:
         )
     words = (
         f"**{len(orders)} of {total} orders** starting in the next {days} days are at risk: "
-        f"**{text.money(risk['value_at_risk'])}**."
+        f"**{text.money3(risk['value_at_risk'])}**."
     )
     counts = Counter(name for names in orders["suppliers"] for name in names)
     if not counts:
@@ -66,9 +66,9 @@ def supply_risk(risk: dict, days: int, health: float) -> tuple[str, list[str]]:
 
 def spend(spend: dict, months: int) -> tuple[str, list[str]]:
     words = (
-        f"Spend was **{text.money(spend['spend'])}** in the last {months} months. "
-        f"Hard savings **{text.money(spend['hard_savings'])}**, cost avoidance "
-        f"{text.money(spend['cost_avoidance'])}, kept apart."
+        f"Spend was **{text.money3(spend['spend'])}** in the last {months} months. "
+        f"Hard savings **{text.money3(spend['hard_savings'])}**, cost avoidance "
+        f"{text.money3(spend['cost_avoidance'])}, kept apart."
     )
     return words, ["clean views", "EKKO EKPO PRICE_EVENTS", "spend · hard_savings · cost_avoidance"]
 

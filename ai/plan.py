@@ -42,7 +42,7 @@ class Plan(BaseModel):
 
 
 class Explanation(BaseModel):
-    text: str = Field(description="Two sentences")
+    text: str = Field(description="One sentence, at most 20 words, no numbers")
 
 
 class Problem(Exception):

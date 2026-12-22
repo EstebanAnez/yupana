@@ -11,6 +11,7 @@ from engine import metrics, risk
 from engine.config import definitions
 from engine.metric_tables import TABLES
 from eval import reference
+from ui import text
 
 
 @pytest.fixture(scope="module")
@@ -36,7 +37,7 @@ def plan(sql="", columns=(), headline=None, **fields) -> Plan:
     )
 
 
-def scripted(*replies, words="This is the answer. Look at the table next.") -> FakeLLM:
+def scripted(*replies, words="Look at the largest suppliers next.") -> FakeLLM:
     """Gives the plans in order (the last one again and again) and always the same explanation."""
     left = list(replies)
 
@@ -837,18 +838,111 @@ def test_a_provider_error_is_a_calm_message(con):
 # -------------------------------------------------------------------- the explanation
 
 
-def test_an_explanation_with_a_foreign_number_never_shows(con):
-    llm = scripted(plan(), words="We spent $999.9M. That is 12% more than planned.")
+def test_a_why_with_a_number_never_shows_and_the_lead_stands_alone(con):
+    llm = scripted(plan(), words="We spent $999.9M, which is more than planned.")
     result = agent.answer("What did we spend?", con, llm)
-    assert "999" not in result.explanation and result.headlines[0][1] in result.explanation
-    assert len(llm.calls) == 3, "one more try, then Python writes the sentence"
-    assert "999.9M" in llm.calls[-1][1][-1]["content"]
+    total = text.money3(metrics.spend(con)["spend"].iloc[0])
+    assert result.explanation == f"Total spend in the last 12 months: {total}."
+    assert "999" not in result.explanation and not result.why
+    assert len(llm.calls) == 3, "one more try, then the lead alone"
+    assert "digit" in llm.calls[-1][1][-1]["content"]
 
 
-def test_an_explanation_with_the_right_number_shows(con):
-    total = metrics.spend(con)["spend"].iloc[0] / 1e6
-    words = f"We spent ${total:.1f}M in the last 12 months. Look at the largest suppliers next."
-    assert agent.answer("Spend?", con, scripted(plan(), words=words)).explanation == words
+def test_a_why_without_numbers_follows_the_lead(con):
+    words = "Most of it goes to the largest suppliers."
+    result = agent.answer("Spend?", con, scripted(plan(), words=words))
+    total = text.money3(metrics.spend(con)["spend"].iloc[0])
+    assert result.explanation.endswith(f": {total}. {words}")
+    assert result.why == words and agent.grounded(result)
+
+
+def test_the_model_is_asked_once_more_and_then_left_out(con):
+    replies = iter(["Spend is high. Check it.", "Most of it goes to the largest suppliers."])
+    llm = FakeLLM(lambda system, messages, schema: Explanation(text=next(replies))
+                  if schema is Explanation else plan())  # fmt: skip
+    result = agent.answer("Spend?", con, llm)
+    assert result.why == "Most of it goes to the largest suppliers."
+    assert "more than one sentence" in llm.calls[-1][1][-1]["content"]
+
+
+@pytest.mark.parametrize(
+    "words, problem",
+    [
+        ("Orisento is late and its lead times keep rising.", None),
+        ("Late radar modules from Orisento Sensing Co., Ltd. hold them up.", None),
+        ("Prices rose 6% at this supplier.", "digit"),
+        ("Two orders also wait on harness parts.", "number word"),
+        ("Half of them wait on harnesses.", "number word"),
+        ("It is late. Watch it next week.", "more than one sentence"),
+        ("The FAST parts drive it.", "code"),
+        ("The EKPO lines show it.", "code"),
+        ("Rising value_at_risk is the reason.", "code"),
+        (" ".join(["late"] * 21), "longer than 20 words"),
+        ("", "empty"),
+    ],
+)
+def test_the_why_filter(words, problem):
+    found = agent.why_problems(words, ["Orisento Sensing Co., Ltd."])
+    assert (not found) if problem is None else any(problem in p for p in found)
+
+
+def _orders(suppliers: list[str]) -> agent.Answer:
+    rows = pd.DataFrame(
+        {
+            "AUFNR": [f"100045{i}" for i in range(len(suppliers))],
+            "product": ["Kestrova Pallas SUV"] * len(suppliers),
+            "value_at_risk": [2_636_783.6, 2_400_000.0, 1_234_567.0][: len(suppliers)],
+            "suppliers": suppliers,
+        }
+    )
+    columns = [("AUFNR", "text"), ("product", "text"), ("value_at_risk", "usd"),
+               ("suppliers", "text")]  # fmt: skip
+    count = Headline(label="At-risk orders", column="AUFNR", how="count")
+    planned = plan("SELECT 1", columns, count, period="next month")
+    planned.headlines.append(Headline(label="Value at risk", column="value_at_risk", how="sum"))
+    result = agent.Answer("Which orders are at risk?", "answer", plan=planned, rows=rows)
+    result.headlines = [agent._headline(h, planned, rows) for h in planned.headlines]
+    return result
+
+
+VENDORS = ["Orisento Sensing Co., Ltd.", "Arneses Punta Brava S.A. de C.V."]
+
+
+def test_the_lead_says_how_many_how_much_and_who():
+    both = "Orisento Sensing Co., Ltd., Arneses Punta Brava S.A. de C.V."
+    result = _orders(["Orisento Sensing Co., Ltd.", both, "Orisento Sensing Co., Ltd."])
+    lead = agent.lead(result, VENDORS)
+    assert lead == "3 at-risk orders next month: $6.27M value at risk, all waiting on Orisento."
+    result.explanation = lead
+    assert agent.grounded(result), "every number in the lead is in the rows"
+
+
+def test_the_lead_says_mostly_or_nothing_about_suppliers():
+    mostly = _orders(["Orisento Sensing Co., Ltd."] * 2 + ["Arneses Punta Brava S.A. de C.V."])
+    assert agent.lead(mostly, VENDORS).endswith("value at risk, mostly waiting on Orisento.")
+    mixed = _orders(["Orisento Sensing Co., Ltd.", "Arneses Punta Brava S.A. de C.V."])
+    assert agent.lead(mixed, VENDORS) == "2 at-risk orders next month: $5.04M value at risk."
+
+
+def test_the_lead_names_the_first_row_or_the_only_one():
+    buyers = pd.DataFrame({"buyer": ["Mateus Quillfeather", "Dov Lindenquist"],
+                           "hard_savings": [2_190_409.24, 5_234.7]})  # fmt: skip
+    planned = plan("SELECT 1", [("buyer", "text"), ("hard_savings", "usd")],
+                   Headline(label="Top buyer savings", column="hard_savings", how="first"),
+                   period="this year")  # fmt: skip
+    answer = agent.Answer("q", "answer", plan=planned, rows=buyers)
+    assert agent.lead(answer) == "2 buyers this year, led by Mateus Quillfeather at $2.19M."
+    answer.rows = buyers.head(1)
+    assert agent.lead(answer) == "Top buyer savings this year: Mateus Quillfeather at $2.19M."
+
+
+def test_the_lead_lists_up_to_three_names_and_spells_out_look_alikes():
+    names = ["Halvorsen Castworks Inc.", "HALVORSEN CASTWORKS, INC"]
+    rows = pd.DataFrame({"LIFNR": ["100215", "100609"], "vendor_name": names})
+    count = Headline(label="Duplicate suppliers", column="LIFNR", how="count")
+    planned = plan("SELECT 1", [("LIFNR", "text"), ("vendor_name", "text")], count, period="")
+    lead = agent.lead(agent.Answer("q", "answer", plan=planned, rows=rows))
+    assert lead == "2 duplicate suppliers: Halvorsen Castworks Inc. and HALVORSEN CASTWORKS, INC."
 
 
 FACTS = pd.DataFrame(
@@ -934,8 +1028,7 @@ def test_the_python_sentence_reads_well_and_passes_its_own_check(one_world):
     answer = agent.Answer("q", "answer", plan=reference.PLANS["q01"], rows=pd.DataFrame())
     answer.rows = one_world.con.sql(reference.PLANS["q01"].sql).df()
     answer.headlines = [("hard savings", "Orisento Sensing Co., Ltd.")]
-    answer.explanation = agent.plain_sentence(answer)
-    assert answer.explanation.startswith("Hard savings: Orisento Sensing Co., Ltd. The table")
-    assert agent.grounded(answer)
+    answer.explanation = agent.lead(answer)
+    assert answer.explanation and agent.grounded(answer)
     answer.explanation = "Savings were 123456789 this year."
     assert not agent.grounded(answer)

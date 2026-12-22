@@ -60,6 +60,7 @@ def _kpis(result: dict) -> None:
                 "label": "Talk to first",
                 "value": "–" if first is None else text.short_name(first["vendor_name"]),
                 "help": parts.definition("negotiation_priority"),
+                "source": "negotiation_priority",
             }
             | parts.note(
                 "No supplier matches" if first is None else f"{first['score']:.1f} points"
@@ -69,18 +70,21 @@ def _kpis(result: dict) -> None:
                 "value": f"{missing}",
                 "help": "Neither a contract nor a valid info record. Counts all categories, also "
                 "maintenance and IT.",
+                "source": "contract_status · EINA",
             }
             | parts.note(f"{text.money(missing_spend)} spend in 12 months"),
             {
                 "label": "Contracts ending in 90 days",
                 "value": f"{expiring}",
                 "help": parts.definition("contract_status"),
+                "source": "contract_status",
             }
             | parts.note(f"{text.money(expiring_spend)} spend in 12 months"),
             {
                 "label": "Strategic categories",
                 "value": f"{len(strategic)} of {len(quadrants)}",
                 "help": parts.definition("kraljic_quadrant"),
+                "source": "kraljic_quadrant",
             }
             | parts.note(
                 f"{text.percent(strategic['profit_impact'].sum(), 0)} of addressable spend"

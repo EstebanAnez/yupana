@@ -29,7 +29,9 @@ def test_a_replay_counts_the_same_rows_and_keeps_the_sentence(one_world, entries
     assert result.kind == "answer" and result.saved == entry["saved_on"]
     assert result.sql == entry["sql"], "the saved SQL passed the same checks again"
     assert saved.rows_as_json(result.rows) == entry["rows"]
-    assert result.explanation == entry["sentence"]
+    lead = agent.lead(result, agent.vendor_names(one_world.con))
+    assert result.explanation == f"{lead} {entry['why']}".strip()
+    assert lead and not agent.why_problems(entry["why"], agent.vendor_names(one_world.con))
 
 
 def test_the_demo_question_earns_the_verified_badge(one_world, entries):
@@ -38,11 +40,18 @@ def test_the_demo_question_earns_the_verified_badge(one_world, entries):
     assert checked.passed and checked.page == "Supply risk"
 
 
-def test_when_the_rows_differ_python_writes_the_sentence(one_world, entries):
+def test_when_the_rows_differ_the_lead_stands_alone(one_world, entries):
     entry = copy.deepcopy(entries[saved.QUESTIONS[0]])
     entry["rows"]["data"] = entry["rows"]["data"][1:]  # saved on other data
     result = saved.replay(entry, one_world.con)
-    assert result.explanation == agent.plain_sentence(result) != entry["sentence"]
+    assert result.explanation == agent.lead(result, agent.vendor_names(one_world.con))
+    assert not result.why
+
+
+def test_every_saved_answer_records_its_tries_and_its_model(entries):
+    for entry in entries.values():
+        assert 1 <= entry["tries"] <= 3 and entry["model"], entry["question"]
+        assert "sentence" not in entry, "the lead is written again from the rows, never saved"
 
 
 def test_a_saved_plan_still_has_to_pass_every_check(one_world, entries):

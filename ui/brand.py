@@ -66,6 +66,8 @@ CSS = f"""
 .yp-loader {{display: flex; align-items: center; gap: 14px; color: #4A4D50}}
 .yp-loader b {{color: {NIGHT}; font-weight: 500}}
 .yp-merge {{display: flex; align-items: center; gap: 22px}}
+.st-key-merge {{background: {INDIGO_50}}}
+.yp-kpi-note {{color: #55585B; font-size: 14px; margin-top: -4px}}
 .yp-merge svg {{flex: none}}
 .yp-bubble {{margin-left: auto; width: fit-content; max-width: 75%; background: {INDIGO};
   color: #FFFFFF; border-radius: 14px 14px 4px 14px; padding: 10px 18px; font-size: 15px}}

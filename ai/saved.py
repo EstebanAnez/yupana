@@ -1,9 +1,10 @@
 """Saved answers for the suggested questions, so the public demo works without a model key.
 
 scripts/save_demo_answers.py asks the real model each suggested question once and keeps what it
-wrote: the plan, the SQL, the rows it got and its sentence. Serving one replays that plan through
-agent.answer, so the SQL passes the same checks and runs again on the current data. The saved
-sentence is used only when the new rows equal the saved rows; otherwise Python writes it.
+wrote: the plan, the SQL, the rows it got and its why sentence. Serving one replays that plan
+through agent.answer, so the SQL passes the same checks and runs again on the current data. Python
+writes the lead sentence from the new rows. The saved why follows it only when the new rows equal
+the saved rows, and only if it still passes the same filter as a live one.
 """
 
 import json
@@ -52,7 +53,7 @@ class Replay:
         if schema is Plan:
             return Plan.model_validate(self.entry["plan"])
         if schema is Explanation and self.explanation:
-            return Explanation(text=self.entry["sentence"])
+            return Explanation(text=self.entry.get("why", ""))
         raise LLMError("A saved answer has nothing more to say.")
 
 
@@ -63,5 +64,5 @@ def replay(entry: dict, con, on_step: Callable[[str], None] = lambda step: None)
     if result.kind == "answer" and result.headlines:
         on_step("Explaining")
         same = rows_as_json(result.rows) == entry["rows"]
-        result.explanation = agent.sentence(result, Replay(entry, explanation=same))
+        agent.sentence(result, Replay(entry, explanation=same), agent.vendor_names(con))
     return result

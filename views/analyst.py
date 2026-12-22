@@ -9,9 +9,13 @@ from ai import agent, feedback, llm, saved
 from ui import brand, data, drawers, limits, parts, queries, sheets, text, verify
 
 SUGGESTED = saved.QUESTIONS  # each has a saved answer, so they work without a model key
-TABLE_WIDTH = 1080  # pixels for an answer's columns in a 1440 pixel window
+TABLE_WIDTH = 1070  # pixels for an answer's columns in a 1440 pixel window, inside the card
 REASONS = {*text.REASONS, ""}
-CHIPS_WIDTH = 440  # four reasons side by side
+CHIPS_WIDTH = 440  # four reasons side by side, the most a row has
+OPEN_WIDTH = 50  # the Open button column
+# Short headers for the columns answers use most, so a table fits the card without scrolling.
+SHORT = {"AUFNR": "Order", "GSTRP": "Starts", "short_components": "Component",
+         "suppliers": "Supplier", "product": "Product"}  # fmt: skip
 
 
 def _pick(key: str) -> None:
@@ -48,7 +52,17 @@ def _interpretation(answer: agent.Answer) -> None:
         st.caption(f"Changed: {' · '.join(answer.changed)}")
 
 
-def _widths(rows: pd.DataFrame, labels: dict[str, str]) -> dict[str, int]:
+def _chips_width(reasons: pd.Series) -> int:
+    """Room for the longest row of reason chips: about 6 pixels a letter, 16 a chip, 6 between."""
+
+    def width(codes: str) -> int:
+        words = [text.REASONS[code] for code in codes.split(", ") if code]
+        return sum(6 * len(word) + 16 for word in words) + 6 * max(len(words) - 1, 0) + 24
+
+    return min(CHIPS_WIDTH, max(map(width, reasons.fillna("")), default=0))
+
+
+def _widths(rows: pd.DataFrame, labels: dict[str, str], room: int) -> dict[str, int]:
     """Column widths that keep every column on screen: long texts give up room first."""
     longest = {
         n: max(len(labels[n]), 10)
@@ -56,12 +70,17 @@ def _widths(rows: pd.DataFrame, labels: dict[str, str]) -> dict[str, int]:
         else max(len(labels[n]), *rows[n].astype(str).str.len())
         for n in rows
     }
-    wanted = {n: 8 * size + 24 for n, size in longest.items() if n != "reasons"}
-    room = TABLE_WIDTH - (CHIPS_WIDTH if "reasons" in rows else 0)
+    wanted = {n: 8 * size + 24 for n, size in longest.items() if n != "reasons" or not _chips(rows)}
+    room -= _chips_width(rows["reasons"]) if _chips(rows) else 0
     limit = max(wanted.values(), default=0)
-    while sum(min(w, limit) for w in wanted.values()) > room and limit > 110:
-        limit -= 10
+    while sum(min(w, limit) for w in wanted.values()) > room and limit > 80:
+        limit -= 5
     return {n: min(w, limit) for n, w in wanted.items() if w > limit}
+
+
+def _chips(rows: pd.DataFrame) -> bool:
+    """A reasons column of known codes is drawn as chips."""
+    return "reasons" in rows and set(", ".join(rows["reasons"].dropna()).split(", ")) <= REASONS
 
 
 def _targets(rows: pd.DataFrame) -> list[tuple] | None:
@@ -77,19 +96,26 @@ def _rows(answer: agent.Answer, key: str) -> None:
     known = {column.name: column for column in answer.plan.columns}
     units = {name: column.unit for name, column in known.items()}
     shown, config = answer.rows.copy(), {}
+    if len(shown) > 1:  # "At risk: Yes" on every row only repeats the question
+        flags = [n for n in shown if pd.api.types.is_bool_dtype(shown[n])]
+        same = [n for n in flags if shown[n].nunique() == 1]
+        shown = shown.drop(columns=same)
     labels = {
-        name: known[name].label if name in known else name.replace("_", " ").capitalize()
+        name: SHORT.get(name) or (known[name].label if name in known
+                                  else name.replace("_", " ").capitalize())
         for name in shown
-    }
-    widths = _widths(shown, labels) if len(shown) else {}
+    }  # fmt: skip
+    targets = _targets(answer.rows)
+    room = TABLE_WIDTH - (OPEN_WIDTH if targets else 0)
+    widths = _widths(shown, labels, room) if len(shown) else {}
     for name in shown:
-        if name == "reasons" and set(", ".join(shown[name].dropna()).split(", ")) <= REASONS:
+        if name == "reasons" and _chips(shown):
             shown[name] = [
                 [text.REASONS[code] for code in codes.split(", ") if code]
                 for codes in shown[name].fillna("")
             ]
             config[name] = parts.chips_column(
-                labels[name], list(text.REASONS.values()), width=CHIPS_WIDTH
+                labels[name], list(text.REASONS.values()), width=_chips_width(answer.rows[name])
             )
             continue
         numeric = pd.api.types.is_numeric_dtype(shown[name])
@@ -107,7 +133,8 @@ def _rows(answer: agent.Answer, key: str) -> None:
             unit, labels[name], width=widths.get(name), help=text.SAP_FIELDS.get(name)
         )
     totals = [
-        f"{labels[h.column]} {agent.show(agent.headline_value(h, answer.rows), units[h.column])}"
+        f"{labels.get(h.column, h.label)} "
+        f"{agent.show(agent.headline_value(h, answer.rows), units[h.column])}"
         for h in answer.plan.headlines[:2]
         if h.how == "sum" and len(shown) > 1
     ]
@@ -117,7 +144,7 @@ def _rows(answer: agent.Answer, key: str) -> None:
         key=key,
         title=answer.question,
         send_label="Export to Sheets",
-        targets=_targets(answer.rows),
+        targets=targets,
         total=" · ".join([*totals, text.count(len(shown), "row")]) if totals else "",
         empty="Nothing in the data matches this question.",
     )

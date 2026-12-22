@@ -34,24 +34,28 @@ def page() -> None:
                     "label": "Health score",
                     "value": text.percent(score["score"]),
                     "help": parts.definition("data_health_score"),
+                    "source": "data_health_score",
                 }
                 | parts.note(f"{score['total_lines']:,} PO lines, 12 months"),
                 {
                     "label": "Flagged lines",
                     "value": f"{score['flagged_lines']:,}",
                     "help": "PO lines that fail at least one check, each counted once.",
+                    "source": "data_quality_checks · raw views",
                 }
                 | parts.note("Last 12 months"),
                 {
                     "label": "Spend at stake",
                     "value": text.money(stake["spend_at_stake"]),
                     "help": parts.definition("spend_at_stake"),
+                    "source": "spend_at_stake",
                 }
                 | parts.note(f"{text.money(stake['expected_spend'])} at expected prices"),
                 {
                     "label": "Checks needing review",
                     "value": f"{review} of {len(checks)}",
                     "help": "A check needs review when it flags at least one record.",
+                    "source": "data_quality_checks",
                 }
                 | parts.note("Details below"),
             ]
@@ -75,11 +79,11 @@ def _check_cards(checks: dict) -> None:
         with column, st.container(border=True, height="stretch"):
             noun = "record" if name == "duplicate_vendor" else "line"
             if check["expected_spend"] is None:
-                stake = f"{text.money(check['spend_at_stake'])} at stake"
+                stake = f"{text.money3(check['spend_at_stake'])} at stake"
             else:
                 stake = (
-                    f"{text.money(check['spend_at_stake'])} as keyed · "
-                    f"{text.money(check['expected_spend'])} expected"
+                    f"{text.money3(check['spend_at_stake'])} as keyed · "
+                    f"{text.money3(check['expected_spend'])} expected"
                 )
             st.html(
                 brand.check_card(
@@ -93,19 +97,18 @@ def _duplicate_callout(rank) -> None:
         return
     merged = rank.iloc[0]
     before = " and ".join(f"#{r}" for r in rank["rank_before"])
-    amounts = " + ".join(text.money(s) for s in rank["spend_before"])
+    amounts = " + ".join(text.money3(s) for s in rank["spend_before"])
     sentence = (
         f"**{merged['NAME1']} appears twice.** Merged, it moves from {before} to "
         f"**#{merged['rank_after']}** by 12 month spend: {amounts} = "
-        f"{text.money(merged['spend_after'])}."
+        f"{text.money3(merged['spend_after'])}."
     )
-    with st.container(border=True, horizontal=True, vertical_alignment="center"):
-        st.html(
-            brand.merge_story(list(rank["rank_before"]), int(merged["rank_after"]), sentence),
-            width="stretch",
-        )
-        if st.button("Open duplicate", key="open_duplicate"):
-            st.session_state["drawer"] = ("record", "duplicate_vendor", None, None)
+    story, action = st.container(border=True, key="merge").columns(
+        [6, 1], vertical_alignment="center"
+    )
+    story.html(brand.merge_story(list(rank["rank_before"]), int(merged["rank_after"]), sentence))
+    if action.button("Open duplicate", key="open_duplicate", width="stretch"):
+        st.session_state["drawer"] = ("record", "duplicate_vendor", None, None)
 
 
 def _fix_list(fixes) -> None:
@@ -123,11 +126,11 @@ def _fix_list(fixes) -> None:
             "record": st.column_config.TextColumn(
                 "Record",
                 help="PO number and item (EKPO.EBELN, EBELP), or supplier (LFA1.LIFNR)",
-                width=112,
+                width=132,
             ),
-            "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=195),
-            "issue": st.column_config.TextColumn("Issue", width=195),
-            "fix": st.column_config.TextColumn("Suggested fix", width=155),
+            "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=170),
+            "issue": st.column_config.TextColumn("Issue", width=205),
+            "fix": st.column_config.TextColumn("Suggested fix", width=135),
             "spend": parts.money_column(
                 "At stake", help="Spend as keyed: NETPR x MENGE / PEINH", width=90
             ),

@@ -9,7 +9,7 @@ import streamlit as st
 
 from ai import brief, llm
 from engine.config import param
-from ui import brand, charts, data, limits, parts, queries, text
+from ui import brand, charts, data, limits, parts, queries, sheets, text
 from ui.weights import current_weights
 
 STEADY = 0.05  # smaller changes are called steady in chart titles
@@ -104,6 +104,16 @@ def order_chain(detail: dict) -> str:
     return "\n".join([*lines, "}"])
 
 
+def _order_table(aufnr: str, short: pd.DataFrame) -> pd.DataFrame:
+    """What the drawer says about one order, as a table for Sheets."""
+    columns = {"component": "Component", "vendor_name": "Supplier", "need": "This order needs",
+               "total_need": "Needed up to this order", "stock": "In stock",
+               "arriving_in_time": "Arriving in time", "short_qty": "Missing",
+               "next_promised": "Next promised", "next_expected": "Likely arrival"}  # fmt: skip
+    table = short[[c for c in columns if c in short]].rename(columns=columns)
+    return table.assign(Order=aufnr)[["Order", *table.columns]]
+
+
 def _shortage_sentence(part) -> str:
     """The number first: how many are missing, then when the next delivery comes (BRAND voice)."""
     verb = "is" if part.short_qty == 1 else "are"
@@ -170,6 +180,9 @@ def _order(aufnr: str) -> None:
             if st.button(f"Open supplier {text.short_name(part.vendor_name)}",
                          key=f"open_{part.LIFNR}"):  # fmt: skip
                 _go("supplier", part.LIFNR)
+        if st.button("Send to Sheets", key="order_to_sheets", icon=":material/table_view:"):
+            sheets.send_table(f"Order {aufnr}", _order_table(aufnr, short),
+                              f"Production order {aufnr}: its short components")  # fmt: skip
 
     if len(short) > 1:
         st.markdown("#### Short components")
@@ -506,12 +519,12 @@ def _duplicate(rank: pd.DataFrame) -> None:
     for row in rank.itertuples():
         with st.container(border=True):
             st.markdown(f"**{row.NAME1}** · Supplier {row.LIFNR}")
-            spend = text.md(text.money(row.spend_before))
+            spend = text.md(text.money3(row.spend_before))
             st.markdown(f"{spend} in 12 months, #{row.rank_before} by spend")
     merged = rank.iloc[0]
     st.markdown(
         text.md(
-            f"**Merged:** {text.money(merged['spend_after'])}, #{merged['rank_after']} by spend"
+            f"**Merged:** {text.money3(merged['spend_after'])}, #{merged['rank_after']} by spend"
         )
     )
 
@@ -535,8 +548,8 @@ def _flagged_line(check: str, detail: dict) -> None:
         st.markdown(
             text.md(
                 f"The usual price is **{text.price(line['median_price'])}**, so this line should "
-                f"be worth about **{text.money(line['expected_spend'])}** instead of "
-                f"{text.money(line['spend'])}."
+                f"be worth about **{text.money3(line['expected_spend'])}** instead of "
+                f"{text.money3(line['spend'])}."
             )
         )
     st.markdown("#### Other orders for this part")

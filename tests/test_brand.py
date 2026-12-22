@@ -88,7 +88,7 @@ def test_page_sentences_come_from_the_engine(one_world):
     fewer = {**risk, "orders": risk["orders"].iloc[:2], "value_at_risk": 1_000_000.0}
     assert (
         "**2 of" in sentences.supply_risk(fewer, 30, 0.965)[0]
-        and "$1.0M" in (sentences.supply_risk(fewer, 30, 0.965)[0])
+        and "$1.00M" in (sentences.supply_risk(fewer, 30, 0.965)[0])
     )
     none = {**risk, "orders": risk["orders"].iloc[:0]}
     assert sentences.supply_risk(none, 30, 0.965)[0].startswith("No orders")

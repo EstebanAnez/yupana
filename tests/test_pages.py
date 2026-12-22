@@ -33,7 +33,7 @@ def test_data_health(con):
     assert price["spend_at_stake"] > 50 * price["expected_spend"]
     assert list(health["fixes"]["spend"]) == sorted(health["fixes"]["spend"], reverse=True)
     units = health["fixes"].query("check == 'price_unit_error'")["fix"]
-    assert set(units) == {"Set the price unit to 100"}
+    assert set(units) == {"Price unit to 100"}
 
 
 def test_filters_shorten_the_fix_list_but_not_the_score(con):
@@ -426,11 +426,39 @@ def test_send_to_sheets_writes_the_table_as_shown(app, monkeypatch):
     monkeypatch.setattr(sheets_client, "connect", lambda: fake)
     monkeypatch.setattr(sheets_client, "settings", lambda: sheets_client.Settings(book.id, ""))
     show(app, "supply_risk")
-    next(b for b in app.button if b.label == "Send to Sheets").click().run()
+    app.button(key="orders_at_risk_sheets").click().run()
     assert not app.exception
     assert app.toast[0].value.startswith("Sent to Sheets · tab Table Orders at risk")
     rows = book.worksheet("Table Orders at risk").get_all_values()
     assert rows[1][:3] == ["Order", "Starts", "Product"] and len(rows) == 2 + 5
+
+
+def test_send_to_sheets_sits_in_the_supply_risk_title_row(app, monkeypatch):
+    from ui import sheets
+
+    sent = []
+    monkeypatch.setattr(sheets, "send_workbook", lambda con: sent.append(con))
+    show(app, "supply_risk")
+    titled = [b for b in app.button if b.label == "Send to Sheets"]
+    assert titled[0].key == "send_workbook" and titled[0].proto.type != "primary"
+    titled[0].click().run()
+    assert not app.exception and len(sent) == 1
+
+
+def test_the_order_drawer_sends_its_short_components_to_sheets(app, con, monkeypatch):
+    from ui import sheets
+
+    sent = []
+    monkeypatch.setattr(sheets, "send_table", lambda title, frame, _: sent.append((title, frame)))
+    order = queries.supply_risk(con, Filters())["orders"]["AUFNR"][0]
+    show(app, "supply_risk")
+    app.session_state["drawer"] = ("order", order)
+    app.run()
+    app.button(key="order_to_sheets").click().run()
+    assert not app.exception
+    title, frame = sent[0]
+    assert title == f"Order {order}" and set(frame["Order"]) == {order}
+    assert {"Component", "Supplier", "Missing"} <= set(frame.columns)
 
 
 def test_the_sidebar_card_shows_the_engines_health_score(app, con):

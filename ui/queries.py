@@ -85,19 +85,19 @@ def _issue(check: str, row) -> tuple[str, str]:
     """What is wrong with a flagged record and how to fix it, in one line each."""
     if check == "duplicate_vendor":
         if row.is_golden:
-            return "Entered twice, most spend here", "Keep this record"
+            return "Entered twice", "Keep this record"
         return f"Same supplier as {row.golden_LIFNR}", f"Merge into {row.golden_LIFNR}"
     if check == "price_unit_error":
         unit = 10 ** round(math.log10(row.times_median))
         usual = text.price(row.median_price)
         return (
             f"{text.price(row.NETPR)} each, usually {usual}",
-            f"Set the price unit to {unit:,}",
+            f"Price unit to {unit:,}",
         )
     if check == "gr_before_po":
         days = text.count(int(row.days_before_po), "day")
-        return f"Received {days} before the order", "Correct the receipt date"
-    return "No promised delivery date", "Add the promised date"
+        return f"Received {days} early", "Fix receipt date"
+    return "No promised delivery date", "Add promised date"
 
 
 def fix_list(con, checks: dict[str, quality.CheckResult]) -> pd.DataFrame:
