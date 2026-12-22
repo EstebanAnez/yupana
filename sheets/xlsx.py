@@ -90,13 +90,13 @@ def tabs(built: wb.Workbook) -> list[wb.Tab]:
     return [made[title] for title in ORDER]
 
 
-def write(con, now: datetime | None = None) -> bytes:
-    """The whole workbook as .xlsx bytes."""
+def write(con, now: datetime | None = None, typed: dict[str, list[str]] | None = None) -> bytes:
+    """The whole workbook as .xlsx bytes. `typed`: Owner, Status and Notes by PO line key."""
     book = Excel()
     book.remove(book.active)
     header_fill = PatternFill("solid", fgColor=INDIGO[1:])
     header_font = Font(name="Inter", bold=True, color="FFFFFF")
-    for tab in tabs(wb.build(con, now or datetime.now())):
+    for tab in tabs(wb.build(con, now or datetime.now(), tracker_kept=typed)):
         sheet = book.create_sheet(tab.title)
         kinds = [c.kind for c in tab.columns]
         top = HEADER_ROW.get(tab.title, 0)

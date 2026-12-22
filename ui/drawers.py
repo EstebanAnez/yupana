@@ -197,6 +197,8 @@ def _order(aufnr: str) -> None:
             sheets.send_table(f"Order {aufnr}", _order_table(aufnr, short),
                               f"Production order {aufnr}: its short components")  # fmt: skip
 
+    _take_it(aufnr, detail["incoming"])
+
     if len(short) > 1:
         st.markdown("#### Short components")
         for part in short.itertuples():
@@ -241,6 +243,39 @@ def _order(aufnr: str) -> None:
             st.html(brand.formula(sums, "Sources: RESB, MARD, EKET, EKBE · definition: "
                                         "production_order_risk"))  # fmt: skip
         parts.definition_list({"production_order_risk": detail["sql"]})
+
+
+def _keep(aufnr: str, lines: list[str]) -> None:
+    """Status, Owner and Note of an order, for this session and the workbook's tracker."""
+    tracker = st.session_state.setdefault("tracker", {})
+    tracker.pop(aufnr, None)  # the latest change comes last, so it wins on a shared PO line
+    tracker[aufnr] = {
+        "Status": st.session_state[f"take_status_{aufnr}"] or parts.STATUSES[0],
+        "Owner": st.session_state[f"take_owner_{aufnr}"] or "",
+        "Notes": st.session_state[f"take_note_{aufnr}"].strip(),
+    }
+    st.session_state.setdefault("order_lines", {})[aufnr] = lines
+
+
+def _take_it(aufnr: str, incoming: pd.DataFrame) -> None:
+    """Design 10, 3: act on the order where it is explained."""
+    kept = st.session_state.get("tracker", {}).get(aufnr, {})
+    lines = [f"{n}/{i}" for n, i in zip(incoming["EBELN"], incoming["EBELP"], strict=True)]
+    buyers = ["", *sorted(data.load(queries.options)["buyer"].values())]
+    owner = kept.get("Owner", "")
+    with st.container(border=True, key="take_it"):
+        st.markdown("#### Take it from here")
+        st.segmented_control("Status", parts.STATUSES, key=f"take_status_{aufnr}",
+                             default=kept.get("Status", parts.STATUSES[0]),
+                             on_change=_keep, args=(aufnr, lines))  # fmt: skip
+        st.selectbox("Owner", buyers, index=buyers.index(owner) if owner in buyers else 0,
+                     format_func=lambda name: name or "Unassigned", key=f"take_owner_{aufnr}",
+                     on_change=_keep, args=(aufnr, lines))  # fmt: skip
+        st.text_input("Note", kept.get("Notes", ""), key=f"take_note_{aufnr}", max_chars=200,
+                      placeholder="What was agreed, and by when", on_change=_keep,
+                      args=(aufnr, lines))  # fmt: skip
+        st.caption("Kept for this session. Send to Sheets writes it to the Owner, Status and "
+                   "Notes beside this order's PO lines in Open_PO_Exceptions.")  # fmt: skip
 
 
 # -------------------------------------------------------------------- supplier

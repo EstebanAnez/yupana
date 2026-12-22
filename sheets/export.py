@@ -112,15 +112,20 @@ class Tabs:
 
 
 def export(
-    con, client, spreadsheet_id: str = "", share_with: str = "", now: datetime | None = None
+    con,
+    client,
+    spreadsheet_id: str = "",
+    share_with: str = "",
+    now: datetime | None = None,
+    typed: dict[str, list[str]] | None = None,
 ):
-    """Build or refresh the workbook. Returns it."""
+    """Build or refresh the workbook. Returns it. `typed` is Owner, Status and Notes set in the
+    app, by PO line key: it replaces what the tracker had for those lines."""
     book = open_workbook(client, spreadsheet_id, share_with)
     tabs = Tabs(book)
     fresh = tabs.get("Check") is None
-    built = wb.build(
-        con, now or datetime.now(), tabs.people("Data_Health"), tabs.people("Open_PO_Exceptions")
-    )
+    tracker = tabs.people("Open_PO_Exceptions") | (typed or {})
+    built = wb.build(con, now or datetime.now(), tabs.people("Data_Health"), tracker)
     ids = built.ids
     # Data first: the formula tabs refer to it.
     for title in ("README", "Suppliers", "Raw_PO_Lines", "Raw_Receipts", "Raw_Inspections",

@@ -15,24 +15,39 @@ XLSX_NAME = "kestrova-supply-chain.xlsx"
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-@functools.lru_cache(maxsize=1)
-def _xlsx_for(version: int) -> bytes:
-    """Built once per data version, on its own read only connection: it runs on its own thread."""
+def typed() -> dict[str, list[str]]:
+    """Owner, Status and Notes set in order drawers, by PO line key, for Open_PO_Exceptions.
+
+    Every PO line of an order gets the order's values. When orders share a line, the order changed
+    last sets Owner and Status, and the notes are joined, each after its order number.
+    """
+    tracker, lines = st.session_state.get("tracker", {}), st.session_state.get("order_lines", {})
+    found: dict[str, list[str]] = {}
+    for aufnr, entry in tracker.items():
+        for key in lines.get(aufnr, []):
+            note = f"Order {aufnr}: {entry['Notes']}" if entry.get("Notes") else ""
+            notes = [n for n in (found.get(key, ["", "", ""])[2], note) if n]
+            found[key] = [entry.get("Owner", ""), entry.get("Status", "Open"), "; ".join(notes)]
+    return found
+
+
+@functools.lru_cache(maxsize=4)
+def _xlsx_for(version: int, people: tuple = ()) -> bytes:
+    """Built once per data version and typed values, on its own read only connection: it runs
+    on its own thread."""
     con = db.connect(gen.RAW_DIR)
     try:
-        return xlsx.write(con)
+        return xlsx.write(con, typed={key: list(values) for key, values in people})
     finally:
         con.close()
 
 
-def _xlsx() -> bytes:
-    return _xlsx_for(data.version())
-
-
 def download(key: str) -> None:
     """The same workbook as an .xlsx file. It is built when clicked, not when the page draws."""
-    st.download_button("Download .xlsx", _xlsx, file_name=XLSX_NAME, mime=XLSX_TYPE, key=key,
-                       icon=":material/download:", on_click="ignore")  # fmt: skip
+    people = tuple(sorted((k, tuple(v)) for k, v in typed().items()))
+    st.download_button("Download .xlsx", functools.partial(_xlsx_for, data.version(), people),
+                       file_name=XLSX_NAME, mime=XLSX_TYPE, key=key, icon=":material/download:",
+                       on_click="ignore")  # fmt: skip
 
 
 @st.cache_resource(show_spinner=False)
@@ -89,8 +104,10 @@ def send_workbook(con) -> None:
     """Build or refresh the whole workbook: fix list, tracker, Scorecard and its Check tab."""
     counts = {}
 
+    people = typed()
+
     def build(client, key, email):
-        book = export.export(con, client, key, email)
+        book = export.export(con, client, key, email, typed=people)
         counts["read back"] = verify.tally(book)  # reading the Check tab can fail like writing
         return book
 
