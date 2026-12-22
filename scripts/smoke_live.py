@@ -121,8 +121,12 @@ def tour(smoke: Smoke) -> None:
             return
         for text in texts:
             expect(smoke, frame, text, where)
-        if number == 3 and not frame.locator(".yp-verified").count():  # the gold badge itself
-            smoke.fail(f"{where}: the saved answer has no Verified badge")
+        if number == 3:  # the gold badge itself, drawn after the answer's checks have run
+            try:
+                frame.locator(".yp-verified").first.wait_for(timeout=STEP)
+                smoke.ok(f"{where}: the gold Verified badge")
+            except Error:
+                smoke.fail(f"{where}: the saved answer has no Verified badge")
         no_errors(smoke, frame, where)
         smoke.shot(f"{number}_{where.split(', ')[1].lower().replace(' ', '_')}")
     if click(smoke, frame, "Finish tour", "the end"):
