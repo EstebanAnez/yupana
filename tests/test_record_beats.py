@@ -12,6 +12,7 @@ def test_the_nine_beats_in_the_video_order():
         "06_sheets", "07_architecture", "08_refusal", "09_clarify",
     ]  # fmt: skip
     assert record_beats.VIEW == {"width": 1440, "height": 900}
+    assert record_beats.CLIP == {"width": 2880, "height": 1800}, "twice the pixels, for zooming"
 
 
 def test_the_beats_that_say_no_type_the_questions_with_saved_replies():

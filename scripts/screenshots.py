@@ -59,7 +59,7 @@ def tour_step(number: int) -> Callable[[Page], None]:
             if page.get_by_role("dialog").count():
                 page.keyboard.press("Escape")
                 page.get_by_role("dialog").wait_for(state="detached")
-            page.get_by_role("button", name=label).click()
+            page.get_by_role("button", name=label).first.click()  # step 3 shows it twice
             settle(page)
         if number == 2:
             page.get_by_role("dialog").wait_for()

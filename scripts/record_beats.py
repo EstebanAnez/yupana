@@ -1,4 +1,5 @@
-"""Screen recordings for the demo video: one clean 1440 x 900 webm clip per beat.
+"""Screen recordings for the demo video: one clean webm clip per beat, of a 1440 x 900 window
+drawn at twice the pixels (2880 x 1800), so the video can zoom in and stay sharp.
 
     uv run python scripts/record_beats.py            every beat
     uv run python scripts/record_beats.py what_if    one beat
@@ -29,6 +30,9 @@ from scripts import screenshots as shots  # noqa: E402
 
 OUT = ROOT / "video.local"
 VIEW = {"width": 1440, "height": 900}
+SCALE = 2  # drawn at twice the pixels, so a clip is 2880 x 1800 and stays sharp when zoomed
+CLIP = {"width": VIEW["width"] * SCALE, "height": VIEW["height"] * SCALE}
+EDGE = 1.0  # seconds a clip holds still at its start and at its end
 PAUSE = 1.0  # seconds to rest on each thing the viewer should read
 
 
@@ -111,7 +115,7 @@ def data_health(beat: Beat, address: str) -> None:
     _hide_note(beat)
     beat.page.mouse.move(800, 500)
     beat.mark()
-    beat.pause(2.5)
+    beat.pause(EDGE)  # still, before anything moves
     merge = beat.page.locator(".st-key-merge")
     box = merge.bounding_box()
     beat.scroll(int(box["y"]) - 160, steps=18)
@@ -119,7 +123,7 @@ def data_health(beat: Beat, address: str) -> None:
     beat.page.get_by_role("button", name="Open duplicate").click()
     beat.page.get_by_role("dialog").wait_for()
     beat.settle()
-    beat.pause(3.5)
+    beat.pause(EDGE)  # still, at the end
 
 
 def supply_risk_drawer(beat: Beat, address: str) -> None:
@@ -128,13 +132,13 @@ def supply_risk_drawer(beat: Beat, address: str) -> None:
     beat.settle()
     beat.page.mouse.move(800, 500)
     beat.mark()
-    beat.pause(2.5)
+    beat.pause(EDGE)  # still, before anything moves
     shots.open_first_order(beat.page)
     beat.settle()
     beat.pause(3)
     beat.page.mouse.move(1100, 500)
     beat.scroll(600, steps=16)
-    beat.pause(2.5)
+    beat.pause(EDGE)  # still, at the end
 
 
 def what_if(beat: Beat, address: str) -> None:
@@ -145,7 +149,7 @@ def what_if(beat: Beat, address: str) -> None:
     panel.scroll_into_view_if_needed()
     beat.settle()
     beat.mark()
-    beat.pause(1.5)
+    beat.pause(EDGE)  # still, before anything moves
     # The slider is a hidden range input inside its visible thumb, which sits on the track.
     slider = panel.get_by_role("slider").first
     most = int(slider.get_attribute("max"))
@@ -171,7 +175,7 @@ def what_if(beat: Beat, address: str) -> None:
     beat.page.wait_for_timeout(500)
     beat.page.get_by_role("option").first.click()
     beat.settle()
-    beat.pause(3)
+    beat.pause(EDGE)  # still, at the end
 
 
 def analyst(beat: Beat, address: str) -> None:
@@ -179,7 +183,7 @@ def analyst(beat: Beat, address: str) -> None:
     beat.page.goto(address + "/analyst")
     beat.settle()
     beat.mark()
-    beat.pause(1.5)
+    beat.pause(EDGE)  # still, before anything moves
     shots.ask_demo_question(beat.page)
     beat.settle()
     read = beat.page.get_by_text("I read this as", exact=False).first
@@ -189,7 +193,7 @@ def analyst(beat: Beat, address: str) -> None:
     beat.pause(2)
     beat.page.get_by_role("tab", name="SQL").first.click()
     beat.settle()
-    beat.pause(3)
+    beat.pause(EDGE)  # still, at the end
 
 
 def _says_no(beat: Beat, address: str, question: str) -> None:
@@ -200,12 +204,12 @@ def _says_no(beat: Beat, address: str, question: str) -> None:
     box = beat.page.get_by_test_id("stChatInputTextArea")
     box.click()
     beat.mark()
-    beat.pause(0.3)
+    beat.pause(EDGE)  # still, before anything moves
     box.press_sequentially(question, delay=20)
     beat.pause(0.2)
     box.press("Enter")
     beat.page.get_by_text(reply[:40], exact=False).wait_for(timeout=60_000)
-    beat.pause(1.2)  # about 4 seconds in all; the video holds the last frame if it needs more
+    beat.pause(EDGE)  # still, at the end
 
 
 def refusal(beat: Beat, address: str) -> None:
@@ -223,7 +227,7 @@ def sheets(beat: Beat, address: str) -> None:
     beat.page.goto(address + "/analyst")
     beat.settle()
     beat.mark()
-    beat.pause(1)
+    beat.pause(EDGE)  # still, before anything moves
     beat.page.get_by_role("button", name="Hand off to Sheets").first.click()
     beat.pause(1.5)  # "Writing to Google Sheets…" is seen, then the wait is cut
     beat.cut_from()
@@ -233,8 +237,12 @@ def sheets(beat: Beat, address: str) -> None:
     beat.pause(3.5)
     with beat.page.expect_download() as download:
         beat.page.get_by_role("button", name="Download .xlsx").first.click()
+        beat.pause(0.6)  # the click is seen, then the wait for the file is cut
+        beat.cut_from()
     download.value.save_as(OUT / "yupana_demo.xlsx")
-    beat.pause(2)
+    beat.settle()
+    beat.cut_to()
+    beat.pause(EDGE)  # still, at the end
 
 
 def architecture(beat: Beat, address: str) -> None:
@@ -290,8 +298,9 @@ def main(names: list[str]) -> None:
                 warm.close()
                 for name in wanted:
                     videos = Path(folder) / "video" / name
-                    context = browser.new_context(viewport=VIEW, record_video_dir=str(videos),
-                                                  record_video_size=VIEW)  # fmt: skip
+                    context = browser.new_context(viewport=VIEW, device_scale_factor=SCALE,
+                                                  record_video_dir=str(videos),
+                                                  record_video_size=CLIP)  # fmt: skip
                     beat = Beat(context.new_page(), time.monotonic())
                     BEATS[name](beat, address)
                     context.close()
