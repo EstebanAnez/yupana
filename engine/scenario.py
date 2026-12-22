@@ -56,7 +56,9 @@ class Scenario:
     def text(self) -> str:
         """The scenario for the URL, such as d100633.10~e4500002911.10.20270102.12796~q100932."""
         parts = [f"d{v}.{d}" for v, d in self.delay]
-        parts += [f"e{e}.{p}.{d:%Y%m%d}.{round(self.expedite_cost)}" for e, p, d in self.expedite]
+        # The planner's cost is one quote for all expedited lines: written once, on the first.
+        parts += [f"e{e}.{p}.{d:%Y%m%d}.{round(self.expedite_cost) if i == 0 else 0}"
+                  for i, (e, p, d) in enumerate(self.expedite)]  # fmt: skip
         parts += [f"q{v}" for v in self.quality] + [f"s{m}.{u}" for m, u in self.stock]
         return "~".join(parts)
 
@@ -64,7 +66,10 @@ class Scenario:
     def from_text(cls, words: str) -> "Scenario":
         """Read a scenario from the URL. Anything it cannot read is left out, never guessed."""
         delay, expedite, quality, stock, cost = [], [], [], [], 0.0
-        for part in (words or "")[:400].split("~"):
+        words = words or ""
+        if len(words) > 400:  # cut at a whole part, never in the middle of a number
+            words = words[:400].rsplit("~", 1)[0]
+        for part in words.split("~"):
             try:
                 if found := re.fullmatch(r"d(\d+)\.(\d+)", part):
                     delay.append((found[1], int(found[2])))
@@ -83,14 +88,15 @@ class Scenario:
     # ------------------------------------------------------------ what engine/risk.py writes in
 
     def expected_sql(self, baseline: str) -> str:
-        """The expected date of an unreceived PO line `u`, after the scenario."""
+        """The expected date of an unreceived PO line `u`, after the scenario. Expediting never
+        makes a line later than it already was: the earlier of the new date and the old one."""
         sql = baseline
         if self.delay:
             cases = " ".join(f"WHEN '{v}' THEN {d}" for v, d in self.delay)
             sql = f"{sql} + CASE u.LIFNR {cases} ELSE 0 END"
         if self.expedite:
             cases = " ".join(
-                f"WHEN u.EBELN = '{e}' AND u.EBELP = {p} THEN DATE '{d.isoformat()}'"
+                f"WHEN u.EBELN = '{e}' AND u.EBELP = {p} THEN least(DATE '{d.isoformat()}', {sql})"
                 for e, p, d in self.expedite
             )
             sql = f"CASE {cases} ELSE {sql} END"

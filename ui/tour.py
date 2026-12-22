@@ -92,9 +92,11 @@ def _find(f: dict) -> str:
 
 
 def _explain(f: dict) -> str:
+    """No numbers here on purpose: the card shows before the answer is checked, so it says how
+    the check works, not that it passed."""
     return (
-        f"The saved answer reruns its SQL, and Python checks its {f['orders']} orders and "
-        f"{text.money3(f['value'])} against Supply risk."
+        "The saved answer reruns its SQL here; Python recomputes each number, and only a match "
+        "shows Verified."
     )
 
 

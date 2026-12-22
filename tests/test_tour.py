@@ -45,7 +45,7 @@ def test_the_sentences_quote_the_engine(con, monkeypatch):
     orders, value = len(risk["orders"]), text.money3(risk["value_at_risk"])
     assert find.startswith(f"{orders} of {risk['orders_in_horizon']} orders")
     assert value in find and "Orisento" in find
-    assert f"{orders} orders and {value}" in explain
+    assert "only a match shows Verified" in explain and "$" not in explain
     assert hand_off.startswith(f"{len(export.ORDER)} tabs on live formulas")
 
 

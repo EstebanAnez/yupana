@@ -109,6 +109,32 @@ def test_the_url_text_round_trips_and_ignores_what_it_cannot_read(one_world):
     assert "'" not in Scenario(delay=(("1'", 5),)).expected_sql("u.EINDT")
 
 
+def test_expediting_to_a_later_date_never_adds_an_order(con, baseline, one_world):
+    lines = risk.unreceived_lines(con, sorted(risk.production_order_risk(con)["MATNR"].unique()))
+    lines = lines[lines["state"] == "open"].head(8)
+    later = one_world.as_of + timedelta(days=400)
+    plan = Scenario(expedite=tuple((e, int(p), later) for e, p in
+                                   zip(lines["EBELN"], lines["EBELP"], strict=True)))  # fmt: skip
+    assert len(plan.expedite) == len(lines) > 0
+    summary = risk.risk_summary(con, scenario=plan)
+    pd.testing.assert_frame_equal(summary, baseline)
+
+
+def test_one_quote_for_several_lines_round_trips_once(one_world):
+    day = one_world.as_of + timedelta(days=3)
+    plan = Scenario(expedite=(("4500002911", 10, day), ("4500002912", 20, day)),
+                    expedite_cost=12_800)  # fmt: skip
+    assert plan.text().count(".12800") == 1
+    assert Scenario.from_text(plan.text()).expedite_cost == 12_800
+
+
+def test_a_long_url_is_cut_at_a_whole_part():
+    sent = {str(100000 + i): 11 + i % 19 for i in range(60)}  # each part is 10 characters
+    read = dict(Scenario.from_text("~".join(f"d{v}.{d}" for v, d in sent.items())).delay)
+    assert 30 <= len(read) < len(sent)
+    assert read == dict(list(sent.items())[: len(read)]), "no part was cut in the middle"
+
+
 def test_the_scenario_tab_totals_are_live_formulas(con, baseline):
     from sheets import export
     from tests.fake_sheets import FakeClient
@@ -123,3 +149,21 @@ def test_the_scenario_tab_totals_are_live_formulas(con, baseline):
     shown = book.worksheet(export.SCENARIO).get_all_values()
     assert [float(shown[3][1]), float(shown[3][2])] == [result.before[0], result.after[0]]
     assert float(shown[4][2]) == pytest.approx(result.after[1], abs=0.01)
+
+
+def test_the_what_if_sentence_is_number_first_and_names_its_levers(con, baseline, one_world):
+    from ui import sentences, text
+
+    runs = (sc.run(con, Scenario(delay=((v, 30),)), baseline) for v in _open_vendors(con))
+    result = next(r for r in runs if r.added)
+    vendor = result.scenario.delay[0][0]
+    name = con.execute("SELECT NAME1 FROM clean_vendors WHERE LIFNR = ?", [vendor]).fetchone()[0]
+    words, sources = sentences.what_if(result, {vendor: name}, {})
+    count, value = result.after
+    assert words.startswith(f"**{result.added} more ")
+    assert words.endswith(f"Net: **{text.count(count, 'order')}, {text.money3(value)}** at risk.")
+    assert f"{text.short_name(name)} +30 d" in sources
+    assert len(words.replace("*", "").split()) <= 20
+    day = one_world.as_of + timedelta(days=9)
+    plan = Scenario(expedite=(("4500002911", 10, day),), expedite_cost=1)
+    assert sentences.levers(plan) == [f"expedite 4500002911 to {text.day(day)}"]

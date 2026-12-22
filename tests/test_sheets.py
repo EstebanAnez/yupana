@@ -249,6 +249,21 @@ def test_a_refresh_keeps_what_people_typed_and_the_formulas(one_world):
     assert verify.verify(book) == []
 
 
+def test_the_app_status_wins_but_its_empty_owner_and_note_keep_the_sheets(one_world):
+    fake = FakeClient()
+    book = export.export(one_world.con, fake, share_with="analyst@example.com")
+    tracker = tab(book, "Open_PO_Exceptions")
+    rows = tracker.get_all_values()
+    typed_key, kept_key, owner = rows[1][0], rows[2][0], len(wb.EXCEPTION_HEADERS)
+    tracker.update([["Dana", "In progress", "call Friday"], ["Ines", "Open", "asked twice"]],
+                   f"{wb.letter(owner)}2", value_input_option="USER_ENTERED")  # fmt: skip
+    app = {typed_key: ["", "Done", ""], kept_key: ["Rafa", "In progress", "new date Jan 4"]}
+    export.export(one_world.con, fake, spreadsheet_id=book.id, typed=app)
+    tracked = {row[0]: row[owner : owner + 3] for row in tracker.get_all_values()}
+    assert tracked[typed_key] == ["Dana", "Done", "call Friday"]
+    assert tracked[kept_key] == ["Rafa", "In progress", "new date Jan 4"]
+
+
 def _pivot_count(book) -> int:
     return sum("pivotTable" in r.get("updateCells", {}).get("fields", "") for r in book.requests)
 

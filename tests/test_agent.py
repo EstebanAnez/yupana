@@ -879,6 +879,11 @@ def test_the_model_is_asked_once_more_and_then_left_out(con):
         ("Rising value_at_risk is the reason.", "code"),
         (" ".join(["late"] * 21), "longer than 20 words"),
         ("", "empty"),
+        ("It is the fourth late month in a row.", "number word"),
+        ("The lifnr behind it is late.", "code"),
+        ("Its valueAtRisk keeps rising.", "code"),
+        ('Buyers call it "late." Then they wait.', "more than one sentence"),
+        ("Each buyer category waits on the same supplier.", None),
     ],
 )
 def test_the_why_filter(words, problem):
@@ -934,6 +939,30 @@ def test_the_lead_names_the_first_row_or_the_only_one():
     assert agent.lead(answer) == "2 buyers this year, led by Mateus Quillfeather at $2.19M."
     answer.rows = buyers.head(1)
     assert agent.lead(answer) == "Top buyer savings this year: Mateus Quillfeather at $2.19M."
+
+
+def test_the_lead_ranks_only_what_the_rows_show():
+    rows = pd.DataFrame({"vendor_name": ["Orisento Sensing Co., Ltd.", "Halvorsen Castworks Inc.",
+                                         "Arneses Punta Brava S.A. de C.V."],
+                         "on_time": [0.6957, 0.9512, 0.9811]})  # fmt: skip
+    planned = plan("SELECT 1", [("vendor_name", "text"), ("on_time", "percent")],
+                   Headline(label="Lowest on time", column="on_time", how="first"),
+                   period="")  # fmt: skip
+    answer = agent.Answer("q", "answer", plan=planned, rows=rows)
+    assert ", lowest Orisento at " in agent.lead(answer)
+    answer.rows = rows.iloc[[1, 0, 2]].reset_index(drop=True)
+    assert ", starting with Halvorsen at " in agent.lead(answer)
+
+
+def test_the_lead_counts_one_in_the_singular_and_lists_only_what_it_counted():
+    rows = pd.DataFrame({"AUFNR": ["1000453", "1000453"],
+                         "component": ["Radar module", "Harness, rear"]})  # fmt: skip
+    count = Headline(label="At-risk orders", column="AUFNR", how="count")
+    planned = plan("SELECT 1", [("AUFNR", "text"), ("component", "text")], count,
+                   period="next month")  # fmt: skip
+    lead = agent.lead(agent.Answer("q", "answer", plan=planned, rows=rows))
+    assert lead.startswith("1 at-risk order next month")
+    assert "Radar" not in lead, "two rows of one order: the components are not orders"
 
 
 def test_the_lead_lists_up_to_three_names_and_spells_out_look_alikes():

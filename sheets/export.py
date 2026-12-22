@@ -120,11 +120,15 @@ def export(
     typed: dict[str, list[str]] | None = None,
 ):
     """Build or refresh the workbook. Returns it. `typed` is Owner, Status and Notes set in the
-    app, by PO line key: it replaces what the tracker had for those lines."""
+    app, by PO line key: its Status replaces the tracker's, its Owner and Notes when not empty."""
     book = open_workbook(client, spreadsheet_id, share_with)
     tabs = Tabs(book)
     fresh = tabs.get("Check") is None
-    tracker = tabs.people("Open_PO_Exceptions") | (typed or {})
+    tracker = tabs.people("Open_PO_Exceptions")
+    for key, (owner, status, notes) in (typed or {}).items():
+        # The app sets Status. Owner and Notes it leaves empty keep what people typed in the Sheet.
+        kept = tracker.get(key, ["", wb.TRACKER_STATUSES[0], ""])
+        tracker[key] = [owner or kept[0], status, notes or kept[2]]
     built = wb.build(con, now or datetime.now(), tabs.people("Data_Health"), tracker)
     ids = built.ids
     # Data first: the formula tabs refer to it.

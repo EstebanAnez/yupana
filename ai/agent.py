@@ -392,15 +392,16 @@ def sentence(result: Answer, llm: LLM, vendors: Iterable[str] = ()) -> str:
 # Words that are numbers, and names that belong to SAP rather than to the reader.
 NUMBER_WORDS = re.compile(
     rf"\b({'|'.join(w for w in grounding.WORDS if w != 'one')}|thousand|million|billion|dozen"
-    r"|half|twice|double|triple)s?\b",
+    r"|half|twice|double|triple|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)s?\b",
     re.IGNORECASE,
 )
 SAP_TABLES = set(
     "EKKO EKPO EKET EKBE LFA1 MARA MARC MARD MBEW RESB AFKO AFPO QALS EINA EINE T024 T023T".split()
 )
-SAP_NAMES = {key.upper() for key in text.SAP_FIELDS} | SAP_TABLES
+SAP_NAMES = {key for key in text.SAP_FIELDS if key.isupper()} | SAP_TABLES  # codes, not "buyer"
 CAPS = re.compile(r"\b[A-Z][A-Z0-9]{3,}\b")  # EKPO, MATKL, FAST: codes, not words
 SNAKE = re.compile(r"\b[A-Za-z]+_[A-Za-z_]+\b")  # value_at_risk: a column name
+CAMEL = re.compile(r"\b[a-z]+[A-Z][A-Za-z]*\b")  # valueAtRisk: a column name too
 
 
 def why_problems(words: str, vendors: Iterable[str] = ()) -> list[str]:
@@ -417,10 +418,11 @@ def why_problems(words: str, vendors: Iterable[str] = ()) -> list[str]:
         problems.append("it has a number word")
     if len(words.split()) > WHY_WORDS:
         problems.append(f"it is longer than {WHY_WORDS} words")
-    if re.search(r"[.!?;]\s+\S", rest.rstrip()):
+    if re.search(r"[.!?;][\"')\]]*\s+\S", rest.rstrip()):
         problems.append("it is more than one sentence")
     codes = [w for w in CAPS.findall(rest) if w not in ("OTIF",)] + SNAKE.findall(rest)
-    codes += [w for w in re.findall(r"\b\w+\b", rest) if w.upper() in SAP_NAMES and w.isupper()]
+    codes += CAMEL.findall(rest)
+    codes += [w for w in re.findall(r"\b\w+\b", rest) if w.upper() in SAP_NAMES]  # any case
     if codes:
         problems.append(f"it has a code or field name ({', '.join(dict.fromkeys(codes))})")
     return problems
@@ -455,6 +457,29 @@ def _entity(name: str, label: str) -> str:
 def _lower(label: str) -> str:
     """At-risk orders -> at-risk orders, but OTIF stays OTIF."""
     return label if label[:2].isupper() else label[:1].lower() + label[1:]
+
+
+def _singular(label: str) -> str:
+    """ "orders at risk" -> "order at risk", "at-risk orders" -> "at-risk order": the first plural
+    word loses its s."""
+    words = label.split(" ")
+    for i, word in enumerate(words):
+        if word.isalpha() and word.endswith("s") and not word.endswith("ss") and len(word) > 3:
+            words[i] = word[:-1]
+            break
+    return " ".join(words)
+
+
+def _rank_word(column) -> str:
+    """ "led by" only when the first row holds the largest value, "lowest" when the smallest,
+    otherwise "starting with": the rows' own order, with no claim about rank."""
+    values = pd.to_numeric(column, errors="coerce")
+    first = values.iloc[0]
+    if pd.isna(first) or values.nunique() < 2:
+        return "starting with"
+    if first >= values.max():
+        return "led by"
+    return "lowest" if first <= values.min() else "starting with"
 
 
 def _plural(word: str, n: int) -> str:
@@ -521,10 +546,9 @@ def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
     value = next((h for h in plan.headlines[:2] if h.how != "count" and h.column in rows), None)
     names = _row_names(result)
     if count:
-        n = int(rows[count.column].nunique())
+        n = int(headline_value(count, rows))  # the same number as the count headline
         label = _lower(count.label.strip())
-        words = label.removesuffix("s") if n == 1 and label.endswith("s") else label
-        subject = f"{n} {words}"
+        subject = f"{n} {_singular(label) if n == 1 else label}"
         thing = _entity(count.column, count.label)
     else:
         n = len(rows)
@@ -548,8 +572,8 @@ def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
         words += _lower(value.label.strip())
     elif value and names.iloc[0]:
         amount = _amount(headline_value(value, rows), unit.get(value.column, "number"))
-        words += f", led by {names.iloc[0]} at {amount}"
-    elif n <= 3 and names.iloc[0]:
+        words += f", {_rank_word(rows[value.column])} {names.iloc[0]} at {amount}"
+    elif n <= 3 and n == len(rows) and names.iloc[0]:  # one row per thing counted: name them
         listed = [name for name in names if name]
         if len({name.lower() for name in listed}) < len(listed):  # two short names alike: say all
             listed = [name for name in _row_names(result, short=False) if name]

@@ -565,7 +565,8 @@ def supplier_profile(con, lifnr: str) -> dict:
 
 def jump(con) -> pd.DataFrame:
     """Everything "Jump to anything" finds: production orders of the risk horizon, open PO lines
-    and suppliers, each with the drawer it opens and its status word (BRAND.md voice 7)."""
+    and suppliers, each with the drawer it opens and its status word: At risk or OK for an order,
+    Open for a PO line, and the supplier's reason from Suppliers."""
     summary = risk.risk_summary(con)
     orders = pd.DataFrame(
         {
