@@ -1,0 +1,43 @@
+name: Live check
+
+# The deployed demo and the landing page, as a visitor sees them: scripts/smoke_live.py walks the
+# tour and opens a saved answer. It makes no model calls and needs no secrets. Running every 6
+# hours also keeps the app from going to sleep. A failed run makes GitHub email the repo owner.
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-check
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Install from uv.lock, with Playwright
+        run: |
+          uv sync --locked --group dev
+          uv run playwright install --with-deps chromium --only-shell
+      - name: Wait 5 minutes for Streamlit and Vercel to redeploy
+        if: github.event_name == 'push'
+        run: sleep 300
+      - name: Walk the live tour and load the landing page
+        run: uv run python scripts/smoke_live.py --out smoke
+      - name: Keep the screenshots of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-check-screenshots
+          path: smoke/
