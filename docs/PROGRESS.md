@@ -10,9 +10,38 @@
 | With metrics.yaml, held out | **9 of 10 (90%)** | 9 of 10 (90%) |
 | SAP tables only, regular | **5 of 31 (16%)** | 6 of 30 (20%) |
 
-Flips, one line each, in [eval/results.md](../eval/results.md): q05, q10, q11 and q17 right again (fixed after the first run); q07 wrong (the buyer shown only by code); h09 right (the q31 fix); h05 wrong (the headline counted the one result row, so it showed 1 and not 27); q03 without definitions wrong (top 10 by quantity, not spend). Nothing was tuned against these.
+Flips, one line each, in [eval/results.md](../eval/results.md): q05, q10, q11 and q17 right again (fixed after the first run); q07 wrong (the buyer shown only by code); h09 right (the q31 fix; it still counts in the 9 of 10, and without it the held out rerun is 8 of 9); h05 wrong (the headline counted the one result row, so it showed 1 and not 27); q03 without definitions wrong (top 10 by quantity, not spend). Nothing was tuned against these.
 
 The runner gained `--dated` (a new file, never a replaced one), `--max-calls` (stops before the limit, counting failed calls too) and `--summary` (eval/results.md from the run files, with the notes in eval/changes.yaml). A test checks that the README and eval/results.md show the scores in the run files.
+
+**Commits, one per part, each pushed when green:** 3e344aa (Part 1, eval rerun), 51d9943 (Part 2, tour), 691c4de (Part 3, time and cost), 56b245b (Part 4, deploy readiness), 0abfe69 (Part 5, architecture image), 188f3e0 (Part 6, README), b07c1a5 (Part 7, build log), and the Part 8 commit with this section.
+
+**Part 2, tour.** At step 2 the order drawer, a modal, covered the card's Next. The drawer the tour opens now carries "Tour · step 2 of 4" and the step's Next at its top. Checked in Chromium at 1440 × 900 and 390 × 844: the button is in view and not covered, and it leads to step 3 with the drawer closed.
+
+**Part 3, time and cost.** Under each live answer: `2.4 s · gpt-5.4-mini · 3,120 tokens · $0.0011`, in JetBrains Mono and the secondary gray. Prices are named constants in settings.py with their source (OpenAI's model page, checked Dec 21); a model with no confirmed price shows seconds and tokens only. Saved answers say "Saved answer, no live call".
+
+**Part 4, deploy readiness.** Community Cloud installs from uv.lock, so no requirements.txt (DECISIONS 125). `YUPANA_AS_OF` comes from secrets or the environment, default 2026-12-20. `.streamlit/secrets.toml.example` lists the names with empty values. With no key the tour, Data health, Supply risk, the what-if, the saved answers and the .xlsx download work, and a typed question gets one calm line; tests/test_no_key.py runs that path with the keys removed. [docs/DEPLOY.md](DEPLOY.md) has the clicks.
+
+**Part 5, architecture image.** [docs/architecture.svg](architecture.svg) and a 1600 px PNG, made by scripts/architecture.py and checked for overlapping text.
+
+**Part 6, README.** The first screen holds the logo and tagline, the one plain line, "Try it in 60 seconds" (LIVE_URL, filled in after deploy), a 20 s tour GIF of 2.2 MB made by scripts/tour_gif.py, and the eval table. Then Check, Find, Explain, Hand off, the architecture image, run locally and limits. tests/test_readme.py guards the order, the GIF size and every local link.
+
+**Part 7, build log.** [docs/HOW_IT_WAS_BUILT.md](HOW_IT_WAS_BUILT.md), from the git log, this file and DECISIONS.
+
+**Part 8, review.** A fresh review agent read Parts 2 to 4 cold, ran the tour in Chromium at both widths, and recomputed every eval number in the README, results.md and this file: all matched. It found, and this commit fixes, each with a test:
+
+- A call that came back unusable was billed but left out of the cost line (DECISIONS 128).
+- An empty value in the app's secrets hid the .env value and the default (DECISIONS 127).
+- A cost could show three significant figures when rounding crossed a power of ten ($0.00100).
+- Finishing the tour from the drawer gave no "Tour done" toast, and the same order opened from another page still showed the tour's Next.
+- The held out score still counts h09; the README now says "without it, 8 of 9" beside the 9 of 10 (DECISIONS 129).
+- The eval's cost now calls the app's price function instead of a copy of it.
+
+Left as they are: Anthropic cache writes are counted as plain input, which would under-price an Anthropic answer if Anthropic prices are ever added (none are today, so no cost shows); an invalid `YUPANA_AS_OF` stops the app at start.
+
+**Checks.** 779 tests pass on Python 3.12 and 3.14. Every commit's author is Esteban Anez, with no attribution lines. The private name check finds nothing in the tree. Live calls this batch: 91 of the 110 allowed, all in Part 1.
+
+**For Esteban to deploy:** create the app on Streamlit Community Cloud (repo EstebanAnez/yupana, branch main, app.py, Python 3.12), paste the secrets from .streamlit/secrets.toml.example with your values, run the checks in DEPLOY.md step 4, then replace LIVE_URL in the README.
 
 ## Summary of the polish batch (Dec 21): Part 1, Part 2 and Part 3
 

@@ -85,10 +85,11 @@ class Meter:
         last = getattr(self.model, "last", None)
         if last is not None:
             last.tokens = None
-        reply = self.model.ask(system, messages, schema, smart)
-        if last is not None and last.tokens is not None:
-            self.used.append(last.tokens)
-        return reply
+        try:
+            return self.model.ask(system, messages, schema, smart)
+        finally:  # a reply that came back unusable was still billed, so it counts too
+            if last is not None and last.tokens is not None:
+                self.used.append(last.tokens)
 
     def spent(self, seconds: float) -> Spent | None:
         """None when no call reported its use, such as a stand-in model in tests."""

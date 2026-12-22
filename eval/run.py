@@ -25,7 +25,6 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-import settings
 from ai import agent, llm
 from engine import db
 from engine.config import definitions
@@ -35,9 +34,6 @@ from eval.fill_expected import FILE, HOLDOUT
 RESULTS = Path(__file__).parent / "results.json"
 HOLDOUT_RESULTS = RESULTS.with_name("holdout_results.json")
 WITH, WITHOUT = "With metrics.yaml", "SAP tables only"
-# USD per million tokens: new input, cached input, output. One list for the app and the eval,
-# with its source, in settings.py.
-PRICES = settings.PRICES_USD_PER_M
 TOLERANCE = 0.005  # an amount rounded for reading, such as $49.2M, is still right
 SHARE_TOLERANCE = 0.0005  # shares show one decimal: 96.5% is right for 0.9654, 96.9% is not
 
@@ -267,13 +263,7 @@ def cost(usage: list[llm.Tokens]) -> dict:
         total["new"] += used.new
         total["cached"] += used.cached
         total["output"] += used.output
-        # A reply names the dated version of a model: gpt-5.4-mini-2026-03-17.
-        name = llm.model_name(used.model)
-        if name not in PRICES or None in PRICES[name]:
-            total["usd"] = None
-        elif total["usd"] is not None:
-            amounts = zip((used.new, used.cached, used.output), PRICES[name], strict=True)
-            total["usd"] += sum(tokens * price / 1e6 for tokens, price in amounts)
+    total["usd"] = llm.price(usage)  # the same prices and rule as the line under each answer
     return total
 
 

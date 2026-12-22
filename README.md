@@ -16,6 +16,8 @@ How often the Analyst gives the right answer, graded against answers the engine 
 | With metrics.yaml | 10 held out questions | **9 of 10 (90%)** | 9 of 10 (90%) |
 | SAP tables only | The regular set | **5 of 31 (16%)** | 6 of 30 (20%) |
 
+The held out rerun still counts h09, whose miss in the first run led to a fix; without it, 8 of 9.
+
 > All data is synthetic. Kestrova Motors, its suppliers and its buyers are invented. A [yupana](https://en.wikipedia.org/wiki/Yupana) is the counting board the Incas used for their accounts.
 
 ## What it does
@@ -203,7 +205,7 @@ The scores are in the table at the top.
 The rerun took 1.2 tries, 1.5 s median and $0.07 with metrics.yaml, 1.4 tries, 1.6 s and $0.11 with SAP tables only, and 1.2 tries, 1.8 s and $0.02 for the held out set: 91 calls in all.
 
 - **What changed with metrics.yaml.** The four questions fixed after the first run (q05, q10, q11, q17) were right again. One that was right is now wrong: q07 found the right buyer and ratio but named the buyer only by the code N02.
-- **What changed in the held out set.** h09, the miss of the first run, is now right, because of the fix that also added q31; a question that led to a fix no longer counts as held out. h05 is newly wrong: its SQL counted 27 orders starting in the next 14 days, but the headline counted the one result row and showed 1.
+- **What changed in the held out set.** h09, the miss of the first run, is now right, because of the fix that also added q31; a question that led to a fix no longer counts as held out. The 9 of 10 is the score as it came out and still includes h09; without it the held out rerun is 8 of 9. h05 is newly wrong: its SQL counted 27 orders starting in the next 14 days, but the headline counted the one result row and showed 1.
 - **Without definitions**, the model mostly asks back or answers wrong: of 26 misses, 11 are questions back such as "what counts as maverick spend?", 14 are wrong results that look fine, and 1 was refused by the checks. q03 flipped to wrong: it ranked the top 10 suppliers by quantity, not spend.
 - **The first run** had four wrong answers with metrics.yaml: one needless question back, one drop calculated between two suppliers instead of over time, one search for a supplier named "late supplier", and one headline with the Asian lead time under the label "Domestic". After fixing the causes, those four were asked again and were right; that was no second score, since the fixes came from those questions.
 - **The held out questions** ([eval/holdout.yaml](eval/holdout.yaml)) were committed before the model first saw them. Ten questions are a small sample, and they were written with knowledge of the analyst. The h05 miss above is not fixed in this batch, so the score is not tuned against it.

@@ -21,12 +21,13 @@ def _streamlit_secrets() -> Mapping:
 
 
 def get(name: str, default: str = "") -> str:
-    """One setting as text, stripped. Streamlit secrets win over the environment."""
+    """One setting as text, stripped. Streamlit secrets win over the environment. An empty value
+    counts as not set, as .streamlit/secrets.toml.example says, so the next source is used."""
     value = _streamlit_secrets().get(name)
-    if value is None or isinstance(value, Mapping):
+    if value is None or isinstance(value, Mapping) or not str(value).strip():
         load_dotenv()
-        value = os.environ.get(name, default)
-    return str(value).strip()
+        value = os.environ.get(name, "")
+    return str(value).strip() or default.strip()
 
 
 def table(name: str) -> dict | None:

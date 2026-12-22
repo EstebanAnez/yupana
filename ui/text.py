@@ -164,7 +164,10 @@ def cents(usd: float) -> str:
     """A small cost, to 2 significant figures and at least 2 decimals: $0.0011, $0.012, $0.25."""
     if usd <= 0:
         return "$0"
-    return f"${usd:.{max(2, 1 - math.floor(math.log10(usd)))}f}"
+    if usd < 0.0001:
+        return "under $0.0001"
+    rounded = float(f"{usd:.2g}")  # 0.000999 is $0.0010, not $0.00100
+    return f"${rounded:.{max(2, 1 - math.floor(math.log10(rounded)))}f}"
 
 
 def spent(used) -> str:

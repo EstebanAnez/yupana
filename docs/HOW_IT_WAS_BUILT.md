@@ -45,6 +45,7 @@ An agent that built a piece is the wrong one to judge it. So after each phase I 
 | README and analyst checks | A loose definition of hard savings in the README; five kinds of wrong plans still let through and three good ones refused | [ff83f10](https://github.com/EstebanAnez/yupana/commit/ff83f10), [fff70dc](https://github.com/EstebanAnez/yupana/commit/fff70dc) |
 | Brand batch | Any browser could reset the daily question cap by clearing Streamlit's caches; Verified could show for a different time window than the page | [9e6ae05](https://github.com/EstebanAnez/yupana/commit/9e6ae05) |
 | Polish batch | An "expedite" to a later date made an order look worse; the lead sentence said "1 orders" and "led by" on a list sorted smallest first; sending the workbook wiped notes typed in the Sheet | [7e2f21f](https://github.com/EstebanAnez/yupana/commit/7e2f21f) |
+| Eval and deploy batch | It ran the tour in Chromium at desktop and phone width and recomputed every eval number in the README: all matched. It caught a failed but billed call left out of the cost line, an empty secret hiding the real setting, and the held out score still counting a question that had led to a fix | The commit after [b07c1a5](https://github.com/EstebanAnez/yupana/commit/b07c1a5) |
 
 ## Tests guarded every fix
 
@@ -61,6 +62,7 @@ The rule for every finding was the same: first a test that fails, then the fix, 
 | Brand batch, after its review | 633 | [9e6ae05](https://github.com/EstebanAnez/yupana/commit/9e6ae05) |
 | Polish batch, after its review | 754 | [7e2f21f](https://github.com/EstebanAnez/yupana/commit/7e2f21f) |
 | No-key demo path and deploy checks | 769 | [56b245b](https://github.com/EstebanAnez/yupana/commit/56b245b) |
+| Eval and deploy batch, after its review | 779 | The commit after [b07c1a5](https://github.com/EstebanAnez/yupana/commit/b07c1a5) |
 
 The whole suite runs on Python 3.12, the version the deploy uses, and on 3.14.
 

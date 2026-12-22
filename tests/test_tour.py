@@ -199,3 +199,31 @@ def test_a_drawer_the_visitor_opens_has_no_tour_button(app):
     app.run()
     assert app.session_state["tour"] == 2
     assert not any(b.key == "tour_drawer_next" for b in app.button)
+
+
+def test_finishing_from_the_drawer_says_the_tour_is_done_like_the_card(app):
+    app.run()
+    click(app, f"Take the {tour.SECONDS} second tour")
+    for label in ("Next: what breaks", "Next: ask why", "Next: hand off"):
+        click(app, label)
+    inside = [b for b in app.button if b.key == "tour_drawer_next"]
+    assert [b.label for b in inside] == ["Finish tour"], "no Sheets: step 4 opens the brief"
+    inside[0].click().run()
+    assert not app.exception and "tour" not in app.session_state
+    assert any("Tour done" in t.value for t in app.toast)
+
+
+def test_the_same_order_opened_off_the_tour_page_has_no_tour_button(app):
+    """The visitor leaves step 2's page and opens that order again from elsewhere: no card is
+    there, so the drawer carries no step either."""
+    app.run()
+    click(app, f"Take the {tour.SECONDS} second tour")
+    click(app, "Next: what breaks")
+    target = app.session_state["tour_drawer"][1]
+    app.switch_page("views/analyst.py").run()
+    app.session_state["drawer"] = target
+    app.run()
+    assert not app.exception and app.session_state["tour"] == 2
+    assert not any(b.key == "tour_drawer_next" for b in app.button)
+    click(app, "Resume the tour")  # back on its page, the tour opens the drawer with its Next
+    assert any(b.key == "tour_drawer_next" for b in app.button)

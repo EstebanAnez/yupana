@@ -198,3 +198,42 @@ def test_the_line_reads_seconds_model_tokens_and_cost():
         "2.0 s · claude-haiku-5-5 · 900 tokens"
     )
     assert [text.cents(v) for v in (0.25, 0.012, 0.0011, 0)] == ["$0.25", "$0.012", "$0.0011", "$0"]
+
+
+def test_a_call_that_fails_after_it_was_billed_still_counts():
+    """The reply came back with tokens but could not be used: it was billed, so it is shown."""
+    used = SimpleNamespace(input_tokens=5000, input_tokens_details=SimpleNamespace(cached_tokens=0),
+                           output_tokens=300)  # fmt: skip
+    reply = SimpleNamespace(output_parsed=None, model="gpt-5.4-mini-2026-03-17", usage=used)
+    meter = llm.Meter(llm.OpenAILLM(MODELS, client("openai", reply)[0]))
+    with pytest.raises(llm.LLMError):
+        meter.ask(*ASKED)
+    spent = meter.spent(1.0)
+    assert spent.tokens == 5300 and spent.usd is not None
+
+
+def test_a_call_that_never_reached_the_model_adds_nothing():
+    error = openai.RateLimitError("busy", response=MagicMock(status_code=429), body=None)
+    meter = llm.Meter(llm.OpenAILLM(MODELS, client("openai", error=error)[0]))
+    with pytest.raises(llm.LLMError):
+        meter.ask(*ASKED)
+    assert meter.spent(1.0) is None
+
+
+def test_an_empty_value_counts_as_not_set(monkeypatch):
+    """As the secrets example says: a pasted name with no value falls back to .env, then the
+    default, so a half filled paste never reads as a broken setting."""
+    monkeypatch.setattr(settings, "_streamlit_secrets", lambda: {"LLM_PROVIDER": " "})
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    assert settings.get("LLM_PROVIDER", "anthropic") == "openai"
+    monkeypatch.setenv("LLM_PROVIDER", "")
+    assert settings.get("LLM_PROVIDER", "anthropic") == "anthropic"
+
+
+def test_a_cost_keeps_two_significant_figures_when_rounding_crosses_a_power_of_ten():
+    from ui import text
+
+    values = (0.000999, 0.0999, 0.00995, 0.00112, 1.234, 1e-9)
+    assert [text.cents(v) for v in values] == [
+        "$0.0010", "$0.10", "$0.010", "$0.0011", "$1.20", "under $0.0001",
+    ]  # fmt: skip

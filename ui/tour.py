@@ -164,6 +164,13 @@ def end() -> None:
     st.session_state.pop(DRAWER, None)
 
 
+def finish() -> None:
+    """The last step's Next, from the card or from the drawer: the same end and the same words."""
+    end()
+    st.toast("Tour done. Start it again from the sidebar.", icon=":material/check_circle:")
+    st.rerun()
+
+
 def in_drawer(target: tuple) -> None:
     """The step's Next at the top of the drawer the tour opened. The drawer is a dialog: at 1440 px
     it covers the card's buttons, and on a phone the whole page. Other drawers get nothing."""
@@ -178,8 +185,7 @@ def in_drawer(target: tuple) -> None:
         if st.button(step.next_label, key="tour_drawer_next", type="primary",
                      icon=":material/arrow_forward:", icon_position="right"):  # fmt: skip
             if number == len(all_steps):
-                end()
-                st.rerun()
+                finish()
             go(number + 1, f)
 
 
@@ -208,7 +214,10 @@ def card(page_title: str) -> None:
     all_steps = steps(f)
     step = all_steps[number - 1]
     if step.page != page_title:
-        return  # the visitor left the tour's page: the sidebar button resumes it
+        # The visitor left the tour's page: the sidebar button resumes it, and reopens the drawer.
+        # Until then the same drawer opened from here is the visitor's own, with no tour step.
+        st.session_state.pop(DRAWER, None)
+        return
     st.html(brand.TOUR_RING)
     with st.container(key="yp_tour", gap="small"):
         with st.container(horizontal=True, vertical_alignment="center"):
@@ -227,8 +236,5 @@ def card(page_title: str) -> None:
             if st.button(step.next_label, key="tour_next", type="primary",
                          icon=":material/arrow_forward:", icon_position="right"):  # fmt: skip
                 if number == len(all_steps):
-                    end()
-                    st.toast("Tour done. Start it again from the sidebar.",
-                             icon=":material/check_circle:")  # fmt: skip
-                    st.rerun()
+                    finish()
                 go(number + 1, f)
