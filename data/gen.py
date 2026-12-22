@@ -782,10 +782,14 @@ def write(as_of: date, out_dir: Path = RAW_DIR, seed: int = SEED) -> dict[str, p
     return tables
 
 
+DEMO_AS_OF = date(2026, 12, 20)  # the README numbers and the evaluation belong to this date
+
+
 def default_as_of() -> date:
-    """YUPANA_AS_OF from the app's secrets, .env or the environment, or else today."""
+    """YUPANA_AS_OF from the app's secrets or the environment (.env included), or else the demo
+    date, so a deploy with no setting shows the same numbers as the README."""
     pinned = settings.get("YUPANA_AS_OF")
-    return date.fromisoformat(pinned) if pinned else date.today()
+    return date.fromisoformat(pinned) if pinned else DEMO_AS_OF
 
 
 def main():

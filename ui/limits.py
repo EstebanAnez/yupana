@@ -18,9 +18,7 @@ SESSION_CAP = 15
 DAILY_CAP = 300
 OFF = "Typed questions are off in this deployment. The suggested Analyst questions still work."
 MAX_CHARS = 300  # a question longer than this is a paste, and every retry would send it again
-NO_KEY = (
-    "This deployment has no model key, so only the suggested questions work here. Pick one below."
-)
+NO_KEY = "Live questions are off in this demo. The suggested questions below still work."
 
 
 def _cap(name: str, default: int) -> int:

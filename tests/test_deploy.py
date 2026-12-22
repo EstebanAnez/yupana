@@ -41,11 +41,13 @@ def test_existing_data_is_left_alone(tmp_path, monkeypatch):
     data.ensure_data()
 
 
-def test_the_data_date_can_be_pinned_in_the_apps_secrets(monkeypatch):
+def test_the_data_date_comes_from_secrets_or_the_environment_else_the_demo_date(monkeypatch):
     monkeypatch.delenv("YUPANA_AS_OF", raising=False)
-    assert gen.default_as_of() == date.today()
-    monkeypatch.setattr(settings, "_streamlit_secrets", lambda: {"YUPANA_AS_OF": "2026-12-20"})
-    assert gen.default_as_of() == date(2026, 12, 20)
+    assert gen.default_as_of() == gen.DEMO_AS_OF == date(2026, 12, 20)
+    monkeypatch.setenv("YUPANA_AS_OF", "2027-01-02")
+    assert gen.default_as_of() == date(2027, 1, 2)
+    monkeypatch.setattr(settings, "_streamlit_secrets", lambda: {"YUPANA_AS_OF": "2026-12-27"})
+    assert gen.default_as_of() == date(2026, 12, 27), "the app's secrets win"
 
 
 def test_community_cloud_installs_from_the_lock_file():

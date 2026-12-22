@@ -193,7 +193,7 @@ uv run playwright install chromium --only-shell && uv run python scripts/screens
 
 To put it online on Streamlit Community Cloud, follow [docs/DEPLOY.md](docs/DEPLOY.md).
 
-The date matters: the numbers on this page and the expected answers of the evaluation belong to Dec 20, 2026. Without `--as-of`, the data ends today. The planted stories stay the same, but the numbers move, and `uv run python -m eval.fill_expected` has to calculate the expected answers again.
+The date matters: the numbers on this page and the expected answers of the evaluation belong to Dec 20, 2026, which is also the default when neither `--as-of` nor `YUPANA_AS_OF` is set. With another date the planted stories stay the same, but the numbers move, and `uv run python -m eval.fill_expected` has to calculate the expected answers again.
 
 ## Limits
 

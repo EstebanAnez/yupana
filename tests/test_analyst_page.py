@@ -217,7 +217,7 @@ def test_without_a_key_suggested_questions_work_and_typed_ones_explain(app, monk
     app.get("button_group")[0].set_value(AT_RISK).run()
     assert app.metric and "Verified · matches Supply risk" in words(app)
     ask(app, "What was our total spend in the last 12 months?")
-    assert "only the suggested questions work here" in app.info[0].value
+    assert app.info[0].value == limits.NO_KEY and "Live questions are off" in limits.NO_KEY
     offered = app.get("button_group")[-1]
     assert AT_RISK not in offered.options and len(offered.options) == 5
 
