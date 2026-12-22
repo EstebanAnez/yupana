@@ -10,15 +10,15 @@ Built during ForgeHacks, Dec 20 to 27, 2026. First commit: [Dec 20, 8:46 PM ET](
 
 ![The tour in 20 seconds: the data checks, the five orders at risk, a verified answer, and the workbook](docs/tour.gif)
 
-How often the Analyst gives the right answer, graded against answers the engine calculates (gpt-5.4-mini, Dec 21, 2026; [details](#evaluation)):
+How often the Analyst gives the right answer, graded against answers the engine calculates (gpt-5.4-mini; [details](#evaluation)):
 
-| Analyst | Questions | Rerun, Dec 21 | First run, Dec 21 |
-|---|---|---|---|
-| With metrics.yaml | The regular set (31 in the rerun, 30 in the first run) | **30 of 31 (97%)** | 26 of 30 (87%) |
-| With metrics.yaml | 10 held out questions | **9 of 10 (90%)** | 9 of 10 (90%) |
-| SAP tables only | The regular set | **5 of 31 (16%)** | 6 of 30 (20%) |
-
-The held out rerun still counts h09, whose miss in the first run led to a fix; without it, 8 of 9.
+| Analyst | Questions | Dec 22, after two fixes | Dec 21 rerun | First run, Dec 21 |
+|---|---|---|---|---|
+| With metrics.yaml | The regular set (31; 30 in the first run) | **31 of 31 (100%)** | 30 of 31 (97%) | 26 of 30 (87%) |
+| With metrics.yaml | 10 held out questions | **10 of 10 (100%)** | 9 of 10 (90%) | 9 of 10 (90%) |
+| With metrics.yaml | The same, without h05 and h09, whose misses led to fixes | **8 of 8 (100%)** | 8 of 8 (100%) | 8 of 8 (100%) |
+| With metrics.yaml | Held out 2: 10 questions written after the fixes by a separate agent, run once | **9 of 10 (90%)** | | |
+| SAP tables only | The regular set | not run again: nothing it uses changed | **5 of 31 (16%)** | 6 of 30 (20%) |
 
 > All data is synthetic. Kestrova Motors, its suppliers and its buyers are invented. A [yupana](https://en.wikipedia.org/wiki/Yupana) is the counting board the Incas used for their accounts.
 
@@ -212,19 +212,22 @@ A few of the definitions. The full list is in [data/metrics.yaml](data/metrics.y
 
 [eval/questions.yaml](eval/questions.yaml) holds 31 questions: the 30 of the first run, and q31, added later. The engine calculates the expected answers. Two questions have none: one names an undefined metric and one asks to change data, so the right reply is a question back and a refusal. Each question is asked twice: with the metric definitions, the clean views and the ready made tables built from them, and with the raw SAP tables only.
 
-Two live runs, both on Dec 21, 2026, with gpt-5.4-mini. The rerun came after the polish batch changed what the planner reads: metrics.yaml gained the what-if section and a short line per data check. It asked every question once, with no fixes in between.
+Three live runs, all with gpt-5.4-mini, each asking every question once with no fixes in between. The first two were on Dec 21: the Dec 21 rerun came after the polish batch changed what the planner reads (metrics.yaml gained the what-if section and a short line per data check). The third, on Dec 22, came after two fixes to how an answer is shown, both found by the Dec 21 rerun: a count headline on one row of COUNT(*) now shows the count, not 1 ([b416990](https://github.com/EstebanAnez/yupana/commit/b416990)), and buyer, supplier, part and category codes get their names ([2b3772c](https://github.com/EstebanAnez/yupana/commit/2b3772c)). Nothing the SAP tables only arm reads changed, so it was not asked again.
 
 The scores are in the table at the top.
 
-The rerun took 1.2 tries, 1.5 s median and $0.07 with metrics.yaml, 1.4 tries, 1.6 s and $0.11 with SAP tables only, and 1.2 tries, 1.8 s and $0.02 for the held out set: 91 calls in all.
+On Dec 22 the run took 1.3 tries, 1.4 s median and $0.08 for the regular set, 1.4 tries, 1.5 s and $0.03 for the held out set, and 1.2 tries, 1.4 s and $0.03 for held out 2: 66 calls in all. The Dec 21 rerun took 1.2 tries, 1.5 s median and $0.07 with metrics.yaml, 1.4 tries, 1.6 s and $0.11 with SAP tables only, and 1.2 tries, 1.8 s and $0.02 for the held out set: 91 calls.
 
-- **What changed with metrics.yaml.** The four questions fixed after the first run (q05, q10, q11, q17) were right again. One that was right is now wrong: q07 found the right buyer and ratio but named the buyer only by the code N02.
-- **What changed in the held out set.** h09, the miss of the first run, is now right, because of the fix that also added q31; a question that led to a fix no longer counts as held out. The 9 of 10 is the score as it came out and still includes h09; without it the held out rerun is 8 of 9. h05 is newly wrong: its SQL counted 27 orders starting in the next 14 days, but the headline counted the one result row and showed 1.
+- **What changed on Dec 22.** q07 and h05 flipped to right. q07's SQL joined the buyer names itself this time, so the names fix was not what made the difference. h05 ran the same COUNT(*) query as on Dec 21 and showed 27; the run files do not keep the plan, so whether the headline rule or the model's choice made the difference cannot be shown. Nothing flipped to wrong.
+- **Held out 2** ([eval/holdout2.yaml](eval/holdout2.yaml)) was written by a separate agent that had not seen the failures or the fixes, filled by the engine and committed before its one run. Its miss, n02, asked where the merged duplicate supplier ranks by spend: the SQL listed every supplier by rank instead of finding the duplicate, and the headline showed rank 1; the right answer is 4.
+
+- **What changed with metrics.yaml on Dec 21.** The four questions fixed after the first run (q05, q10, q11, q17) were right again. One that was right is now wrong: q07 found the right buyer and ratio but named the buyer only by the code N02.
+- **What changed in the held out set.** h09, the miss of the first run, is now right, because of the fix that also added q31; a question that led to a fix no longer counts as held out. The 9 of 10 is the score as it came out and still includes h09; without h05 and h09 the set is 8 of 8 in every run. h05 was newly wrong on Dec 21: its SQL counted 27 orders starting in the next 14 days, but the headline counted the one result row and showed 1.
 - **Without definitions**, the model mostly asks back or answers wrong: of 26 misses, 11 are questions back such as "what counts as maverick spend?", 14 are wrong results that look fine, and 1 was refused by the checks. q03 flipped to wrong: it ranked the top 10 suppliers by quantity, not spend.
 - **The first run** had four wrong answers with metrics.yaml: one needless question back, one drop calculated between two suppliers instead of over time, one search for a supplier named "late supplier", and one headline with the Asian lead time under the label "Domestic". After fixing the causes, those four were asked again and were right; that was no second score, since the fixes came from those questions.
-- **The held out questions** ([eval/holdout.yaml](eval/holdout.yaml)) were committed before the model first saw them. Ten questions are a small sample, and they were written with knowledge of the analyst. The h05 miss above is not fixed in this batch, so the score is not tuned against it.
+- **The held out questions** ([eval/holdout.yaml](eval/holdout.yaml)) were committed before the model first saw them. Ten questions are a small sample, and they were written with knowledge of the analyst. h05 and h09 led to fixes, so results.md also scores the set without them.
 
-Every answer with its SQL is in the run files: [eval/results_2026-12-21.json](eval/results_2026-12-21.json) and [eval/holdout_results_2026-12-21.json](eval/holdout_results_2026-12-21.json) for the rerun, [eval/results.json](eval/results.json) and [eval/holdout_results.json](eval/holdout_results.json) for the first run. [eval/results.md](eval/results.md) puts the runs side by side and gives one line for each question that flipped.
+Every answer with its SQL is in the run files: [eval/results_2026-12-22.json](eval/results_2026-12-22.json), [eval/holdout_results_2026-12-22.json](eval/holdout_results_2026-12-22.json) and [eval/holdout2_results_2026-12-22.json](eval/holdout2_results_2026-12-22.json) for Dec 22, [eval/results_2026-12-21.json](eval/results_2026-12-21.json) and [eval/holdout_results_2026-12-21.json](eval/holdout_results_2026-12-21.json) for the Dec 21 rerun, [eval/results.json](eval/results.json) and [eval/holdout_results.json](eval/holdout_results.json) for the first run. [eval/results.md](eval/results.md) puts the runs side by side and gives one line for each question that flipped.
 
 ## How it was built
 

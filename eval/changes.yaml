@@ -1,10 +1,13 @@
-# Why a question's result flipped between the first run and a rerun, one line each.
+# Why a question's result flipped from one run of a set to the next, one line each, keyed
+# "<date of the later run>/<arm>/<id>".
 # Read by `uv run python -m eval.run --summary`. The results themselves come from the run files.
-With metrics.yaml/q05: One of the four questions fixed after the first run (commit cfadaab); right again in the full rerun.
-With metrics.yaml/q10: One of the four questions fixed after the first run (commit cfadaab); right again in the full rerun.
-With metrics.yaml/q11: One of the four questions fixed after the first run (commit cfadaab); right again in the full rerun.
-With metrics.yaml/q17: One of the four questions fixed after the first run (commit cfadaab and the stricter grader); right again in the full rerun.
-With metrics.yaml/q07: The SQL found the right buyer and ratio (416.6), but the rows name the buyer only by code N02, so the expected name Silas Verhoeve is missing.
-SAP tables only/q03: It ranked the top 10 suppliers by quantity ordered, not by spend, so the three suppliers without a contract were not in its list.
-With metrics.yaml/h09: The fix that pointed data quality questions at the check results (commit 6e51546, which also added q31) made it right. It led to a fix, so it no longer counts as held out.
-With metrics.yaml/h05: The SQL counted 27 orders, but the plan's headline counted the one result row, so the answer showed 1 production order.
+2026-12-21/With metrics.yaml/q05: One of the four questions fixed after the first run (commit cfadaab); right again in the full rerun.
+2026-12-21/With metrics.yaml/q10: One of the four questions fixed after the first run (commit cfadaab); right again in the full rerun.
+2026-12-21/With metrics.yaml/q11: One of the four questions fixed after the first run (commit cfadaab); right again in the full rerun.
+2026-12-21/With metrics.yaml/q17: One of the four questions fixed after the first run (commit cfadaab and the stricter grader); right again in the full rerun.
+2026-12-21/With metrics.yaml/q07: The SQL found the right buyer and ratio (416.6), but the rows name the buyer only by code N02, so the expected name Silas Verhoeve is missing.
+2026-12-21/SAP tables only/q03: It ranked the top 10 suppliers by quantity ordered, not by spend, so the three suppliers without a contract were not in its list.
+2026-12-21/With metrics.yaml/h09: The fix that pointed data quality questions at the check results (commit 6e51546, which also added q31) made it right. It led to a fix, so it no longer counts as held out.
+2026-12-21/With metrics.yaml/h05: The SQL counted 27 orders, but the plan's headline counted the one result row, so the answer showed 1 production order.
+2026-12-22/With metrics.yaml/q07: This time the SQL joined the buyer names (clean_T024) itself, so the first row named Silas Verhoeve. The names fix (2b3772c) would have added the name too, but here the model's own query made the difference.
+2026-12-22/With metrics.yaml/h05: The same COUNT(*) query as on Dec 21, and the headline now shows 27. With the headline rule of b416990 a count headline on that one row reads 27; the run files do not keep the plan, so whether the rule or the model's choice of headline made the difference cannot be shown.

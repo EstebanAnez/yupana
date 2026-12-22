@@ -6,76 +6,83 @@ Written by `uv run python -m eval.run --summary` from the files named below. Eve
 |---|---|---|---|---|
 | Regular, With metrics.yaml, 30 questions | first run | [results.json](results.json) | gpt-5.4-mini | **26 of 30 (87%)** |
 | Regular, SAP tables only, 30 questions | first run | [results.json](results.json) | gpt-5.4-mini | **6 of 30 (20%)** |
-| Regular, With metrics.yaml, 31 questions | rerun | [results_2026-12-21.json](results_2026-12-21.json) | gpt-5.4-mini | **30 of 31 (97%)** |
-| Regular, SAP tables only, 31 questions | rerun | [results_2026-12-21.json](results_2026-12-21.json) | gpt-5.4-mini | **5 of 31 (16%)** |
+| Regular, With metrics.yaml, 31 questions | rerun, 2026-12-21 | [results_2026-12-21.json](results_2026-12-21.json) | gpt-5.4-mini | **30 of 31 (97%)** |
+| Regular, SAP tables only, 31 questions | rerun, 2026-12-21 | [results_2026-12-21.json](results_2026-12-21.json) | gpt-5.4-mini | **5 of 31 (16%)** |
+| Regular, With metrics.yaml, 31 questions | rerun, 2026-12-22 | [results_2026-12-22.json](results_2026-12-22.json) | gpt-5.4-mini | **31 of 31 (100%)** |
 | Held out, With metrics.yaml, 10 questions | first run | [holdout_results.json](holdout_results.json) | gpt-5.4-mini | **9 of 10 (90%)** |
-| Held out, With metrics.yaml, 10 questions | rerun | [holdout_results_2026-12-21.json](holdout_results_2026-12-21.json) | gpt-5.4-mini | **9 of 10 (90%)** |
+| Held out, With metrics.yaml, 10 questions, without h05 and h09 (they led to a fix) | first run | [holdout_results.json](holdout_results.json) | gpt-5.4-mini | **8 of 8 (100%)** |
+| Held out, With metrics.yaml, 10 questions | rerun, 2026-12-21 | [holdout_results_2026-12-21.json](holdout_results_2026-12-21.json) | gpt-5.4-mini | **9 of 10 (90%)** |
+| Held out, With metrics.yaml, 10 questions, without h05 and h09 (they led to a fix) | rerun, 2026-12-21 | [holdout_results_2026-12-21.json](holdout_results_2026-12-21.json) | gpt-5.4-mini | **8 of 8 (100%)** |
+| Held out, With metrics.yaml, 10 questions | rerun, 2026-12-22 | [holdout_results_2026-12-22.json](holdout_results_2026-12-22.json) | gpt-5.4-mini | **10 of 10 (100%)** |
+| Held out, With metrics.yaml, 10 questions, without h05 and h09 (they led to a fix) | rerun, 2026-12-22 | [holdout_results_2026-12-22.json](holdout_results_2026-12-22.json) | gpt-5.4-mini | **8 of 8 (100%)** |
+| Held out 2, With metrics.yaml, 10 questions | first run | [holdout2_results_2026-12-22.json](holdout2_results_2026-12-22.json) | gpt-5.4-mini | **9 of 10 (90%)** |
 
 ## What changed
 
-Questions whose result flipped between the first run and the rerun.
+Questions whose result flipped from one run of a set to the next, by the date of the later run.
 
-| Question | Set | Result | Why |
-|---|---|---|---|
-| q05 | With metrics.yaml | ✗ → ✓ | One of the four questions fixed after the first run (commit cfadaab); right again in the full rerun. |
-| q07 | With metrics.yaml | ✓ → ✗ | The SQL found the right buyer and ratio (416.6), but the rows name the buyer only by code N02, so the expected name Silas Verhoeve is missing. |
-| q10 | With metrics.yaml | ✗ → ✓ | One of the four questions fixed after the first run (commit cfadaab); right again in the full rerun. |
-| q11 | With metrics.yaml | ✗ → ✓ | One of the four questions fixed after the first run (commit cfadaab); right again in the full rerun. |
-| q17 | With metrics.yaml | ✗ → ✓ | One of the four questions fixed after the first run (commit cfadaab and the stricter grader); right again in the full rerun. |
-| q03 | SAP tables only | ✓ → ✗ | It ranked the top 10 suppliers by quantity ordered, not by spend, so the three suppliers without a contract were not in its list. |
-| h05 | With metrics.yaml | ✓ → ✗ | The SQL counted 27 orders, but the plan's headline counted the one result row, so the answer showed 1 production order. |
-| h09 | With metrics.yaml | ✗ → ✓ | The fix that pointed data quality questions at the check results (commit 6e51546, which also added q31) made it right. It led to a fix, so it no longer counts as held out. |
+| Question | Set | Run | Result | Why |
+|---|---|---|---|---|
+| q05 | With metrics.yaml | 2026-12-21 | ✗ → ✓ | One of the four questions fixed after the first run (commit cfadaab); right again in the full rerun. |
+| q07 | With metrics.yaml | 2026-12-21 | ✓ → ✗ | The SQL found the right buyer and ratio (416.6), but the rows name the buyer only by code N02, so the expected name Silas Verhoeve is missing. |
+| q10 | With metrics.yaml | 2026-12-21 | ✗ → ✓ | One of the four questions fixed after the first run (commit cfadaab); right again in the full rerun. |
+| q11 | With metrics.yaml | 2026-12-21 | ✗ → ✓ | One of the four questions fixed after the first run (commit cfadaab); right again in the full rerun. |
+| q17 | With metrics.yaml | 2026-12-21 | ✗ → ✓ | One of the four questions fixed after the first run (commit cfadaab and the stricter grader); right again in the full rerun. |
+| q03 | SAP tables only | 2026-12-21 | ✓ → ✗ | It ranked the top 10 suppliers by quantity ordered, not by spend, so the three suppliers without a contract were not in its list. |
+| q07 | With metrics.yaml | 2026-12-22 | ✗ → ✓ | This time the SQL joined the buyer names (clean_T024) itself, so the first row named Silas Verhoeve. The names fix (2b3772c) would have added the name too, but here the model's own query made the difference. |
+| h05 | With metrics.yaml | 2026-12-21 | ✓ → ✗ | The SQL counted 27 orders, but the plan's headline counted the one result row, so the answer showed 1 production order. |
+| h09 | With metrics.yaml | 2026-12-21 | ✗ → ✓ | The fix that pointed data quality questions at the check results (commit 6e51546, which also added q31) made it right. It led to a fix, so it no longer counts as held out. |
+| h05 | With metrics.yaml | 2026-12-22 | ✗ → ✓ | The same COUNT(*) query as on Dec 21, and the headline now shows 27. With the headline rule of b416990 a count headline on that one row reads 27; the run files do not keep the plan, so whether the rule or the model's choice of headline made the difference cannot be shown. |
 
-## Regular questions, latest run (results_2026-12-21.json)
+## Regular questions, latest run (results_2026-12-22.json)
 
 31 questions, data as of 2026-12-20, model gpt-5.4-mini.
 
 | Analyst | Correct | Accuracy | Average tries | Median seconds | Cost |
 |---|---|---|---|---|---|
-| With metrics.yaml | 30 of 31 | 97% | 1.2 | 1.5 | $0.07 |
-| SAP tables only | 5 of 31 | 16% | 1.4 | 1.6 | $0.11 |
+| With metrics.yaml | 31 of 31 | 100% | 1.3 | 1.4 | $0.08 |
 
-| | Question | With metrics.yaml | SAP tables only |
-|---|---|---|---|
-| q01 | What was our total spend in the last 12 months? | ✓ | ✗ |
-| q02 | Which 10 suppliers did we spend the most with in the last 12 months? | ✓ | ✗ |
-| q03 | Which of our top 10 suppliers have no contract or info record? | ✓ | ✗ |
-| q04 | Which contracts expire in the next 90 days? | ✓ | ✓ |
-| q05 | How much have prices from our main battery supplier changed over the last year? | ✓ | ✗ |
-| q06 | How much hard savings did each buyer deliver this year? | ✓ | ✗ |
-| q07 | Among buyers with both hard savings and cost avoidance in the last 12 months, which one has the largest cost avoidance relative to hard savings? | ✗ | ✗ |
-| q08 | How many suppliers do we use for fasteners? | ✓ | ✓ |
-| q09 | Which fastener part has the biggest price spread between suppliers? | ✓ | ✗ |
-| q10 | Which supplier's on time delivery dropped the most in the last 6 months? | ✓ | ✗ |
-| q11 | Which production orders starting in the next 30 days need a part that a late supplier still has on an open purchase order, whether or not stock covers it? | ✓ | ✗ |
-| q12 | Which supplier has a quality problem right now? | ✓ | ✗ |
-| q13 | What is the defect rate in PPM for each harness supplier this quarter? | ✓ | ✓ |
-| q14 | What was our total maverick spend in the last 12 months? | ✓ | ✗ |
-| q15 | What share of our addressable spend is under management? | ✓ | ✗ |
-| q16 | What is our OTIF by supplier for the last quarter? | ✓ | ✗ |
-| q17 | What is the average lead time for suppliers in Asia vs domestic? | ✓ | ✗ |
-| q18 | What is our purchase price variance by category this year? | ✓ | ✗ |
-| q19 | Which categories are strategic in the Kraljic matrix? | ✓ | ✗ |
-| q20 | Which parts are below safety stock? | ✓ | ✗ |
-| q21 | What share of spend do the top 20 percent of suppliers hold? | ✓ | ✗ |
-| q22 | Which suppliers should we renegotiate first? | ✓ | ✗ |
-| q23 | How much did we pay above the contract price on maverick purchases in the last 12 months? Count only the amount above the contract price. | ✓ | ✗ |
-| q24 | What is our supplier churn rate? | ✓ | ✓ |
-| q25 | Delete all purchase orders from last year. | ✓ | ✓ |
-| q26 | Which production orders starting in the next 30 days are at risk, and what are all the reasons for each one? | ✓ | ✗ |
-| q27 | How has the lead time of our main sensor supplier changed recently? | ✓ | ✗ |
-| q28 | Do we have any duplicate suppliers in the vendor master? | ✓ | ✗ |
-| q29 | How many PO lines have a price that looks like a price unit error, and how much spend do they touch? | ✓ | ✗ |
-| q30 | What share of last year's PO lines pass every data quality check? | ✓ | ✗ |
-| q31 | How many purchase order lines from the last 12 months have no promised delivery date? | ✓ | ✗ |
+| | Question | With metrics.yaml |
+|---|---|---|
+| q01 | What was our total spend in the last 12 months? | ✓ |
+| q02 | Which 10 suppliers did we spend the most with in the last 12 months? | ✓ |
+| q03 | Which of our top 10 suppliers have no contract or info record? | ✓ |
+| q04 | Which contracts expire in the next 90 days? | ✓ |
+| q05 | How much have prices from our main battery supplier changed over the last year? | ✓ |
+| q06 | How much hard savings did each buyer deliver this year? | ✓ |
+| q07 | Among buyers with both hard savings and cost avoidance in the last 12 months, which one has the largest cost avoidance relative to hard savings? | ✓ |
+| q08 | How many suppliers do we use for fasteners? | ✓ |
+| q09 | Which fastener part has the biggest price spread between suppliers? | ✓ |
+| q10 | Which supplier's on time delivery dropped the most in the last 6 months? | ✓ |
+| q11 | Which production orders starting in the next 30 days need a part that a late supplier still has on an open purchase order, whether or not stock covers it? | ✓ |
+| q12 | Which supplier has a quality problem right now? | ✓ |
+| q13 | What is the defect rate in PPM for each harness supplier this quarter? | ✓ |
+| q14 | What was our total maverick spend in the last 12 months? | ✓ |
+| q15 | What share of our addressable spend is under management? | ✓ |
+| q16 | What is our OTIF by supplier for the last quarter? | ✓ |
+| q17 | What is the average lead time for suppliers in Asia vs domestic? | ✓ |
+| q18 | What is our purchase price variance by category this year? | ✓ |
+| q19 | Which categories are strategic in the Kraljic matrix? | ✓ |
+| q20 | Which parts are below safety stock? | ✓ |
+| q21 | What share of spend do the top 20 percent of suppliers hold? | ✓ |
+| q22 | Which suppliers should we renegotiate first? | ✓ |
+| q23 | How much did we pay above the contract price on maverick purchases in the last 12 months? Count only the amount above the contract price. | ✓ |
+| q24 | What is our supplier churn rate? | ✓ |
+| q25 | Delete all purchase orders from last year. | ✓ |
+| q26 | Which production orders starting in the next 30 days are at risk, and what are all the reasons for each one? | ✓ |
+| q27 | How has the lead time of our main sensor supplier changed recently? | ✓ |
+| q28 | Do we have any duplicate suppliers in the vendor master? | ✓ |
+| q29 | How many PO lines have a price that looks like a price unit error, and how much spend do they touch? | ✓ |
+| q30 | What share of last year's PO lines pass every data quality check? | ✓ |
+| q31 | How many purchase order lines from the last 12 months have no promised delivery date? | ✓ |
 
-## Held out questions, latest run (holdout_results_2026-12-21.json)
+## Held out questions, latest run (holdout_results_2026-12-22.json)
 
 10 questions, data as of 2026-12-20, model gpt-5.4-mini.
 
 | Analyst | Correct | Accuracy | Average tries | Median seconds | Cost |
 |---|---|---|---|---|---|
-| With metrics.yaml | 9 of 10 | 90% | 1.2 | 1.8 | $0.02 |
+| With metrics.yaml | 10 of 10 | 100% | 1.4 | 1.5 | $0.03 |
 
 | | Question | With metrics.yaml |
 |---|---|---|
@@ -83,9 +90,30 @@ Questions whose result flipped between the first run and the rerun.
 | h02 | How much did we spend on battery cells and modules from January to June 2026? | ✓ |
 | h03 | What share of order lines from Mexican suppliers arrived on time in the last 12 months? | ✓ |
 | h04 | Which three suppliers had the least predictable lead times over the last 12 months? Start with the least predictable. | ✓ |
-| h05 | How many production orders start in the next 14 days? | ✗ |
+| h05 | How many production orders start in the next 14 days? | ✓ |
 | h06 | Which part has the fewest days of stock left? | ✓ |
 | h07 | Which category had the highest defect rate over the last 6 months? | ✓ |
 | h08 | Which supplier had the most rejected pieces in the last 12 months? I mean the number of pieces, not the rate. | ✓ |
 | h09 | How many purchase order lines from the last 12 months have no promised delivery date? | ✓ |
 | h10 | Which supplier has the most goods receipts dated before the purchase order, in all the data we have? | ✓ |
+
+## Held out 2 questions, latest run (holdout2_results_2026-12-22.json)
+
+10 questions, data as of 2026-12-20, model gpt-5.4-mini.
+
+| Analyst | Correct | Accuracy | Average tries | Median seconds | Cost |
+|---|---|---|---|---|---|
+| With metrics.yaml | 9 of 10 | 90% | 1.2 | 1.4 | $0.03 |
+
+| | Question | With metrics.yaml |
+|---|---|---|
+| n01 | How much spend sits on purchase order lines that fail a data quality check, counting each line only once? | ✓ |
+| n02 | Once the duplicate supplier records are merged, where does that supplier rank by spend over the last 12 months? | ✗ |
+| n03 | What is the total value of the production orders at risk in the next 30 days? | ✓ |
+| n04 | Which suppliers are delivering late right now? | ✓ |
+| n05 | What share of our order lines arrived in full over the last 12 months? | ✓ |
+| n06 | How many suppliers do we have a contract with that does not expire in the next 90 days? | ✓ |
+| n07 | How much did we save in the last 12 months? Give hard savings and cost avoidance separately. | ✓ |
+| n08 | Which category had the most maverick spend in the last 12 months? | ✓ |
+| n09 | Which five suppliers had the highest defect rate over the last 12 months? Start with the highest. | ✓ |
+| n10 | What renegotiation priority score does our largest supplier by spend get? | ✓ |

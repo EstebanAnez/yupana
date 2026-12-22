@@ -29,10 +29,14 @@ from ai import agent, llm
 from engine import db
 from engine.config import definitions
 from eval import reference
-from eval.fill_expected import FILE, HOLDOUT
+from eval.fill_expected import FILE, HOLDOUT, HOLDOUT2
 
 RESULTS = Path(__file__).parent / "results.json"
 HOLDOUT_RESULTS = RESULTS.with_name("holdout_results.json")
+HOLDOUT2_RESULTS = RESULTS.with_name("holdout2_results.json")
+# The run files, by set: (stem of the file name, title). Each set is scored on its own.
+SETS = (("results", "Regular"), ("holdout_results", "Held out"),
+        ("holdout2_results", "Held out 2"))  # fmt: skip
 WITH, WITHOUT = "With metrics.yaml", "SAP tables only"
 TOLERANCE = 0.005  # an amount rounded for reading, such as $49.2M, is still right
 SHARE_TOLERANCE = 0.0005  # shares show one decimal: 96.5% is right for 0.9654, 96.9% is not
@@ -354,7 +358,7 @@ def dated(results: Path, day: date) -> Path:
 def _runs(folder: Path) -> list[tuple[str, dict]]:
     """Every saved run, oldest first: (file name, saved)."""
     found = []
-    for stem in ("results", "holdout_results"):
+    for stem, _ in SETS:
         for file in sorted(folder.glob(f"{stem}*.json")):
             if re.fullmatch(rf"{stem}(_\d{{4}}-\d{{2}}-\d{{2}})?\.json", file.name):
                 found.append((file.name, json.loads(file.read_text(encoding="utf-8"))))
@@ -366,45 +370,64 @@ def _score(rows: list[dict]) -> str:
     return f"{right} of {len(rows)} ({right / len(rows):.0%})" if rows else "–"
 
 
-def summary(folder: Path = RESULTS.parent, notes: dict[str, str] | None = None) -> str:
-    """eval/results.md: each run's scores side by side, the questions whose result flipped
-    between the first run and the latest, then the latest run per question. Written from the
-    saved files only, so no score is typed in by hand. `notes` explain a flip, by question id."""
-    runs, notes = _runs(folder), notes or {}
-    regular = [(name, saved) for name, saved in runs if name.startswith("results")]
-    held = [(name, saved) for name, saved in runs if name.startswith("holdout")]
+def _day(name: str) -> str:
+    """The date in a run file's name; the first run of a set has none."""
+    found = re.search(r"\d{4}-\d{2}-\d{2}", name)
+    return found[0] if found else "first run"
+
+
+def led_to_fix() -> list[str]:
+    """Held out questions whose miss led to a fix. They count in the score as it came out, and
+    a second score leaves them out (holdout.yaml, `led_to_fix`)."""
+    return list(load(HOLDOUT).get("led_to_fix") or [])
+
+
+def summary(folder: Path = RESULTS.parent, notes: dict[str, str] | None = None,
+            fixed: list[str] | None = None) -> str:  # fmt: skip
+    """eval/results.md: each run's scores side by side, the questions whose result flipped from
+    one run of a set to the next, then the latest run per question. Written from the saved files
+    only, so no score is typed in by hand. `notes` explain a flip, keyed "<date>/<arm>/<id>" by
+    the date of the later run. `fixed` are held out questions that led to a fix."""
+    runs, notes, fixed = _runs(folder), notes or {}, fixed or []
+    groups = [(title, [(n, s) for n, s in runs if re.fullmatch(rf"{stem}(_[\d-]+)?\.json", n)])
+              for stem, title in SETS]  # fmt: skip
     lines = ["# Evaluation results", "", "Written by `uv run python -m eval.run --summary` from "
              "the files named below. Every run is kept; a rerun goes to a new dated file.", "",
              "| Set | Run | File | Model | Correct |", "|---|---|---|---|---|"]  # fmt: skip
-    for title, group in (("Regular", regular), ("Held out", held)):
+    for title, group in groups:
         for i, (name, saved) in enumerate(group):
-            label = "first run" if i == 0 else "rerun"
+            label = "first run" if i == 0 else f"rerun, {_day(name)}"
             for arm, rows in saved["runs"].items():
                 count = f"{title}, {arm}, {len(rows)} questions"
                 lines.append(f"| {count} | {label} | [{name}]({name}) | {saved['model']} "
                              f"| **{_score(rows)}** |")  # fmt: skip
+                kept = [row for row in rows if row["id"] not in fixed]
+                if title == "Held out" and len(kept) < len(rows):
+                    lines.append(f"| {count}, without {' and '.join(fixed)} (they led to a fix) "
+                                 f"| {label} | [{name}]({name}) | {saved['model']} "
+                                 f"| **{_score(kept)}** |")  # fmt: skip
     flips = []
-    for group in (regular, held):
-        if len(group) < 2:
-            continue
-        (_, first), (_, latest) = group[0], group[-1]
-        for arm, rows in latest["runs"].items():
-            before = {row["id"]: row["correct"] for row in first["runs"].get(arm, [])}
-            before |= {k: row["correct"] for k, row in first.get("added", {}).items()
-                       if arm == WITH}  # fmt: skip
-            for row in rows:
-                if row["id"] in before and bool(before[row["id"]]) != bool(row["correct"]):
-                    turn = "✗ → ✓" if row["correct"] else "✓ → ✗"
-                    note = notes.get(f"{arm}/{row['id']}", "")
-                    flips.append(f"| {row['id']} | {arm} | {turn} | {note} |")
+    for _, group in groups:
+        for (_, before_run), (name, latest) in zip(group, group[1:], strict=False):
+            for arm, rows in latest["runs"].items():
+                before = {row["id"]: row["correct"] for row in before_run["runs"].get(arm, [])}
+                before |= {k: row["correct"] for k, row in before_run.get("added", {}).items()
+                           if arm == WITH}  # fmt: skip
+                for row in rows:
+                    if row["id"] in before and bool(before[row["id"]]) != bool(row["correct"]):
+                        turn = "✗ → ✓" if row["correct"] else "✓ → ✗"
+                        note = notes.get(f"{_day(name)}/{arm}/{row['id']}", "")
+                        flips.append(f"| {row['id']} | {arm} | {_day(name)} | {turn} | {note} |")
     if flips:
         lines += ["", "## What changed", "",
-                  "Questions whose result flipped between the first run and the rerun.", "",
-                  "| Question | Set | Result | Why |", "|---|---|---|---|", *flips]  # fmt: skip
-    for title, group in (("Regular questions", regular), ("Held out questions", held)):
+                  "Questions whose result flipped from one run of a set to the next, by the date "
+                  "of the later run.", "",
+                  "| Question | Set | Run | Result | Why |", "|---|---|---|---|---|",
+                  *flips]  # fmt: skip
+    for title, group in groups:
         if group:
             name, saved = group[-1]
-            lines += ["", f"## {title}, latest run ({name})", "", report(saved).rstrip()]
+            lines += ["", f"## {title} questions, latest run ({name})", "", report(saved).rstrip()]
     return "\n".join(lines) + "\n"
 
 
@@ -413,6 +436,12 @@ def main() -> None:
     parser.add_argument("--live", action="store_true", help="use the real model (costs money)")
     parser.add_argument("--only", nargs="+", default=[], metavar="ID", help="ask these again")
     parser.add_argument("--holdout", action="store_true", help="the held out questions, once")
+    parser.add_argument("--holdout2", action="store_true", help="the second held out set, once")
+    parser.add_argument(
+        "--definitions-only",
+        action="store_true",
+        help="only the arm with metrics.yaml, when nothing the other reads changed",
+    )
     parser.add_argument("--dated", action="store_true", help="a rerun into a new dated file")
     parser.add_argument("--max-calls", type=int, help="stop before going over this many calls")
     parser.add_argument("--summary", action="store_true", help="write eval/results.md")
@@ -422,23 +451,27 @@ def main() -> None:
         notes = (
             yaml.safe_load(notes_file.read_text(encoding="utf-8")) if notes_file.exists() else {}
         )
-        RESULTS.with_suffix(".md").write_text(summary(RESULTS.parent, notes or {}),
-                                              encoding="utf-8", newline="\n")  # fmt: skip
+        text = summary(RESULTS.parent, notes or {}, led_to_fix())
+        RESULTS.with_suffix(".md").write_text(text, encoding="utf-8", newline="\n")
         print(f"Saved {RESULTS.with_suffix('.md')}")
         return
-    if options.holdout and options.only:
+    held = options.holdout or options.holdout2
+    if held and options.only:
         raise SystemExit("Held out questions are never asked again.")
+    if options.holdout2 and options.live and any(RESULTS.parent.glob("holdout2_results*.json")):
+        raise SystemExit("The second held out questions were asked already; they run once.")
     if options.dated and options.only:
         raise SystemExit("A dated rerun asks every question; --only adds to results.json.")
-    results = HOLDOUT_RESULTS if options.holdout else RESULTS
+    results = HOLDOUT2_RESULTS if options.holdout2 else HOLDOUT_RESULTS if held else RESULTS
     if options.dated:
         results = dated(results, date.today())
         if results.exists():
             raise SystemExit(f"{results} exists already, and a run never replaces a file.")
     elif options.holdout and options.live and HOLDOUT_RESULTS.exists():
         raise SystemExit(f"The held out questions were asked already: {HOLDOUT_RESULTS}")
-    arms = (WITH,) if options.holdout else (WITH, WITHOUT)
-    document, con = load(HOLDOUT if options.holdout else FILE), db.connect()
+    arms = (WITH,) if held or options.definitions_only else (WITH, WITHOUT)
+    file = HOLDOUT2 if options.holdout2 else HOLDOUT if held else FILE
+    document, con = load(file), db.connect()
     as_of = con.execute("SELECT as_of()").fetchall()[0][0]
     if document.get("as_of") != as_of:
         raise SystemExit(

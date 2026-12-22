@@ -285,10 +285,11 @@ def test_the_summary_comes_from_the_files_and_names_each_flip(tmp_path):
     (tmp_path / "results.json").write_text(json.dumps(first))
     (tmp_path / "results_2026-12-21.json").write_text(json.dumps(rerun))
     (tmp_path / "results_notes.json").write_text("{}")  # not a run: left out
-    text = runner.summary(tmp_path, {f"{WITH}/q01": "It read the wrong view."})
+    text = runner.summary(tmp_path, {f"2026-12-21/{WITH}/q01": "It read the wrong view."})
     assert "**1 of 2 (50%)**" in text and "**2 of 3 (67%)**" in text
-    assert f"| q01 | {WITH} | ✓ → ✗ | It read the wrong view. |" in text
-    assert f"| q02 | {WITH} | ✗ → ✓ |  |" in text and "| q03 |" not in text.split("## Reg")[0]
+    assert f"| q01 | {WITH} | 2026-12-21 | ✓ → ✗ | It read the wrong view. |" in text
+    assert f"| q02 | {WITH} | 2026-12-21 | ✗ → ✓ |  |" in text
+    assert "| q03 |" not in text.split("## Reg")[0]
     assert "latest run (results_2026-12-21.json)" in text
 
 
@@ -299,7 +300,8 @@ def test_the_readme_and_results_md_show_the_scores_in_the_run_files():
     readme = (folder.parent / "README.md").read_text(encoding="utf-8")
     summary = (folder / "results.md").read_text(encoding="utf-8")
     notes = yaml.safe_load((folder / "changes.yaml").read_text(encoding="utf-8"))
-    assert summary == runner.summary(folder, notes), "run: uv run python -m eval.run --summary"
+    expected = runner.summary(folder, notes, runner.led_to_fix())
+    assert summary == expected, "run: uv run python -m eval.run --summary"
     for name, saved in runner._runs(folder):
         for rows in saved["runs"].values():
             assert f"**{runner._score(rows)}**" in summary, name
@@ -309,3 +311,54 @@ def test_the_readme_and_results_md_show_the_scores_in_the_run_files():
     for saved in latest.values():
         for rows in saved["runs"].values():
             assert f"**{runner._score(rows)}**" in readme
+
+
+def test_each_rerun_is_compared_with_the_run_before_it_and_held_out_fixes_are_scored_apart(
+    tmp_path,
+):
+    (tmp_path / "holdout_results.json").write_text(json.dumps(_saved({"h01": True, "h02": False})))
+    (tmp_path / "holdout_results_2026-12-21.json").write_text(
+        json.dumps(_saved({"h01": False, "h02": True}))
+    )
+    (tmp_path / "holdout_results_2026-12-22.json").write_text(
+        json.dumps(_saved({"h01": True, "h02": True}))
+    )
+    (tmp_path / "holdout2_results_2026-12-22.json").write_text(json.dumps(_saved({"n01": True})))
+    text = runner.summary(tmp_path, {f"2026-12-22/{WITH}/h01": "Fixed by the headline rule."},
+                          fixed=["h02"])  # fmt: skip
+    assert f"| h01 | {WITH} | 2026-12-21 | ✓ → ✗ |  |" in text
+    assert f"| h01 | {WITH} | 2026-12-22 | ✗ → ✓ | Fixed by the headline rule. |" in text
+    assert f"| h02 | {WITH} | 2026-12-21 | ✗ → ✓ |" in text
+    assert "without h02 (they led to a fix)" in text and "**1 of 1 (100%)**" in text
+    assert "Held out 2, With metrics.yaml, 1 questions" in text
+    assert "## Held out 2 questions, latest run (holdout2_results_2026-12-22.json)" in text
+
+
+def test_the_second_held_out_set_runs_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "RESULTS", tmp_path / "results.json")
+    (tmp_path / "holdout2_results_2026-12-22.json").write_text("{}")
+    monkeypatch.setattr(runner.llm, "from_env", lambda: pytest.fail("no model may be asked"))
+    monkeypatch.setattr("sys.argv", ["run", "--live", "--holdout2", "--dated"])
+    with pytest.raises(SystemExit, match="run once"):
+        runner.main()
+
+
+def test_definitions_only_asks_no_question_of_the_arm_without_them(eval_con, monkeypatch):
+    asked = []
+    monkeypatch.setattr(
+        runner,
+        "run",
+        lambda con, model, qs, with_definitions, workers=4: (
+            asked.append(with_definitions) or pd.DataFrame(columns=["id", "correct", "no_reply"])
+        ),
+    )
+    monkeypatch.setattr(runner, "RESULTS", runner.RESULTS.with_name("never_written.json"))
+    monkeypatch.setattr(runner.db, "connect", lambda: eval_con)
+    monkeypatch.setattr("sys.argv", ["run", "--definitions-only"])
+    monkeypatch.setattr(runner, "report", lambda saved: "")
+    try:
+        runner.main()
+    finally:
+        for leftover in runner.RESULTS.parent.glob("never_written*"):
+            leftover.unlink()
+    assert asked == [True]

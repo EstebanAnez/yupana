@@ -1,0 +1,421 @@
+{
+ "model": "gpt-5.4-mini",
+ "as_of": "2026-12-20",
+ "runs": {
+  "With metrics.yaml": [
+   {
+    "id": "n01",
+    "question": "How much spend sits on purchase order lines that fail a data quality check, counting each line only once?",
+    "correct": true,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 1.4,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "Spend at stake",
+      "$55.5M"
+     ]
+    ],
+    "sql": "SELECT\n  score,\n  flagged_lines,\n  total_lines,\n  spend_at_stake,\n  expected_spend\nFROM data_health",
+    "rows": [
+     {
+      "score": "0.9654530959340951",
+      "flagged_lines": "130",
+      "total_lines": "3763",
+      "spend_at_stake": "55470291.959999986",
+      "expected_spend": "51049960.43"
+     }
+    ]
+   },
+   {
+    "id": "n02",
+    "question": "Once the duplicate supplier records are merged, where does that supplier rank by spend over the last 12 months?",
+    "correct": false,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 1.5,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "Spend rank",
+      "1"
+     ]
+    ],
+    "sql": "SELECT\n  LIFNR,\n  vendor_name,\n  spend_12m,\n  spend_rank\nFROM vendor_facts\nWHERE\n  TRUE\nORDER BY\n  spend_rank ASC,\n  spend_12m DESC",
+    "rows": [
+     {
+      "LIFNR": "100864",
+      "vendor_name": "Voltamere Cell Systems Inc.",
+      "spend_12m": "61981510.489999995",
+      "spend_rank": "1"
+     },
+     {
+      "LIFNR": "100453",
+      "vendor_name": "Quillonix Compute Corp.",
+      "spend_12m": "54999887.61",
+      "spend_rank": "2"
+     },
+     {
+      "LIFNR": "100633",
+      "vendor_name": "Orisento Sensing Co., Ltd.",
+      "spend_12m": "49179244.56",
+      "spend_rank": "3"
+     },
+     {
+      "LIFNR": "100215",
+      "vendor_name": "Halvorsen Castworks Inc.",
+      "spend_12m": "44992290.309999995",
+      "spend_rank": "4"
+     },
+     {
+      "LIFNR": "100597",
+      "vendor_name": "Kirinoki Energy Cells Co., Ltd.",
+      "spend_12m": "42225918.13",
+      "spend_rank": "5"
+     },
+     {
+      "LIFNR": "100259",
+      "vendor_name": "Emberline Power Electronics Corp.",
+      "spend_12m": "37999726.199999996",
+      "spend_rank": "6"
+     },
+     {
+      "LIFNR": "100103",
+      "vendor_name": "Asientos Valle Claro S.A. de C.V.",
+      "spend_12m": "36377692.64000001",
+      "spend_rank": "7"
+     },
+     {
+      "LIFNR": "100426",
+      "vendor_name": "Shirogane Inverter Co., Ltd.",
+      "spend_12m": "34435486.91000001",
+      "spend_rank": "8"
+     },
+     {
+      "LIFNR": "100360",
+      "vendor_name": "Arcveldt Microsystems Inc.",
+      "spend_12m": "31002512.29000001",
+      "spend_rank": "9"
+     },
+     {
+      "LIFNR": "100423",
+      "vendor_name": "Coldwater Loop Thermal Inc.",
+      "spend_12m": "29022585.680000007",
+      "spend_rank": "10"
+     },
+     {
+      "LIFNR": "100932",
+      "vendor_name": "Arneses Punta Brava S.A. de C.V.",
+      "spend_12m": "27047059.299999997",
+      "spend_rank": "11"
+     },
+     {
+      "LIFNR": "100821",
+      "vendor_name": "Clearhaven Auto Glass Inc.",
+      "spend_12m": "22031272.220000003",
+      "spend_rank": "12"
+     },
+     {
+      "LIFNR": "100843",
+      "vendor_name": "Lynxmoor Optics Inc.",
+      "spend_12m": "19999768.2",
+      "spend_rank": "13"
+     },
+     {
+      "LIFNR": "100559",
+      "vendor_name": "Fundidora Sierra Parda S.A. de C.V.",
+      "spend_12m": "18055200.2",
+      "spend_rank": "14"
+     },
+     {
+      "LIFNR": "100088",
+      "vendor_name": "Bramblewheel Tire Corp.",
+      "spend_12m": "17001552.159999996",
+      "spend_rank": "15"
+     },
+     {
+      "LIFNR": "100866",
+      "vendor_name": "Copperfield Loom Works Inc.",
+      "spend_12m": "16025830.860000003",
+      "spend_rank": "16"
+     },
+     {
+      "LIFNR": "100970",
+      "vendor_name": "Harrowmere Battery Modules LLC",
+      "spend_12m": "13999632.399999999",
+      "spend_rank": "17"
+     },
+     {
+      "LIFNR": "100886",
+      "vendor_name": "Marlowe & Finch Interiors Inc.",
+      "spend_12m": "13233172.720000003",
+      "spend_rank": "18"
+     },
+     {
+      "LIFNR": "100370",
+      "vendor_name": "Ironvale Body Structures LLC",
+      "spend_12m": "11999915.950000001",
+      "spend_rank": "19"
+     },
+     {
+      "LIFNR": "100281",
+      "vendor_name": "Tallgrass Converter Works Inc.",
+      "spend_12m": "11999770.709999999",
+      "spend_rank": "20"
+     }
+    ]
+   },
+   {
+    "id": "n03",
+    "question": "What is the total value of the production orders at risk in the next 30 days?",
+    "correct": true,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 1.4,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "Total value at risk",
+      "$11.9M"
+     ]
+    ],
+    "sql": "SELECT\n  SUM(value_at_risk) AS value_at_risk\nFROM order_risk\nWHERE\n  at_risk = TRUE AND GSTRP > as_of() AND GSTRP <= as_of() + INTERVAL '30' DAY",
+    "rows": [
+     {
+      "value_at_risk": "11925453.100000001"
+     }
+    ]
+   },
+   {
+    "id": "n04",
+    "question": "Which suppliers are delivering late right now?",
+    "correct": true,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 1.5,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "Late suppliers",
+      "1"
+     ]
+    ],
+    "sql": "SELECT\n  LIFNR AS supplier_id,\n  vendor_name,\n  on_time_recent,\n  on_time_before,\n  on_time_change\nFROM vendor_facts\nWHERE\n  on_time_recent < 0.80\nORDER BY\n  on_time_recent ASC,\n  on_time_change ASC,\n  vendor_name",
+    "rows": [
+     {
+      "supplier_id": "100633",
+      "vendor_name": "Orisento Sensing Co., Ltd.",
+      "on_time_recent": "0.7",
+      "on_time_before": "0.95",
+      "on_time_change": "-0.25"
+     }
+    ]
+   },
+   {
+    "id": "n05",
+    "question": "What share of our order lines arrived in full over the last 12 months?",
+    "correct": true,
+    "kind": "answer",
+    "tries": 3,
+    "seconds": 3.2,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [
+     "The SQL does not read in_full: use in_full.",
+     "in_full is NULL when a date is not known, and such a line must not count as a failure. Write avg(in_full::INT)."
+    ],
+    "message": "",
+    "headlines": [
+     [
+      "In full share",
+      "96.9%"
+     ]
+    ],
+    "sql": "SELECT\n  AVG(CAST(in_full AS INT)) AS in_full_share\nFROM receipt_lines\nWHERE\n  received_on > as_of() - INTERVAL '12' MONTH AND received_on <= as_of()",
+    "rows": [
+     {
+      "in_full_share": "0.9693539480949751"
+     }
+    ]
+   },
+   {
+    "id": "n06",
+    "question": "How many suppliers do we have a contract with that does not expire in the next 90 days?",
+    "correct": true,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 1.0,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "Suppliers with contract",
+      "13"
+     ]
+    ],
+    "sql": "SELECT\n  COUNT(DISTINCT LIFNR) AS supplier_count\nFROM vendor_facts\nWHERE\n  contract_status = 'active'",
+    "rows": [
+     {
+      "supplier_count": "13"
+     }
+    ]
+   },
+   {
+    "id": "n07",
+    "question": "How much did we save in the last 12 months? Give hard savings and cost avoidance separately.",
+    "correct": true,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 1.3,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "Hard savings",
+      "$4.6M"
+     ],
+     [
+      "Cost avoidance",
+      "$8.3M"
+     ]
+    ],
+    "sql": "SELECT\n  SUM(hard_savings) AS hard_savings,\n  SUM(cost_avoidance) AS cost_avoidance\nFROM (\n  SELECT\n    hard_savings,\n    CAST(NULL AS DOUBLE) AS cost_avoidance\n  FROM savings_lines\n  WHERE\n    BEDAT > as_of() - INTERVAL '12' MONTH AND BEDAT <= as_of()\n  UNION ALL\n  SELECT\n    CAST(NULL AS DOUBLE) AS hard_savings,\n    cost_avoidance\n  FROM avoidance_lines\n  WHERE\n    BEDAT > as_of() - INTERVAL '12' MONTH AND BEDAT <= as_of()\n) AS x",
+    "rows": [
+     {
+      "hard_savings": "4567083.889999999",
+      "cost_avoidance": "8285964.380000003"
+     }
+    ]
+   },
+   {
+    "id": "n08",
+    "question": "Which category had the most maverick spend in the last 12 months?",
+    "correct": true,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 1.6,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "Top category",
+      "Glass"
+     ],
+     [
+      "Maverick spend",
+      "$1.1M"
+     ]
+    ],
+    "sql": "SELECT\n  category_name AS category,\n  SUM(spend) AS maverick_spend\nFROM maverick_lines\nWHERE\n  BEDAT > as_of() - INTERVAL '12' MONTH AND BEDAT <= as_of()\nGROUP BY\n  1\nORDER BY\n  maverick_spend DESC\nLIMIT 1",
+    "rows": [
+     {
+      "category": "Glass",
+      "maverick_spend": "1071661.3399999999"
+     }
+    ]
+   },
+   {
+    "id": "n09",
+    "question": "Which five suppliers had the highest defect rate over the last 12 months? Start with the highest.",
+    "correct": true,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 1.6,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "Worst defect rate",
+      "4,028"
+     ]
+    ],
+    "sql": "WITH vendor_defects AS (\n  SELECT\n    q.LIFNR,\n    MAX(q.vendor_name) AS vendor_name,\n    SUM(q.rejected_qty) AS rejected_qty,\n    SUM(q.LOSMENGE) AS inspected_qty,\n    SUM(q.rejected_qty) * 1.0 / NULLIF(SUM(q.LOSMENGE), 0) * 1000000 AS defect_ppm\n  FROM inspection_lots AS q\n  WHERE\n    q.BUDAT > as_of() - INTERVAL '12' MONTH AND q.BUDAT <= as_of()\n  GROUP BY\n    q.LIFNR\n)\nSELECT\n  LIFNR,\n  vendor_name,\n  defect_ppm\nFROM vendor_defects\nORDER BY\n  defect_ppm DESC,\n  LIFNR\nLIMIT 5",
+    "rows": [
+     {
+      "LIFNR": "100932",
+      "vendor_name": "Arneses Punta Brava S.A. de C.V.",
+      "defect_ppm": "4028.2335067154813"
+     },
+     {
+      "LIFNR": "100622",
+      "vendor_name": "Softgrain Trim Company LLC",
+      "defect_ppm": "2697.5489512115714"
+     },
+     {
+      "LIFNR": "100220",
+      "vendor_name": "Prismoor Glazing LLC",
+      "defect_ppm": "2186.6613656694167"
+     },
+     {
+      "LIFNR": "100188",
+      "vendor_name": "Tidewater Cable Assembly LLC",
+      "defect_ppm": "2164.069177471858"
+     },
+     {
+      "LIFNR": "100866",
+      "vendor_name": "Copperfield Loom Works Inc.",
+      "defect_ppm": "2085.6363770358903"
+     }
+    ]
+   },
+   {
+    "id": "n10",
+    "question": "What renegotiation priority score does our largest supplier by spend get?",
+    "correct": true,
+    "kind": "answer",
+    "tries": 1,
+    "seconds": 1.1,
+    "no_reply": false,
+    "problem": "",
+    "sent_back": [],
+    "message": "",
+    "headlines": [
+     [
+      "Priority score",
+      "72.7"
+     ]
+    ],
+    "sql": "SELECT\n  LIFNR,\n  vendor_name,\n  spend_12m,\n  negotiation_priority\nFROM vendor_facts\nORDER BY\n  spend_12m DESC,\n  LIFNR\nLIMIT 1",
+    "rows": [
+     {
+      "LIFNR": "100864",
+      "vendor_name": "Voltamere Cell Systems Inc.",
+      "spend_12m": "61981510.489999995",
+      "negotiation_priority": "72.71929824561404"
+     }
+    ]
+   }
+  ]
+ },
+ "cost": {
+  "With metrics.yaml": {
+   "calls": 12,
+   "new": 12569,
+   "cached": 115456,
+   "output": 2441,
+   "usd": 0.029070449999999994
+  }
+ },
+ "asks": 12
+}
