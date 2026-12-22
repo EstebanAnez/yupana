@@ -1,6 +1,6 @@
 <img src="assets/brand/yupana-lockup-animated.svg" alt="Yupana" height="72">
 
-**The supply chain analyst that shows its work.**
+**The supply chain analyst that shows its work.** [![CI](https://github.com/EstebanAnez/yupana/actions/workflows/ci.yml/badge.svg)](https://github.com/EstebanAnez/yupana/actions/workflows/ci.yml)
 
 Yupana is an AI analyst for SAP supply chain data. It checks the data before it answers and shows the work behind every number.
 
