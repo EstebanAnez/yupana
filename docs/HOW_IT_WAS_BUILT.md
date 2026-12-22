@@ -69,6 +69,12 @@ The rule for every finding was the same: first a test that fails, then the fix, 
 | Overnight batch, after its review | 828 | The commit after [d34993f](https://github.com/EstebanAnez/yupana/commit/d34993f) |
 | Headlines from the shape of the result | 850 | [d0586a2](https://github.com/EstebanAnez/yupana/commit/d0586a2) |
 | Run files keep the plan; the robustness count fixed | 858 | The commit after [9aa0c6f](https://github.com/EstebanAnez/yupana/commit/9aa0c6f) |
+| Headlines never guess | 869 | [e602b65](https://github.com/EstebanAnez/yupana/commit/e602b65) |
+| Steadier eval: temperature 0, 2 tries a question | 877 | [6549964](https://github.com/EstebanAnez/yupana/commit/6549964) |
+| Landing page | 887 | [d72d310](https://github.com/EstebanAnez/yupana/commit/d72d310) |
+| Backup host on Render, not deployed | 888 | [24f2962](https://github.com/EstebanAnez/yupana/commit/24f2962) |
+| Upload your own PO lines | 906 | [748f50a](https://github.com/EstebanAnez/yupana/commit/748f50a) |
+| Stable eval batch, after its review | 923 | [481944f](https://github.com/EstebanAnez/yupana/commit/481944f) |
 
 The whole suite runs on Python 3.12, the version the deploy uses, and on 3.14.
 

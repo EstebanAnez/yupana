@@ -1,5 +1,60 @@
 # Progress
 
+## Stable eval, landing page, backup host, Dec 22 evening
+
+**What shipped**
+
+| Part | Commit |
+|---|---|
+| 1. Headlines never guess (counts of counts, distinct entities, row nouns) | [e602b65](https://github.com/EstebanAnez/yupana/commit/e602b65) |
+| 2. Steadier eval: temperature 0, 2 tries a question, runs that fit the limit or do not start | [6549964](https://github.com/EstebanAnez/yupana/commit/6549964) |
+| 3. Landing page in `site/` for Vercel | [d72d310](https://github.com/EstebanAnez/yupana/commit/d72d310) |
+| 4. `render.yaml` and docs/BACKUP_HOST.md, not deployed | [24f2962](https://github.com/EstebanAnez/yupana/commit/24f2962) |
+| 5. Upload your own PO lines, on Data health | [748f50a](https://github.com/EstebanAnez/yupana/commit/748f50a) |
+| 6. Fixes from the review | [481944f](https://github.com/EstebanAnez/yupana/commit/481944f) |
+| This report and the build log | the commit after 481944f |
+
+**Randomness.** gpt-5.4-mini takes temperature 0 when reasoning effort is none, so the app and the eval ask that way (one live call confirmed it). The Responses API has no seed, so none is set, and DECISIONS row 142 says so. Claude calls send no temperature. Temperature 0 still varies, which is why the plan was three runs.
+
+**Eval** (gpt-5.4-mini, with metrics.yaml, at most 2 tries a question)
+
+| Run | Score | Calls |
+|---|---|---|
+| Regular set, run 1 of 3 | **29 of 31** (q17 and q28 wrong) | 40 |
+| Regular set, runs 2 and 3 | not run: each can make up to 62 calls and fewer were left | 0 |
+| Robustness, third run | not run: it can make up to 80 calls | 0 |
+
+So there is no mean or range yet: one run is not a spread, and the README says run 1 of 3. Against the run after the fix, q05, q11, q26 and q27 turned right and q17 turned wrong; one line each in [eval/changes.yaml](../eval/changes.yaml).
+
+Robustness over its runs, questions with all 5 phrasings right: **4 of 10** (34 of 40 new phrasings), then **5 of 10** (32 of 40, 36 asked), then not run. Held out 2 stays at 9 of 10 from its one run; n02 led to a fix.
+
+**Live calls: at most 103 of 160.** 1 to check the temperature, 40 for run 1, and the first try at run 1 counted as 62, its worst case: it crashed after asking (pandas 3 keeps a missing cell as NaN through `astype(str)`, which broke the first sentence) and saved nothing. That fix is in 6549964.
+
+**The review** read the eval math in the README and on the page, replayed the new headline rules over every saved run, checked the page at 1440 and 390 px and tried to break the upload. Fixed in 481944f, with tests:
+
+- Two equal counts of separate groups were dropped instead of added, and a sum headline on a count column skipped the count rules. Both now go through one path.
+- A list whose first column repeats was named after that column; now rows, or PO lines when it has the PO number and item. A grouping word ending in "s" is no longer used as the noun.
+- The eval graded any list with no headline right on its rows; now only one row, or a number per combination. No stable run answer lacks headlines, so 29 of 31 stands.
+- A missing cell was saved as a bare NaN, which strict JSON readers refuse. New runs save null. Three older run files (results_2026-12-21, results_2026-12-22_after-fix and robustness_results_2026-12-22_after-fix) are left as saved; Python reads them.
+- The upload took a file with a repeated column, an infinite number, a quantity of 0, a negative price, an item number of 10.5, one supplier with two names, a PO with two dates, or no standard PO lines; it now refuses each with one line, reads semicolon and Windows-1252 files, and any other failure gets one plain line, never a Python error.
+- The page lazy-loaded the tour GIF above the fold and had a focusable table wrapper with no purpose; both fixed, and each step picture opens full size.
+- README, PROGRESS and changes.yaml said q28 in Spanish was wrong in the second robustness run; it was not asked. q17's misses are now described as two different plans sent back for two reasons.
+
+Replaying every saved run with the new rules changes only the headlines meant to change (q03 casual, q05, q08 and q12 indirect). One more difference, q29 in the Dec 21 run, is the scan's own guess at a plan that file never saved, not the code.
+
+**Numbers**
+
+- Tests: **923**, all passing on Python 3.14 and 3.12 (180 page tests + 743). CI green on every commit.
+- Part 5 shipped.
+
+**For Esteban, by hand**
+
+1. Vercel: the clicks are in [docs/LANDING.md](LANDING.md) (import the repo, root directory `site`, no build command).
+2. Replace `LIVE_URL` in site/index.html and README.md (and in your Devpost draft), and `VIDEO_URL` in site/index.html. tests/test_site.py checks the placeholders, so update it in the same commit.
+3. To finish the eval (runs 2 and 3, and robustness), approve about 204 more calls: 62 + 62 + 80, gpt-5.4-mini.
+4. The font license files in `site/fonts/` name the font projects and their authors, as the SIL Open Font License requires. Nothing else names a real company or person.
+
+
 ## Headline fix and an honest robustness rerun, Dec 22 afternoon
 
 **What shipped**
