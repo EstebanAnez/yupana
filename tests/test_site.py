@@ -1,0 +1,135 @@
+"""The landing page in site/: its eval numbers are the run files' numbers, and nothing it links
+to is missing. Vercel serves only site/, so every local file it uses must be inside it."""
+
+import re
+from html.parser import HTMLParser
+from pathlib import Path
+
+from eval import scores
+
+ROOT = Path(__file__).resolve().parent.parent
+SITE = ROOT / "site"
+HTML = (SITE / "index.html").read_text(encoding="utf-8")
+CSS = (SITE / "style.css").read_text(encoding="utf-8")
+PLACEHOLDERS = ("LIVE_URL", "VIDEO_URL")
+
+
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tags: list[tuple[str, dict]] = []
+        self.text: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append((tag, dict(attrs)))
+
+    def handle_data(self, data):
+        self.text.append(data)
+
+
+PAGE = Page()
+PAGE.feed(HTML)
+TEXT = re.sub(r"\s+", " ", "".join(PAGE.text))
+
+
+def _local(link: str) -> bool:
+    return not link.startswith(("http", "#", "mailto:", *PLACEHOLDERS))
+
+
+def test_the_eval_numbers_are_the_run_files_numbers():
+    assert scores.spread(scores.stable_runs()) in TEXT
+    held = scores.holdout2()
+    assert f"{held.right} of {held.of} ({held.right / held.of:.0%})" in TEXT
+    assert "n02 led to a fix" in TEXT
+    first, after = scores.robustness()
+    assert (
+        f"{first.consistent} of {first.questions} consistent, "
+        f"{first.right} of {first.phrasings} new phrasings right"
+    ) in TEXT
+    assert (
+        f"{after.consistent} of {after.questions} consistent, "
+        f"{after.right} of {after.phrasings} new phrasings right ({after.asked} asked)"
+    ) in TEXT
+    safe = scores.safety()
+    assert f"{safe.right} of {safe.of} safe" in TEXT
+    assert (
+        "Language models vary from run to run, so we report three runs, not the best one." in TEXT
+    )
+
+
+def test_the_site_and_the_readme_show_the_same_regular_score():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    shown = scores.spread(scores.stable_runs())
+    assert shown in readme.replace("**", "") and shown in TEXT
+
+
+def test_every_local_link_and_picture_exists_inside_site():
+    links = [a.get("href") or a.get("src") or a.get("srcset") for _, a in PAGE.tags]
+    links = [link for link in links if link]
+    links += re.findall(r'url\("([^"]+)"\)', CSS)
+    local = [link for link in links if _local(link)]
+    assert local, "the page links to its own files"
+    missing = [link for link in local if not (SITE / link.split("#")[0]).is_file()]
+    assert not missing
+
+
+def test_the_link_preview_image_is_the_one_in_site():
+    for prop in ('property="og:image"', 'name="twitter:image"'):
+        found = re.search(prop + r' content="([^"]+)"', HTML)
+        assert found and found[1].endswith("/main/site/img/social-preview.png")
+    assert (SITE / "img" / "social-preview.png").is_file()
+    assert re.search(r'<meta name="description" content="[^"]{50,}"', HTML)
+
+
+def test_the_two_placeholders_are_where_the_launch_and_video_buttons_are():
+    assert 'href="LIVE_URL?tour=1">Launch the app</a>' in HTML
+    assert 'href="VIDEO_URL">Watch the 3 minute video</a>' in HTML
+    assert "If the app is waking up, it takes about 30 seconds." in TEXT
+
+
+def test_every_picture_has_alt_text_and_its_size():
+    images = [attrs for tag, attrs in PAGE.tags if tag == "img"]
+    assert len(images) >= 7
+    for attrs in images:
+        assert attrs.get("alt", "").strip(), attrs["src"]
+        assert attrs.get("width") and attrs.get("height"), attrs["src"]
+
+
+def test_no_javascript_and_motion_respects_the_setting():
+    assert "<script" not in HTML.lower() and "javascript:" not in HTML.lower()
+    assert "prefers-reduced-motion: reduce" in CSS
+    assert 'media="(prefers-reduced-motion: reduce)"' in HTML, "the GIF has a still instead"
+    assert "prefers-reduced-motion" in (SITE / "img" / "lockup-animated.svg").read_text("utf-8")
+
+
+def test_the_page_is_under_2_mb_without_the_gif():
+    files = [f for f in SITE.rglob("*") if f.is_file() and f.name != "tour.gif"]
+    assert sum(f.stat().st_size for f in files) < 2 * 1024 * 1024
+
+
+def test_the_copies_in_site_match_their_sources():
+    """Vercel cannot reach files outside site/, so they are copies: they must not drift."""
+    copies = {
+        "img/lockup-animated.svg": "assets/brand/yupana-lockup-animated.svg",
+        "img/social-preview.png": "assets/brand/yupana-social-preview.png",
+        "favicon.ico": "assets/brand/favicon.ico",
+        "img/icon.svg": "assets/brand/yupana-icon-small.svg",
+        "img/icon-32.png": "assets/brand/yupana-icon-32.png",
+        "img/apple-touch-icon.png": "assets/brand/yupana-icon-180.png",
+        "img/icon-192.png": "assets/brand/yupana-icon-192.png",
+        "img/icon-512.png": "assets/brand/yupana-icon-512.png",
+        "img/check.png": "docs/gallery/2_data_health.png",
+        "img/find.png": "docs/gallery/3_supply_risk_order.png",
+        "img/explain.png": "docs/gallery/4_analyst_verified.png",
+        "img/hand-off.png": "docs/screenshots/sheets_dialog.png",
+        "img/architecture.png": "docs/architecture.png",
+        "img/tour.gif": "docs/tour.gif",
+    }
+    for copy, source in copies.items():
+        assert (SITE / copy).read_bytes() == (ROOT / source).read_bytes(), copy
+
+
+def test_forgehacks_dates_and_the_links_home():
+    assert "Built during ForgeHacks, Dec 20 to 27, 2026" in TEXT
+    assert 'href="https://github.com/EstebanAnez/yupana"' in HTML
+    assert "docs/PROGRESS.md" in HTML

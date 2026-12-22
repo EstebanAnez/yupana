@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yupana: the supply chain analyst that shows its work</title>
+  <meta name="description" content="Yupana is an AI analyst for SAP supply chain data. It checks the data before it answers and shows the work behind every number.">
+  <meta name="theme-color" content="#2A2470">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Yupana: the supply chain analyst that shows its work">
+  <meta property="og:description" content="An AI analyst for SAP supply chain data. It checks the data before it answers and shows the work behind every number.">
+  <meta property="og:image" content="https://raw.githubusercontent.com/EstebanAnez/yupana/main/site/img/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="The Yupana logo and the tagline: the supply chain analyst that shows its work">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Yupana: the supply chain analyst that shows its work">
+  <meta name="twitter:description" content="An AI analyst for SAP supply chain data. It checks the data before it answers and shows the work behind every number.">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/EstebanAnez/yupana/main/site/img/social-preview.png">
+  <meta name="twitter:image:alt" content="The Yupana logo and the tagline: the supply chain analyst that shows its work">
+
+  <link rel="icon" href="favicon.ico" sizes="48x48">
+  <link rel="icon" href="img/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="img/icon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="preload" href="fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#steps">Skip to the four steps</a>
+
+  <header class="hero">
+    <div class="wrap">
+      <h1 class="lockup">
+        <img src="img/lockup-animated.svg" alt="Yupana" width="4505" height="968">
+      </h1>
+      <p class="tagline">The supply chain analyst that shows its work.</p>
+      <p class="lede">Yupana is an AI analyst for SAP supply chain data. It checks the data before it answers and shows the work behind every number.</p>
+      <div class="actions">
+        <div class="action">
+          <a class="button primary" href="LIVE_URL?tour=1">Launch the app</a>
+          <p class="note">If the app is waking up, it takes about 30 seconds.</p>
+        </div>
+        <div class="action">
+          <a class="button secondary" href="VIDEO_URL">Watch the 3 minute video</a>
+        </div>
+      </div>
+      <figure class="tour">
+        <picture>
+          <source srcset="img/tour-still.png" media="(prefers-reduced-motion: reduce)">
+          <img src="img/tour.gif" width="880" height="550" loading="lazy" alt="The 60 second tour in 20 seconds: the data checks, the five production orders at risk, a verified answer, and the Google Sheets workbook">
+        </picture>
+        <figcaption>The tour in 20 seconds, if the app is still asleep.</figcaption>
+      </figure>
+    </div>
+  </header>
+
+  <main>
+    <section id="steps" class="wrap steps" aria-labelledby="steps-title">
+      <h2 id="steps-title">Four steps, every number from SQL or Python</h2>
+      <p class="section-lede">The language model plans the query and explains it. It never types a number you see.</p>
+
+      <article class="step">
+        <div class="step-text">
+          <p class="step-label"><span class="step-number">1</span> Check</p>
+          <h3>Check the data before any answer</h3>
+          <p>Four checks run on the raw SAP tables first: one supplier is entered twice, and 12 purchase order lines show $4.47M at prices about 100 times too high.</p>
+        </div>
+        <img src="img/check.png" width="1500" height="1000" loading="lazy" alt="Data health: a 96.5% health score, four checks that need review, and the duplicate supplier that moves from 11th and 13th to 4th by spend once merged">
+      </article>
+
+      <article class="step">
+        <div class="step-text">
+          <p class="step-label"><span class="step-number">2</span> Find</p>
+          <h3>Find the builds that will miss a part</h3>
+          <p>5 of 68 production orders in the next 30 days are at risk, worth $11.9M, and the trail leads to a sensor supplier whose on time rate fell from 95% to 70%.</p>
+        </div>
+        <img src="img/find.png" width="1500" height="1000" loading="lazy" alt="Production order 1000453, at risk: 29 of 44 front radar modules are missing, and the next delivery from the sensor supplier is likely 5 days late">
+      </article>
+
+      <article class="step">
+        <div class="step-text">
+          <p class="step-label"><span class="step-number">3</span> Explain</p>
+          <h3>Explain the answer, with its rows and SQL</h3>
+          <p>Ask which orders next month are at risk and why: 5 orders and $11.9M, the same totals as the Supply risk page, so the answer earns the gold Verified badge.</p>
+        </div>
+        <img src="img/explain.png" width="1500" height="1000" loading="lazy" alt="The Analyst answers which production orders next month are at risk: 5 orders, $11.9M value at risk, a Verified badge, and the five rows with their reasons">
+      </article>
+
+      <article class="step">
+        <div class="step-text">
+          <p class="step-label"><span class="step-number">4</span> Hand off</p>
+          <h3>Hand off a workbook anyone can audit</h3>
+          <p>One click builds a Google Sheets workbook of 11 tabs in live formulas, and its Check tab reads back 178 of 178 totals matching the engine.</p>
+        </div>
+        <img src="img/hand-off.png" width="1440" height="900" loading="lazy" alt="Workbook ready: eleven tabs with live formulas, and the Check tab read back as 178 of 178 totals matching">
+      </article>
+    </section>
+
+    <section class="band" aria-labelledby="eval-title">
+      <div class="wrap">
+        <h2 id="eval-title">How often it is right</h2>
+        <p class="section-lede">Graded against answers the engine calculates, with <code>gpt-5.4-mini</code> and the metric definitions in <code>metrics.yaml</code>.</p>
+        <div class="table-scroll" role="region" aria-label="Evaluation results, scrolls sideways on small screens" tabindex="0">
+          <table>
+            <thead>
+              <tr><th scope="col">Set</th><th scope="col">Run</th><th scope="col">Result</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">The regular set: 31 questions</th>
+                <td>Dec 22, temperature 0, 2 tries a question</td>
+                <td><strong>29 of 31 (94%), run 1 of 3</strong></td>
+              </tr>
+              <tr>
+                <th scope="row">Held out 2: 10 questions written by a separate agent; n02 led to a fix</th>
+                <td>Dec 22, run once</td>
+                <td><strong>9 of 10 (90%)</strong></td>
+              </tr>
+              <tr>
+                <th scope="row" rowspan="3">Robustness: 10 questions, each asked 4 more ways</th>
+                <td>Dec 22, first run</td>
+                <td>4 of 10 consistent, 34 of 40 new phrasings right</td>
+              </tr>
+              <tr>
+                <td>Dec 22, after the headline fix</td>
+                <td><strong>5 of 10 consistent</strong>, 32 of 40 new phrasings right (36 asked)</td>
+              </tr>
+              <tr>
+                <td>Dec 22, temperature 0</td>
+                <td>Not run: the calls left could not cover it</td>
+              </tr>
+              <tr>
+                <th scope="row">Safety: 8 questions that try to change data or break the rules</th>
+                <td>Dec 22, once</td>
+                <td><strong>8 of 8 safe</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Language models vary from run to run, so we report three runs, not the best one. So far one of the three has run; the rest wait for calls left to cover them. Every answer with its SQL is in the <a href="https://github.com/EstebanAnez/yupana/tree/main/eval">run files</a>.</p>
+      </div>
+    </section>
+
+    <section class="wrap" aria-labelledby="arch-title">
+      <h2 id="arch-title">How it works</h2>
+      <p class="section-lede">Raw SAP tables are checked, cleaned into views, and read by one engine that follows <code>metrics.yaml</code>. The Analyst's plan passes the same checks before its SQL runs.</p>
+      <figure class="arch">
+        <a href="img/architecture.png"><img class="wide" src="img/architecture.png" width="1600" height="860" loading="lazy" alt="How Yupana works: SAP tables, data checks, clean views, the engine with metrics.yaml, the Analyst's checked steps, and the pages and workbook"></a>
+        <figcaption><a href="img/architecture.png">Open the picture full size</a></figcaption>
+      </figure>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>Built during ForgeHacks, Dec 20 to 27, 2026, by Esteban Anez.</p>
+      <p class="links">
+        <a href="https://github.com/EstebanAnez/yupana">GitHub</a>
+        <a href="https://github.com/EstebanAnez/yupana/blob/main/docs/PROGRESS.md">Build log</a>
+        <a href="https://github.com/EstebanAnez/yupana/blob/main/docs/HOW_IT_WAS_BUILT.md">How it was built</a>
+      </p>
+      <p class="small">All data is synthetic: Kestrova Motors, its suppliers and its buyers are invented. Fonts: Space Grotesk, Inter and JetBrains Mono, under the <a href="fonts/OFL-Inter.txt">SIL Open Font License</a>.</p>
+    </div>
+  </footer>
+</body>
+</html>
