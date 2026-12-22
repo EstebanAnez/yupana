@@ -447,6 +447,8 @@ def spend_and_savings(con, filters: Filters) -> dict:
         "maverick_spend": float(totals["maverick_spend"]["maverick_spend"][0]),
         "paid_above_contract": float(totals["maverick_spend"]["paid_above_contract"][0]),
         "spend_under_management": totals["spend_under_management"]["spend_under_management"][0],
+        "managed_spend": float(totals["spend_under_management"]["managed_spend"][0]),
+        "addressable_spend": float(totals["spend_under_management"]["addressable_spend"][0]),
         "concentration": totals["supplier_concentration"].iloc[0].to_dict() if len(pareto) else {},
         "pareto": pareto,
         "by": {
@@ -503,6 +505,8 @@ def suppliers(con, filters: Filters, weights: Weights) -> dict:
         "suppliers": len(ranked),
         "no_agreement": (len(no_agreement), float(no_agreement["annual_spend"].sum())),
         "expiring": (len(expiring), float(expiring["annual_spend"].sum())),
+        "no_agreement_rows": no_agreement,
+        "expiring_rows": expiring,
         "quadrants": quadrants,
         "sql": {"negotiation_priority": sql, "kraljic_quadrant": quadrants.attrs["sql"]},
     }

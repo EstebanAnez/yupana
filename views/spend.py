@@ -25,6 +25,14 @@ def page() -> None:
 
     with kpis:
         maverick = text.money(spend["maverick_spend"])
+        sql, pareto = spend["sql"], spend["pareto"]
+        by_supplier = pareto[["vendor_name", "spend", "po_lines"]].rename(
+            columns={"vendor_name": "Supplier", "spend": "Spend", "po_lines": "PO lines"}
+        )
+        by_buyer = spend["savings"][["buyer_name", "hard_savings", "cost_avoidance"]].rename(
+            columns={"buyer_name": "Buyer", "hard_savings": "Hard savings",
+                     "cost_avoidance": "Cost avoidance"}
+        )  # fmt: skip
 
         def sparkline(name: str) -> dict:
             points = spend["trends"][name]
@@ -39,7 +47,13 @@ def page() -> None:
                     "source": "spend",
                 }
                 | parts.note(text.count(len(spend["pareto"]), "supplier"))
-                | sparkline("spend"),
+                | sparkline("spend")
+                | parts.how(
+                    f"{text.count(len(pareto), 'supplier')}, {int(pareto['po_lines'].sum()):,} "
+                    f"PO lines = ${spend['spend']:,.0f}",
+                    by_supplier,
+                    sql["spend"],
+                ),
                 {
                     "label": "Hard savings",
                     "value": text.money(spend["hard_savings"]),
@@ -47,7 +61,12 @@ def page() -> None:
                     "source": "hard_savings",
                 }
                 | parts.note("Lower prices paid")
-                | sparkline("hard_savings"),
+                | sparkline("hard_savings")
+                | parts.how(
+                    f"{text.count(len(by_buyer), 'buyer')} = ${spend['hard_savings']:,.0f}",
+                    by_buyer,
+                    sql["hard_savings"],
+                ),
                 {
                     "label": "Cost avoidance",
                     "value": text.money(spend["cost_avoidance"]),
@@ -55,7 +74,12 @@ def page() -> None:
                     "source": "cost_avoidance",
                 }
                 | parts.note("Increases talked down, not savings")
-                | sparkline("cost_avoidance"),
+                | sparkline("cost_avoidance")
+                | parts.how(
+                    f"{text.count(len(by_buyer), 'buyer')} = ${spend['cost_avoidance']:,.0f}",
+                    by_buyer,
+                    sql["cost_avoidance"],
+                ),
                 {
                     "label": "Spend under management",
                     "value": text.percent(spend["spend_under_management"]),
@@ -63,7 +87,12 @@ def page() -> None:
                     "source": "spend_under_management",
                 }
                 | parts.note(f"{maverick} maverick spend")
-                | sparkline("spend_under_management"),
+                | sparkline("spend_under_management")
+                | parts.how(
+                    f"${spend['managed_spend']:,.0f} ÷ ${spend['addressable_spend']:,.0f} = "
+                    f"{text.percent(spend['spend_under_management'])}",
+                    sql=sql["spend_under_management"],
+                ),
             ]
         )
     if spend["pareto"].empty:

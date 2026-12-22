@@ -24,6 +24,12 @@ def page() -> None:
     health = data.load(queries.data_health, filters)
     score, stake, checks = health["score"], health["stake"], health["checks"]
     review = sum(c["count"] > 0 for c in checks.values())
+    fixes = health["fixes"].assign(check_label=health["fixes"]["check"].map(text.CHECKS))
+    fix_rows = fixes[["check_label", "record", "vendor_name", "issue", "spend"]].rename(
+        columns={"check_label": "Check", "record": "Record", "vendor_name": "Supplier",
+                 "issue": "Issue", "spend": "At stake"}
+    )  # fmt: skip
+    counts = " + ".join(f"{text.CHECKS[n]} {c['count']}" for n, c in checks.items())
 
     with said:
         parts.say(*sentences.data_health(health))
@@ -36,28 +42,45 @@ def page() -> None:
                     "help": parts.definition("data_health_score"),
                     "source": "data_health_score",
                 }
-                | parts.note(f"{score['total_lines']:,} PO lines, 12 months"),
+                | parts.note(f"{score['total_lines']:,} PO lines, 12 months")
+                | parts.how(
+                    f"1 − {score['flagged_lines']:,} ÷ {score['total_lines']:,} = "
+                    f"{text.percent(score['score'])}",
+                    sql=health["sql"]["data_health_score"],
+                ),
                 {
                     "label": "Flagged lines",
                     "value": f"{score['flagged_lines']:,}",
                     "help": "PO lines that fail at least one check, each counted once.",
                     "source": "data_quality_checks · raw views",
                 }
-                | parts.note("Last 12 months"),
+                | parts.note("Last 12 months")
+                | parts.how(
+                    f"{score['flagged_lines']:,} PO lines, each counted once",
+                    fix_rows,
+                    health["sql"]["data_health_score"],
+                ),
                 {
                     "label": "Spend at stake",
                     "value": text.money(stake["spend_at_stake"]),
                     "help": parts.definition("spend_at_stake"),
                     "source": "spend_at_stake",
                 }
-                | parts.note(f"{text.money(stake['expected_spend'])} at expected prices"),
+                | parts.note(f"{text.money(stake['expected_spend'])} at expected prices")
+                | parts.how(
+                    f"${stake['spend_at_stake']:,.0f} as keyed; "
+                    f"${stake['expected_spend']:,.0f} at expected prices",
+                    fix_rows,
+                    health["sql"]["spend_at_stake"],
+                ),
                 {
                     "label": "Checks needing review",
                     "value": f"{review} of {len(checks)}",
                     "help": "A check needs review when it flags at least one record.",
                     "source": "data_quality_checks",
                 }
-                | parts.note("Details below"),
+                | parts.note("Details below")
+                | parts.how(f"{counts}; {review} of {len(checks)} above 0", fix_rows),
             ]
         )
 

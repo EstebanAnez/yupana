@@ -41,6 +41,21 @@ def page() -> None:
             _actions()
     risk = data.load(queries.supply_risk, filters)
     orders = risk["orders"]
+    rows = orders.assign(suppliers=orders["suppliers"].map(", ".join))[
+        ["AUFNR", "product", "GSTRP", "PSMNG", "value_at_risk", "suppliers"]
+    ].rename(
+        columns={
+            "AUFNR": "Order",
+            "product": "Product",
+            "GSTRP": "Starts",
+            "PSMNG": "Units",
+            "value_at_risk": "Value at risk",
+            "suppliers": "Suppliers",
+        }
+    )
+    sql = risk["sql"]["production_order_risk"]
+    names = data.load(queries.options)["vendor"]
+    involved = [text.short_name(names.get(v, v)) for v in risk["suppliers_involved"]]
     with said:
         health = data.load(queries.health_card)["score"]
         parts.say(*sentences.supply_risk(risk, days, health))
@@ -54,28 +69,50 @@ def page() -> None:
                     "help": parts.definition("production_order_risk"),
                     "source": "production_order_risk",
                 }
-                | parts.note(f"of {risk['orders_in_horizon']} orders starting"),
+                | parts.note(f"of {risk['orders_in_horizon']} orders starting")
+                | parts.how(
+                    f"{len(orders)} of {risk['orders_in_horizon']} orders starting in the next "
+                    f"{days} days have a component that is not covered",
+                    rows,
+                    sql,
+                ),
                 {
                     "label": "Value at risk",
                     "value": text.money(risk["value_at_risk"]),
                     "help": "Units on at risk orders times the product's standard cost.",
                     "source": "AFKO.PSMNG × STD_COST",
                 }
-                | parts.note("At standard cost"),
+                | parts.note("At standard cost")
+                | parts.how(
+                    f"{int(orders['PSMNG'].sum()):,} units on {len(orders)} orders × standard "
+                    f"cost = ${risk['value_at_risk']:,.0f}",
+                    rows,
+                    sql,
+                ),
                 {
                     "label": "Short components",
                     "value": risk["short_components"],
                     "help": "Parts that stock and purchase orders do not cover in time.",
                     "source": "RESB · MARD · EKET",
                 }
-                | parts.note("Stock and open POs are not enough"),
+                | parts.note("Stock and open POs are not enough")
+                | parts.how(
+                    f"{risk['short_components']} components where stock + open POs due in time "
+                    "< need",
+                    sql=sql,
+                ),
                 {
                     "label": "Suppliers involved",
                     "value": len(risk["suppliers_involved"]),
                     "help": "Suppliers of the short components.",
                     "source": "production_order_risk · LFA1",
                 }
-                | parts.note(f"of {risk['active_suppliers']} active suppliers"),
+                | parts.note(f"of {risk['active_suppliers']} active suppliers")
+                | parts.how(
+                    f"{len(involved)} of {risk['active_suppliers']} active suppliers: "
+                    + ", ".join(involved),
+                    sql=sql,
+                ),
             ]
         )
     whatif.section(filters)

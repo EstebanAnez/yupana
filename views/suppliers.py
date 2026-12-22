@@ -54,6 +54,23 @@ def _kpis(result: dict) -> None:
     missing, missing_spend = result["no_agreement"]
     expiring, expiring_spend = result["expiring"]
     first = ranked.iloc[0] if len(ranked) else None
+    sql = result["sql"]
+    points = ""
+    if first is not None:
+        parts_of = [c for c in ranked.columns if c.startswith("points_")]
+        points = " + ".join(f"{first[c]:.1f}" for c in parts_of) + f" = {first['score']:.1f} points"
+    agreements = result["no_agreement_rows"][["vendor_name", "annual_spend"]].rename(
+        columns={"vendor_name": "Supplier", "annual_spend": "Spend, 12 months"}
+    )
+    ending = result["expiring_rows"][["vendor_name", "days_left", "annual_spend"]].rename(
+        columns={"vendor_name": "Supplier", "days_left": "Days left",
+                 "annual_spend": "Spend, 12 months"}
+    )  # fmt: skip
+    categories = quadrants[["category_name", "quadrant", "profit_impact", "supply_risk"]].rename(
+        columns={"category_name": "Category", "quadrant": "Quadrant",
+                 "profit_impact": "Profit impact", "supply_risk": "Supply risk"}
+    )  # fmt: skip
+    medians = quadrants.iloc[0] if len(quadrants) else None
     parts.kpi_row(
         [
             {
@@ -62,9 +79,8 @@ def _kpis(result: dict) -> None:
                 "help": parts.definition("negotiation_priority"),
                 "source": "negotiation_priority",
             }
-            | parts.note(
-                "No supplier matches" if first is None else f"{first['score']:.1f} points"
-            ),
+            | parts.note("No supplier matches" if first is None else f"{first['score']:.1f} points")
+            | (parts.how(points, sql=sql["negotiation_priority"]) if points else {}),
             {
                 "label": "Suppliers without agreement",
                 "value": f"{missing}",
@@ -72,14 +88,26 @@ def _kpis(result: dict) -> None:
                 "maintenance and IT.",
                 "source": "contract_status · EINA",
             }
-            | parts.note(f"{text.money(missing_spend)} spend in 12 months"),
+            | parts.note(f"{text.money(missing_spend)} spend in 12 months")
+            | parts.how(
+                f"{missing} suppliers with no contract and no info record; "
+                f"${missing_spend:,.0f} spend",
+                agreements,
+                sql["negotiation_priority"],
+            ),
             {
                 "label": "Contracts ending in 90 days",
                 "value": f"{expiring}",
                 "help": parts.definition("contract_status"),
                 "source": "contract_status",
             }
-            | parts.note(f"{text.money(expiring_spend)} spend in 12 months"),
+            | parts.note(f"{text.money(expiring_spend)} spend in 12 months")
+            | parts.how(
+                f"{expiring} suppliers with a contract ending in 90 days; "
+                f"${expiring_spend:,.0f} spend",
+                ending,
+                sql["negotiation_priority"],
+            ),
             {
                 "label": "Strategic categories",
                 "value": f"{len(strategic)} of {len(quadrants)}",
@@ -88,6 +116,17 @@ def _kpis(result: dict) -> None:
             }
             | parts.note(
                 f"{text.percent(strategic['profit_impact'].sum(), 0)} of addressable spend"
+            )
+            | (
+                parts.how(
+                    f"{len(strategic)} of {len(quadrants)} categories above both medians: "
+                    f"profit impact {text.percent(medians['profit_impact_median'])}, "
+                    f"supply risk {medians['supply_risk_median']:.2f}",
+                    categories,
+                    sql["kraljic_quadrant"],
+                )
+                if medians is not None
+                else {}
             ),
         ]
     )

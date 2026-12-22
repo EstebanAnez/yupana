@@ -29,8 +29,20 @@ def show() -> None:
         "supplier": ("Supplier", _supplier),
         "brief": ("Negotiation brief", _brief),
         "record": ("Flagged record", _record),
+        "rows": ("Rows behind the number", _rows),
     }[kind]
     st.dialog(title, position="right", width=640)(body)(*arguments)
+
+
+def _rows(slug: str) -> None:
+    """The rows behind a KPI, as its "ƒx how?" popover left them for this session."""
+    label, rows = st.session_state.get("yp_rows", {}).get(slug, ("", None))
+    if rows is None:
+        st.info("Open the number's ƒx how? again to see its rows.", icon=":material/info:")
+        return
+    st.markdown(f"### {text.md(label)}")
+    st.caption(text.count(len(rows), "row"))
+    st.dataframe(rows, hide_index=True, height=min(420, 38 + 35 * len(rows)))
 
 
 def _go(*target) -> None:

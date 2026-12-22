@@ -70,13 +70,55 @@ def next_page(label: str, page: str, key: str) -> None:
         st.switch_page(page)
 
 
+def _entry(source: str) -> dict:
+    """The metrics.yaml entry a KPI's source names, or nothing when it names tables."""
+    document = definitions()
+    return document["metrics"].get(source) or document["data_quality_checks"].get(source) or {}
+
+
+def how(math: str, rows: pd.DataFrame | None = None, sql: str = "") -> dict:
+    """The "ƒx how?" popover of a KPI (POLISH.md 5.1): the arithmetic with the engine's values,
+    the rows behind the number with plain column names, and the SQL that ran. The formula and the
+    input tables come from metrics.yaml through the KPI's source."""
+    return {"how": {"math": math, "rows": rows, "sql": sql}}
+
+
+def _how(kpi: dict, source: str, found: dict) -> None:
+    label = str(kpi["label"])
+    entry = _entry(source)
+    formula = entry.get("formula") or entry.get("rule") or kpi.get("help") or ""
+    tables = entry.get("tables") or []
+    rows, slug = found["rows"], re.sub(r"\W+", "_", label.lower())
+    with st.popover("ƒx how?", type="tertiary", key=f"yp_how_{slug}"):
+        st.markdown(f"**{text.md(label)} · how it's calculated**")
+        st.html(f'<div class="yp-how">{brand.e(" ".join(formula.split()))}'
+                f"<b>= {brand.e(found['math'])}</b></div>")  # fmt: skip
+        inputs = ", ".join(tables) or source
+        if rows is not None:
+            inputs += f" · {text.count(len(rows), 'row')}"
+        st.caption(f"Inputs: {inputs}")
+        if rows is not None and len(rows):
+            st.session_state.setdefault("yp_rows", {})[slug] = (label, rows)
+            st.button(f"Open the {text.count(len(rows), 'row')}", key=f"yp_how_rows_{slug}",
+                      on_click=_open_rows, args=(slug,))  # fmt: skip
+        if found["sql"]:
+            st.caption("Copy SQL with the icon at the top right of the query.")
+            st.code(found["sql"], language="sql", height=140)
+
+
+def _open_rows(slug: str) -> None:
+    st.session_state["drawer"] = ("rows", slug)
+
+
 def kpi_row(kpis: Sequence[dict]) -> None:
     """At most four cards, the most important first. Each dict goes to st.metric, except "note"
-    (a gray line of context) and "source" (the definition or tables, in mono) shown under it."""
+    (a gray line of context), "source" (the definition or tables, in mono) shown under it, and
+    "how" (see how())."""
     counted = st.session_state.setdefault("yp_counted", set())
     for index, (column, kpi) in enumerate(zip(st.columns(4), kpis, strict=False)):
         kpi = dict(kpi)
         words, source = kpi.pop("note", ""), kpi.pop("source", "")
+        found = kpi.pop("how", None)
         key = "yp_kpi_" + re.sub(r"\W+", "_", str(kpi["label"]).lower()) if index == 0 else None
         with column, st.container(border=True, height="stretch", gap="xxsmall", key=key):
             if key and kpi["label"] not in counted:  # the headline counts up once per visit
@@ -88,6 +130,8 @@ def kpi_row(kpis: Sequence[dict]) -> None:
             lines += f'<div class="yp-mono">{brand.e(source)}</div>' if source else ""
             if lines:
                 st.html(lines)
+            if found:
+                _how(kpi, source, found)
 
 
 def note(words: str) -> dict:

@@ -67,6 +67,11 @@ def tour_step(number: int) -> Callable[[Page], None]:
     return walk
 
 
+def open_value_at_risk_how(page: Page) -> None:
+    page.get_by_role("button", name="ƒx how?").nth(1).click()  # Value at risk
+    page.get_by_text("Value at risk · how it's calculated").wait_for()
+
+
 # Picture -> (address, what to do before taking it).
 PICTURES: dict[str, tuple[str, Callable[[Page], None] | None]] = {
     "data_health": ("/", None),
@@ -75,6 +80,7 @@ PICTURES: dict[str, tuple[str, Callable[[Page], None] | None]] = {
     # The radar supplier ships 10 days later and its first open PO is expedited to Dec 29, at the
     # prefilled quote. The app computes everything else.
     "what_if": ("/supply-risk?scenario=d100633.10~e4500002911.10.20261229.12800", None),
+    "kpi_popover": ("/supply-risk", open_value_at_risk_how),
     "analyst": ("/analyst", None),
     "analyst_answer": ("/analyst", ask_demo_question),
     "sheets_dialog": ("/analyst", hand_off),

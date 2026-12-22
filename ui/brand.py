@@ -78,6 +78,9 @@ CSS = f"""
 .yp-merge {{display: flex; align-items: center; gap: 22px}}
 .st-key-merge {{background: {INDIGO_50}}}
 .yp-kpi-note {{color: #55585B; font-size: 14px; margin-top: -4px}}
+.yp-how {{font-family: {MONO}, monospace; font-size: 12.5px; line-height: 20px;
+  background: {INDIGO_50}; border-radius: 8px; padding: 10px 12px; color: {NIGHT}}}
+.yp-how b {{display: block; margin-top: 4px; font-weight: 600}}
 .yp-merge svg {{flex: none}}
 .yp-bubble {{margin-left: auto; width: fit-content; max-width: 75%; background: {INDIGO};
   color: #FFFFFF; border-radius: 14px 14px 4px 14px; padding: 10px 18px; font-size: 15px}}
