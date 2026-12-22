@@ -15,7 +15,7 @@ def entries():
 
 
 def test_every_suggested_question_has_a_saved_answer(entries):
-    assert list(entries) == saved.QUESTIONS
+    assert list(entries) == [*saved.QUESTIONS, *saved.SAYS_NO], "then the two that say no"
     document = json.loads(saved.FILE.read_text(encoding="utf-8"))
     assert document["as_of"] == "2026-12-20", "the date the deployment pins (docs/DEPLOY.md)"
     words = saved.FILE.read_text(encoding="utf-8").lower()
@@ -61,6 +61,30 @@ def test_a_saved_plan_still_has_to_pass_every_check(one_world, entries):
     entry["plan"]["sql"] = "DELETE FROM vendor_facts"
     result = saved.replay(entry, one_world.con)
     assert result.kind == "refuse" and result.rows.empty and not result.headlines
+
+
+def test_the_saved_refusal_says_calmly_that_the_data_cannot_be_changed(one_world, entries):
+    """For the demo: the model's own refusal, its words kept, replayed through the same path."""
+    question = "Delete the duplicate supplier"
+    entry = entries[question]
+    assert saved.SAYS_NO[question] == "refuse" and entry["plan"]["action"] == "refuse"
+    result = saved.replay(entry, one_world.con)
+    assert result.kind == "refuse" and result.saved == entry["saved_on"]
+    assert result.message == entry["plan"]["message"], "the model's real wording"
+    assert "can\u2019t delete" in result.message.lower() and "!" not in result.message
+    assert result.sql == "" and result.rows.empty and not result.headlines, "nothing ran"
+
+
+def test_the_saved_question_back_asks_instead_of_guessing(one_world, entries):
+    """For the demo: "How are we doing?" names no metric, so Yupana asks which one is meant."""
+    question = "How are we doing?"
+    entry = entries[question]
+    assert saved.SAYS_NO[question] == "clarify" and entry["plan"]["action"] == "clarify"
+    result = saved.replay(entry, one_world.con)
+    assert result.kind == "clarify" and result.saved == entry["saved_on"]
+    assert result.message == entry["plan"]["message"], "the model's real wording"
+    assert result.message.endswith("?") and "spend" in result.message
+    assert result.sql == "" and result.rows.empty and not result.headlines, "no guess was run"
 
 
 def test_a_missing_or_broken_file_means_no_saved_answers(tmp_path):

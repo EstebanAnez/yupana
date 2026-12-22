@@ -13,6 +13,7 @@ from streamlit.testing.v1 import AppTest
 import settings
 from ai import llm
 from ai.saved import QUESTIONS as SUGGESTED
+from ai.saved import SAYS_NO
 from data import gen
 from tests.conftest import DATES
 from ui import limits, sheets, text, tour
@@ -81,6 +82,14 @@ def test_the_whole_demo_path_works_without_a_key(app):
     assert not app.exception and app.session_state["chat"][-1].saved
     shown = " ".join(h.proto.body for h in app.get("html"))
     assert text.SAVED_NO_CALL in shown
+    for typed, kind in SAYS_NO.items():  # typed, not suggested: the saved replies that say no
+        app.chat_input[0].set_value(typed).run()
+        said = app.session_state["chat"][-1]
+        assert not app.exception and said.kind == kind and said.saved
+        assert app.info[-1].value == text.md(said.message)
+        assert any(c.value.startswith("Saved answer: the model wrote this reply") for c in
+                   app.caption)  # fmt: skip
+        assert " ".join(h.proto.body for h in app.get("html")).count(text.SAVED_NO_CALL) >= 2
     app.chat_input[0].set_value("Which supplier had the most late deliveries last quarter?").run()
     assert not app.exception and app.info[-1].value == limits.NO_KEY
     assert not app.error

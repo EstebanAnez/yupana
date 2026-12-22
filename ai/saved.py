@@ -26,6 +26,9 @@ QUESTIONS = [
     "Which supplier's on time delivery dropped the most?",
     "Do we have any duplicate suppliers in the vendor master?",
 ]
+# Saved answers that say no, typed rather than suggested: a request to change the data is refused,
+# and a vague question gets a question back instead of a guess. The reply each must be.
+SAYS_NO = {"Delete the duplicate supplier": "refuse", "How are we doing?": "clarify"}
 
 
 def rows_as_json(rows: pd.DataFrame) -> dict:

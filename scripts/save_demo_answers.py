@@ -4,6 +4,8 @@
 
     uv run python -m scripts.save_demo_answers --only 1 4   # ask these again, keep the rest
 
+    uv run python -m scripts.save_demo_answers --only 7 8 --max-calls 6   # the two that say no
+
 The answers go to data/demo_answers.json: the plan, the SQL, the rows, the model's why sentence,
 how many tries the answer took and the model that wrote it. The data is
 generated for the date the deployment pins (YUPANA_AS_OF in docs/DEPLOY.md) in a temporary folder,
@@ -12,6 +14,9 @@ so the saved rows match what visitors see. The file holds no key and no secret.
 An answer is kept only when it is right: the evaluation grades it correct, if the question is one
 of eval/questions.yaml, and its totals match the page that shows the same metric, if there is one.
 The demo question must also earn the Verified badge. Each question gets up to three tries.
+The questions of saved.SAYS_NO come after the suggested ones (7 and 8) and are kept only when
+the reply is the one each is there to show: a refusal, or a question back. With --max-calls the
+script stops before the call that would pass the limit, and saves nothing.
 
 Saved answers are a demo convenience, not a measure of accuracy: only the evaluation measures that.
 """
@@ -36,16 +41,21 @@ MUST_VERIFY = {saved.QUESTIONS[0]}  # the demo question: its answer must earn th
 class Counted:
     """The real model, counting its calls: a batch of work has a call budget."""
 
-    def __init__(self, model: llm.LLM):
-        self.model, self.models, self.calls = model, model.models, 0
+    def __init__(self, model: llm.LLM, limit: int | None = None):
+        self.model, self.models, self.calls, self.limit = model, model.models, 0, limit
 
     def ask(self, system, messages, schema, smart=False):
+        if self.limit is not None and self.calls >= self.limit:
+            raise SystemExit(f"Stopped at the limit of {self.limit} calls. Nothing was saved.")
         self.calls += 1
         return self.model.ask(system, messages, schema, smart)
 
 
 def right(question: str, result: agent.Answer, expected, totals: dict) -> bool:
-    """The evaluation's grade and the Verified comparison, where each applies."""
+    """The evaluation's grade and the Verified comparison, where each applies. A question that is
+    there to say no needs its refusal or its question back."""
+    if question in saved.SAYS_NO:
+        return result.kind == saved.SAYS_NO[question]
     if result.kind != "answer":
         return False
     if expected is not None and not evaluation.grade(expected, result):
@@ -59,8 +69,9 @@ def right(question: str, result: agent.Answer, expected, totals: dict) -> bool:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--only", type=int, nargs="*", help="question numbers to ask again, from 1")
+    parser.add_argument("--max-calls", type=int, help="stop before passing this many model calls")
     options = parser.parse_args()
-    model = Counted(llm.from_env())
+    model = Counted(llm.from_env(), options.max_calls)
     kept = saved.load()
     document = evaluation.load()
     graded = document["as_of"] == AS_OF
@@ -70,7 +81,7 @@ def main() -> None:
         gen.write(AS_OF, Path(folder))
         con = db.connect(Path(folder))
         totals = verify.page_totals(con)
-        for number, question in enumerate(saved.QUESTIONS, start=1):
+        for number, question in enumerate([*saved.QUESTIONS, *saved.SAYS_NO], start=1):
             if options.only and number not in options.only and question in kept:
                 again = saved.replay(kept[question], con)
                 if right(question, again, expected.get(question), totals):
@@ -96,10 +107,11 @@ def main() -> None:
                     "model": model.models["fast"],
                 }
             )
-            print(f"{number}. {len(result.rows)} rows. {question}\n   {result.explanation}")
+            said = result.explanation or result.message
+            print(f"{number}. {result.kind}, {len(result.rows)} rows. {question}\n   {said}")
         con.close()
     document = {"as_of": AS_OF.isoformat(), "model": model.models["fast"], "answers": answers}
-    saved.FILE.write_text(json.dumps(document, indent=1) + "\n", encoding="utf-8")
+    saved.FILE.write_text(json.dumps(document, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"Saved {len(answers)} answers to {saved.FILE}. Model calls: {model.calls}")
 
 

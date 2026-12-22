@@ -156,10 +156,16 @@ def _show(answer: agent.Answer, index: int) -> None:
     elif answer.kind == "limit":
         st.info(answer.message, icon=":material/hourglass_bottom:")
     else:
+        if answer.saved:
+            written = text.day(date.fromisoformat(answer.saved))
+            st.caption(f"Saved answer: the model wrote this reply on {written}. The checks ran "
+                       "again just now.")  # fmt: skip
         icon = ":material/help:" if answer.kind == "clarify" else ":material/chat_info:"
         st.info(text.md(answer.message), icon=icon)
         st.feedback("thumbs", key=f"thumbs_{index}", on_change=_rate,
                     args=(f"thumbs_{index}", index))  # fmt: skip
+        if answer.saved:
+            st.html(brand.spent_line(text.SAVED_NO_CALL))
 
 
 def _checks(answer: agent.Answer, result: verify.Result) -> list[tuple[bool, str]]:

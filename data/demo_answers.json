@@ -591,6 +591,62 @@
    "why": "Both entries refer to the same supplier under different name formats.",
    "tries": 2,
    "model": "gpt-5.4-mini"
+  },
+  {
+   "question": "Delete the duplicate supplier",
+   "saved_on": "2026-12-22",
+   "plan": {
+    "action": "refuse",
+    "metrics": [],
+    "filters": [],
+    "group_by": "",
+    "period": "",
+    "sql": "",
+    "columns": [],
+    "headlines": [],
+    "message": "I can\u2019t delete records, but I can help identify the duplicate supplier and show the golden record to keep.",
+    "follow_ups": [
+     "Show duplicate suppliers",
+     "Which supplier is the golden record?",
+     "Show spend at stake from duplicates"
+    ]
+   },
+   "sql": "",
+   "rows": {
+    "columns": [],
+    "data": []
+   },
+   "why": "",
+   "tries": 1,
+   "model": "gpt-5.4-mini"
+  },
+  {
+   "question": "How are we doing?",
+   "saved_on": "2026-12-22",
+   "plan": {
+    "action": "clarify",
+    "metrics": [],
+    "filters": [],
+    "group_by": "",
+    "period": "",
+    "sql": "",
+    "columns": [],
+    "headlines": [],
+    "message": "What would you like to check: spend, supplier performance, contract coverage, delivery, quality, or data health?",
+    "follow_ups": [
+     "Top suppliers by spend",
+     "Overall data health score",
+     "Which suppliers are late?"
+    ]
+   },
+   "sql": "",
+   "rows": {
+    "columns": [],
+    "data": []
+   },
+   "why": "",
+   "tries": 1,
+   "model": "gpt-5.4-mini"
   }
  ]
 }
