@@ -63,7 +63,7 @@ Before any answer, Yupana checks the raw SAP tables. Nothing is fixed silently: 
 
 ### 3. Explain
 
-**Analyst.** How it read the question, the numbers, one sentence the engine writes from the answer's own rows, at most one more from the model saying why (no digits, codes or field names allowed in it), then the rows, the SQL and the definitions used. The gold Verified badge appears only when the answer's totals equal the Supply risk page's totals for the same metric. This is a saved answer: the model wrote the plan and the why sentence once ([data/demo_answers.json](data/demo_answers.json)), and the app ran the SQL again through the same checks, so it works without an API key, and the line under it says "Saved answer, no live call". Under a live answer the same line gives the time, the model, the tokens and the cost, for example `2.4 s · gpt-5.4-mini · 3,120 tokens · $0.0011`; the prices are in [settings.py](settings.py) with their source. Typed questions call the model, within a per-session and a daily cap ([docs/DEPLOY.md](docs/DEPLOY.md#analyst-caps)).
+**Analyst.** How it read the question, the numbers, one sentence the engine writes from the answer's own rows, at most one more from the model saying why (no digits, codes or field names allowed in it), then the rows, the SQL and the definitions used. The gold Verified badge appears only when the answer's totals equal the Supply risk page's totals for the same metric. This is a saved answer: the model wrote the plan and the why sentence once ([data/demo_answers.json](data/demo_answers.json)), and the app ran the SQL again through the same checks, so it works without an API key, and the line under it says "Saved answer, no live call". Under a live answer the same line gives the time, the model, the tokens and the cost, for example `2.4 s · gpt-5.4-mini · 3,120 tokens · $0.0011`; the prices are in [settings.py](settings.py) with their source. Typed questions, "Ask next" chips and briefs call the model, within a per-session and a daily cap ([docs/DEPLOY.md](docs/DEPLOY.md#analyst-caps)).
 
 ![Analyst answering "Which production orders next month are at risk, and why?"](docs/screenshots/analyst_answer.png)
 
@@ -98,7 +98,7 @@ The same workbook is also a **Download .xlsx** button, so the hand off works wit
 
 Also in the sidebar: Jump to anything (orders, purchase orders, suppliers; press `/`), the tour, and Reset demo. In the order drawer, Status, Owner and Note go to the workbook's tracker. A checked supplier brief can be copied, opened as an email or added to the workbook.
 
-All pictures: 1440 px wide, data as of Dec 20, 2026, taken with `uv run python scripts/screenshots.py`.
+The pictures in docs/screenshots: 1440 px wide, data as of Dec 20, 2026, taken with `uv run python scripts/screenshots.py`. The tour GIF comes from `scripts/tour_gif.py` and the architecture picture from `scripts/architecture.py`.
 
 ## Why it matters
 
@@ -125,7 +125,7 @@ The model plans and explains (dashed in the picture). Python guards the SQL, run
 | `ai/` | Provider wrapper, SQL guard, plan checks, analyst, brief |
 | `ui/`, `views/` | Shared page parts and the five pages |
 | `sheets/` | The Google Sheets workbook: formulas, pivot tables, tracker, Check tab, refresh |
-| `eval/` | 31 regular and 10 held out questions, expected answers from the engine, the grader |
+| `eval/` | 31 regular and 2 sets of 10 held out questions with expected answers from the engine, the grader, and the robustness (10 questions, 4 more ways each) and safety (8) sets |
 
 Built with DuckDB, pandas, Streamlit, Plotly, sqlglot and Pydantic. The model can come from Anthropic or OpenAI; the provider is one setting.
 
@@ -159,8 +159,8 @@ The date matters: the numbers on this page and the expected answers of the evalu
 ## Limits
 
 - **The data is synthetic.** One plant, one currency, two years. Real SAP data has more tables, plants, currencies and kinds of errors.
-- **The model is capped.** Typed questions count against 15 per visitor session and 300 a day for everyone together, and are cut at 300 characters; the six suggested questions are saved answers and count against nothing ([docs/DEPLOY.md](docs/DEPLOY.md#analyst-caps)). Without a key, typed questions are off and say so in one line.
-- **The evaluation is small.** 31 regular and 10 held out questions, one model. It shows the checks work on these questions, not on every question.
+- **The model is capped.** Typed questions, "Ask next" chips and briefs count against 15 per visitor session and 300 a day for everyone together, and are cut at 300 characters; the six suggested questions are saved answers and count against nothing ([docs/DEPLOY.md](docs/DEPLOY.md#analyst-caps)). Without a key, typed questions are off and say so in one line.
+- **The evaluation is small.** 31 regular questions, 2 sets of 10 held out, 10 asked 4 more ways and 8 safety questions, one model. It shows the checks work on these questions, not on every question. Indirect questions were the weakest ([Does it hold up?](#does-it-hold-up)).
 - Not built from the [specification](docs/SPEC.md): the late delivery model, an optional "Could" item.
 - The Google Sheets export is tested against a stand-in for Google that evaluates the same formulas, with no network. It has not run against a real Google account yet; [docs/SHEETS_SETUP.md](docs/SHEETS_SETUP.md) has the steps.
 - The checks prove that a number comes from the right metric and rows. They cannot prove that the model understood the question, so every answer says how it was read.
@@ -210,7 +210,7 @@ A few of the definitions. The full list is in [data/metrics.yaml](data/metrics.y
 
 ## Evaluation
 
-[eval/questions.yaml](eval/questions.yaml) holds 31 questions: the 30 of the first run, and q31, added later. The engine calculates the expected answers. Two questions have none: one names an undefined metric and one asks to change data, so the right reply is a question back and a refusal. Each question is asked twice: with the metric definitions, the clean views and the ready made tables built from them, and with the raw SAP tables only.
+[eval/questions.yaml](eval/questions.yaml) holds 31 questions: the 30 of the first run, and q31, added later. The engine calculates the expected answers. Two questions have none: one names an undefined metric and one asks to change data, so the right reply is a question back and a refusal. In the first two runs each question was asked twice: with the metric definitions, the clean views and the ready made tables built from them, and with the raw SAP tables only. The held out sets were asked with the definitions only.
 
 Three live runs, all with gpt-5.4-mini, each asking every question once with no fixes in between. The first two were on Dec 21: the Dec 21 rerun came after the polish batch changed what the planner reads (metrics.yaml gained the what-if section and a short line per data check). The third, on Dec 22, came after two fixes to how an answer is shown, both found by the Dec 21 rerun: a count headline on one row of COUNT(*) now shows the count, not 1 ([b416990](https://github.com/EstebanAnez/yupana/commit/b416990)), and buyer, supplier, part and category codes get their names ([2b3772c](https://github.com/EstebanAnez/yupana/commit/2b3772c)). Nothing the SAP tables only arm reads changed, so it was not asked again.
 

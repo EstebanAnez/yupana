@@ -240,10 +240,28 @@ def test_the_answer_of_step_3_carries_the_steps_next_where_the_page_lands(app):
     assert [b.label for b in under] == ["Next: hand off"] and app.session_state["tour"] == 3
     under[0].click().run()
     assert not app.exception and app.session_state["tour"] == 4
-    assert not any(b.key == "tour_answer_next" for b in app.button), "only at step 3"
+    assert not any(b.key == "tour_answer_next" for b in app.button), "no Sheets: step 4 is a brief"
     click(app, "Skip tour")
     app.switch_page("views/analyst.py").run()
     assert app.session_state["chat"] and not any(b.key == "tour_answer_next" for b in app.button)
+
+
+def test_with_sheets_step_4_stays_on_the_analyst_and_its_finish_is_under_the_answer(
+    app, monkeypatch
+):
+    """Found by the review: step 4 opened on the same Analyst page, still scrolled to the
+    answer, so the card's Finish and Send to Sheets were out of view at both widths."""
+    monkeypatch.setattr(sheets_client, "missing", lambda: "")
+    app.query_params["tour"] = "1"
+    app.run()
+    for label in ("Next: what breaks", "Next: ask why", "Next: hand off"):
+        click(app, label)
+    assert app.session_state["tour"] == 4
+    under = {b.key: b.label for b in app.button if b.key.startswith("tour_answer_")}
+    assert under == {"tour_answer_send": "Send to Sheets", "tour_answer_next": "Finish tour"}
+    next(b for b in app.button if b.key == "tour_answer_next").click().run()
+    assert not app.exception and "tour" not in app.session_state
+    assert any("Tour done" in t.value for t in app.toast)
 
 
 # ------------------------------------------------------------------ first visit banner

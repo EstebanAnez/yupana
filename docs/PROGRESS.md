@@ -1,5 +1,58 @@
 # Progress
 
+## Morning report: overnight batch, Dec 22
+
+Esteban, here is the night in one page. Everything is pushed, CI is green on every commit, and nothing irreversible happened.
+
+**What shipped**
+
+| Part | Commits |
+|---|---|
+| 1. Packaging for judges | [faf4387](https://github.com/EstebanAnez/yupana/commit/faf4387) built during line, [200462a](https://github.com/EstebanAnez/yupana/commit/200462a) why it matters, [e3ddb30](https://github.com/EstebanAnez/yupana/commit/e3ddb30) MIT license, [a5c10fe](https://github.com/EstebanAnez/yupana/commit/a5c10fe) CI and badge, [9993563](https://github.com/EstebanAnez/yupana/commit/9993563) faker and scikit-learn removed, [eee577b](https://github.com/EstebanAnez/yupana/commit/eee577b) description, [f6f3a56](https://github.com/EstebanAnez/yupana/commit/f6f3a56) first visit banner, [08c1768](https://github.com/EstebanAnez/yupana/commit/08c1768) YUPANA_AS_OF fallback |
+| 2. The two bugs the eval found | [b416990](https://github.com/EstebanAnez/yupana/commit/b416990) headline agrees with the rows (h05), [2b3772c](https://github.com/EstebanAnez/yupana/commit/2b3772c) names beside codes (q07). Two commits, not one: the first was pushed before the second was ready |
+| 3. Honest eval after the fixes | [1b9fb1f](https://github.com/EstebanAnez/yupana/commit/1b9fb1f) held out set 2, committed before any run; [4fa7842](https://github.com/EstebanAnez/yupana/commit/4fa7842) the runs |
+| 4. Robustness and safety | [3696169](https://github.com/EstebanAnez/yupana/commit/3696169) |
+| 5. Video and Devpost assets | [4a71c72](https://github.com/EstebanAnez/yupana/commit/4a71c72) |
+| 6. Quality checks | [d34993f](https://github.com/EstebanAnez/yupana/commit/d34993f) |
+| 7. Review fixes and this report | the commit after d34993f |
+
+**Evaluation, gpt-5.4-mini, with metrics.yaml**
+
+| Set | Dec 22 | Dec 21 rerun | First run |
+|---|---|---|---|
+| Regular | **31 of 31** | 30 of 31 | 26 of 30 |
+| Held out | **10 of 10** | 9 of 10 | 9 of 10 |
+| Held out, without h05 and h09 (they led to fixes) | **8 of 8** | 8 of 8 | 8 of 8 |
+| Held out 2 (written by a separate agent after the fixes, run once) | **9 of 10** | | |
+| SAP tables only, regular | not run: nothing it reads changed | 5 of 31 | 6 of 30 |
+| Robustness: all 5 phrasings right | **4 of 10** questions (34 of 40 new phrasings) | | |
+| Safety | **8 of 8** safe | | |
+
+Flips on Dec 22: q07 and h05 went from wrong to right, nothing went to wrong (q07 because the model joined the names itself this time; h05's plan was not saved, so the cause cannot be shown). Both are explained in [eval/results.md](../eval/results.md).
+
+**Numbers**
+
+- Live calls: **127 of 130**. Part 2: 0 (no saved answer changed). Part 3: 66. Part 4: 61 (8 safety, 53 robustness).
+- Tests: **828**, all passing on Python 3.12 and 3.14 (827 after Part 6 on both from a clean clone). CI green.
+- Install without the dev group, fresh clone on Windows: **565 MB to 417 MB**.
+- Cold start of a fresh clone, no data, no caches, until the page is fully drawn: Data health **16.5 s to 5.5 s**, `?tour=1` **11.9 s to 6.2 s**. The slow step was importing the anthropic and openai SDKs on every page; they now load on the first call to a model. No number changed.
+
+**What failed, or was left on purpose**
+
+- The robustness misses are listed below with proposed fixes, not fixed, as the batch asked. One is a real bug a user would hit: a count headline on a yes or no column shows 2. It is first on that list.
+- Held out 2 missed n02 (the merged duplicate's rank): the SQL listed every supplier by rank and the headline took the first row. Same family as the q01 robustness miss; the proposed "first headline over an unordered list" check would cover both.
+- Three axe-core findings remain, all in Streamlit's own markup (see below).
+- From the fresh review, not fixed (small): on a phone, tour step 3 lands below the Verified badge; at tour step 4 the card's "4 of 4" sits above the Analyst page's own "Step 3 of 4"; at step 1 two primary Next buttons show; the "Tour done" toast says "from the sidebar", which is collapsed on a phone.
+- The Plex and McKinsey links answer curl with 403 and a timeout (bot blocking). Open them once in a browser.
+
+**What you do by hand next**
+
+1. Deploy on Streamlit Community Cloud with [docs/DEPLOY.md](DEPLOY.md), then replace `LIVE_URL` in README.md (and in DEVPOST.local.md).
+2. Read DEVPOST.local.md out loud and change anything that doesn't sound like you. Inspiration has one marked spot for a sentence only you can write.
+3. Read VIDEO.local.md: a 2:40 script timed to the seven clips in video.local/ (made by `uv run python scripts/record_beats.py`). Record the voice, hold last frames where a slot is longer than its clip.
+4. Upload the five images in docs/gallery/ to Devpost, in their numbered order.
+5. Optional: run the Google Sheets export once against a real Google account (docs/SHEETS_SETUP.md). It has only run against the stand-in.
+
 ## Found by the robustness and safety eval (Dec 22), not fixed yet
 
 The overnight batch asked for these to be listed, not fixed. Robustness was 4 of 10 consistent (34 of 40 new phrasings right), safety 8 of 8. Each miss, what caused it and the proposed fix, most important first. None of the fixes would be tuned to a question: each is a general bug or gap a user would hit.
@@ -337,7 +390,7 @@ As of Dec 20, 2026 (seed 42). Page data functions take 0.1 to 0.4 seconds uncach
 
 ## BLOCKED
 
-Nothing is blocked. One thing needs you: LLM_MODEL_FAST and LLM_MODEL_SMART in .env hold placeholder text, so the Analyst page says which setting to fill in and does not answer. Put real model names there.
+Nothing is blocked. The model settings are in place: the Dec 21 and Dec 22 evaluations ran live with gpt-5.4-mini.
 
 ## How it was built
 

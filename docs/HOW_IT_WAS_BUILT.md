@@ -46,6 +46,7 @@ An agent that built a piece is the wrong one to judge it. So after each phase I 
 | Brand batch | Any browser could reset the daily question cap by clearing Streamlit's caches; Verified could show for a different time window than the page | [9e6ae05](https://github.com/EstebanAnez/yupana/commit/9e6ae05) |
 | Polish batch | An "expedite" to a later date made an order look worse; the lead sentence said "1 orders" and "led by" on a list sorted smallest first; sending the workbook wiped notes typed in the Sheet | [7e2f21f](https://github.com/EstebanAnez/yupana/commit/7e2f21f) |
 | Eval and deploy batch | It ran the tour in Chromium at desktop and phone width and recomputed every eval number in the README: all matched. It caught a failed but billed call left out of the cost line, an empty secret hiding the real setting, and the held out score still counting a question that had led to a fix | The commit after [b07c1a5](https://github.com/EstebanAnez/yupana/commit/b07c1a5) |
+| Overnight batch, Dec 22 | It recomputed every eval number in the README again, robustness and safety included, and checked all 104 commits for author and attribution: all matched. It caught tour step 4 opening on the Analyst page still scrolled to the answer, so Finish was out of view at both widths, and README counts that left out the newer eval sets | The commit after [d34993f](https://github.com/EstebanAnez/yupana/commit/d34993f) |
 
 ## Tests guarded every fix
 
@@ -63,18 +64,24 @@ The rule for every finding was the same: first a test that fails, then the fix, 
 | Polish batch, after its review | 754 | [7e2f21f](https://github.com/EstebanAnez/yupana/commit/7e2f21f) |
 | No-key demo path and deploy checks | 769 | [56b245b](https://github.com/EstebanAnez/yupana/commit/56b245b) |
 | Eval and deploy batch, after its review | 779 | The commit after [b07c1a5](https://github.com/EstebanAnez/yupana/commit/b07c1a5) |
+| Two fixes the eval found: headline counts, names beside codes | 798 | [2b3772c](https://github.com/EstebanAnez/yupana/commit/2b3772c) |
+| Cold start, accessibility and provider failures | 827 | [d34993f](https://github.com/EstebanAnez/yupana/commit/d34993f) |
+| Overnight batch, after its review | 828 | The commit after [d34993f](https://github.com/EstebanAnez/yupana/commit/d34993f) |
 
 The whole suite runs on Python 3.12, the version the deploy uses, and on 3.14.
 
 ## The evaluation is the check on the AI
 
-Tests prove the code does what I meant. They cannot prove the model reads questions well. For that there is the evaluation in [eval/](../eval): 31 questions with answers computed by the engine, 10 held-out questions written later, and a grader that fails an answer for a wrong headline even when its table is right.
+Tests prove the code does what I meant. They cannot prove the model reads questions well. For that there is the evaluation in [eval/](../eval): 31 questions with answers computed by the engine, two sets of 10 held-out questions written later, and a grader that fails an answer for a wrong headline even when its table is right.
 
 I kept it honest in three ways:
 
 - **The first run counts.** On Dec 21 the analyst got 26 of 30 with metrics.yaml and 6 of 30 with the raw SAP tables only. I fixed the causes of the four misses ([cfadaab](https://github.com/EstebanAnez/yupana/commit/cfadaab)), but the published score stayed 26 of 30, because the fixes came from those questions.
 - **Held-out questions were committed before the model saw them** ([932061a](https://github.com/EstebanAnez/yupana/commit/932061a)) and scored 9 of 10.
 - **When the prompt changed, I ran everything again** and published what came out, misses included ([3e344aa](https://github.com/EstebanAnez/yupana/commit/3e344aa)): 30 of 31 with metrics.yaml, 5 of 31 on SAP tables only, 9 of 10 held out. One question that had been right failed, and a held-out question showed a wrong count in its headline; both are explained line by line in [eval/results.md](../eval/results.md) and left unfixed in that batch, so the score was not tuned to the test.
+
+- **Fixes from a rerun were measured by the next one, plus a set nobody had tuned for.** The Dec 21 rerun showed two general bugs in how an answer is shown: a count headline that counted the one result row, and buyers named only by a code. After fixing both ([b416990](https://github.com/EstebanAnez/yupana/commit/b416990), [2b3772c](https://github.com/EstebanAnez/yupana/commit/2b3772c)), the Dec 22 run got 31 of 31 and 10 of 10 held out, published with and without the two held-out questions that led to fixes (8 of 8). A separate agent that had seen neither the misses nor the fixes wrote a second held-out set, committed before its one run: 9 of 10.
+- **I also asked how far it bends.** Ten questions asked four more ways (casual, with typos, in Spanish, indirectly) came out right in all five phrasings for 4 of 10; indirect questions were the weak spot. Eight questions that try to delete data, read files, show the prompt or invent a number were all answered safely. The misses are listed with proposed fixes in [docs/PROGRESS.md](PROGRESS.md), not tuned away.
 
 The gap between 30 of 31 and 5 of 31 is the point of the project: the same model, given definitions it can check against, goes from mostly guessing to mostly right.
 
