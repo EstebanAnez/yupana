@@ -92,3 +92,15 @@ def test_page_sentences_come_from_the_engine(one_world):
     )
     none = {**risk, "orders": risk["orders"].iloc[:0]}
     assert sentences.supply_risk(none, 30, 0.965)[0].startswith("No orders")
+
+
+def test_kpi_cards_wrap_their_labels_and_shrink_their_values_instead_of_cutting_them():
+    """At about 1,000 pixels the cards read "Health sc..." and "$55...": checked in Chromium at
+    900, 1024, 1280 and 1440 pixels with these rules, nothing is cut off."""
+    css = " ".join(brand.CSS.split())
+    assert '[data-testid="stColumn"] [data-testid="stMetric"] {container-type: inline-size}' in css
+    label = css.split('[data-testid="stColumn"] [data-testid="stMetricLabel"] * {')[1].split("}")[0]
+    assert "white-space: normal" in label and "text-overflow: clip" in label
+    assert "font-size: min(2.25rem, 23cqi)" in css, "the value shrinks with its card, to 36px"
+    assert "overflow-wrap: anywhere" in css.split(".yp-mono {")[1].split("}")[0]
+    assert "flex-wrap: wrap" in css.split(".yp-card-top {")[1].split("}")[0], "chip under the name"

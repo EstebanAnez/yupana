@@ -37,7 +37,16 @@ CSS = f"""
 .stMainBlockContainer {{padding: 3.1rem 1rem 3rem}}
 [data-testid="stHeader"] {{background: transparent}}
 [data-testid="stMetricValue"] {{font-family: {HEADING}, sans-serif; font-weight: 600}}
-.yp-mono {{font-family: {MONO}, monospace; font-size: 12px; color: #6A6D70}}
+/* KPI cards in four columns, from 900 to 1440 pixels: a label wraps to a second line instead of
+   "Health sc...", and the value gets smaller with its card instead of "$55..." */
+[data-testid="stColumn"] [data-testid="stMetric"] {{container-type: inline-size}}
+[data-testid="stColumn"] [data-testid="stMetricLabel"],
+[data-testid="stColumn"] [data-testid="stMetricLabel"] * {{white-space: normal; overflow: visible;
+  text-overflow: clip; height: auto}}
+[data-testid="stColumn"] [data-testid="stMetricValue"] {{font-size: min(2.25rem, 23cqi)}}
+[data-testid="stColumn"] [data-testid="stMetricValue"] * {{overflow: visible; text-overflow: clip}}
+.yp-mono {{font-family: {MONO}, monospace; font-size: 12px; color: #6A6D70;
+  overflow-wrap: anywhere}}
 .yp-health {{border: 1px solid {INDIGO_100}; border-radius: 10px; padding: 12px 14px;
   background: #FFFFFF; font-size: 13px; color: {NIGHT}}}
 .yp-health-top {{display: flex; justify-content: space-between; font-weight: 600}}
@@ -69,7 +78,8 @@ CSS = f"""
 .yp-counters {{display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0}}
 .yp-counters i {{display: inline-block; width: 11px; height: 11px; border-radius: 50%}}
 .yp-card-name {{font-weight: 600; font-size: 15px; line-height: 20px}}
-.yp-card-top {{display: flex; justify-content: space-between; align-items: flex-start; gap: 8px}}
+.yp-card-top {{display: flex; flex-wrap: wrap; justify-content: space-between;
+  align-items: flex-start; gap: 4px 8px}}
 .yp-card-count {{font-family: {HEADING}, sans-serif; font-size: 22px; font-weight: 600;
   margin-top: 8px}}
 .yp-card-why {{font-size: 13px; color: #4A4D50; line-height: 18px}}
