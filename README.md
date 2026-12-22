@@ -2,23 +2,82 @@
 
 **The supply chain analyst that shows its work.**
 
-Ask your SAP data a question, and check the answer before you trust it.
+Yupana is an AI analyst for SAP supply chain data. It checks the data before it answers and shows the work behind every number.
 
-Yupana is a supply chain analyst for SAP style data: procurement, logistics, production and quality. It checks the data first, finds the production orders that are about to miss a part, traces why, and helps the buyer act. Every number comes from SQL or Python, never from the language model.
+**[Try it in 60 seconds](LIVE_URL?tour=1)**: a guided tour in four steps. It needs no API key.
 
-A [yupana](https://en.wikipedia.org/wiki/Yupana) is the counting board the Incas used for their accounts.
+![The tour in 20 seconds: the data checks, the five orders at risk, a verified answer, and the workbook](docs/tour.gif)
+
+How often the Analyst gives the right answer, graded against answers the engine calculates (gpt-5.4-mini, Dec 21, 2026; [details](#evaluation)):
+
+| Analyst | Questions | Rerun, Dec 21 | First run, Dec 21 |
+|---|---|---|---|
+| With metrics.yaml | The regular set (31 in the rerun, 30 in the first run) | **30 of 31 (97%)** | 26 of 30 (87%) |
+| With metrics.yaml | 10 held out questions | **9 of 10 (90%)** | 9 of 10 (90%) |
+| SAP tables only | The regular set | **5 of 31 (16%)** | 6 of 30 (20%) |
+
+> All data is synthetic. Kestrova Motors, its suppliers and its buyers are invented. A [yupana](https://en.wikipedia.org/wiki/Yupana) is the counting board the Incas used for their accounts.
+
+## What it does
+
+The tour follows the same four steps. Every number comes from SQL or Python, never from the language model.
+
+### 1. Check
+
+Before any answer, Yupana checks the raw SAP tables. Nothing is fixed silently: duplicates are merged and bad fields are left empty, with a flag, as [data/metrics.yaml](data/metrics.yaml) says.
+
+- **One supplier is entered twice.** Its records rank 11th and 13th by spend. Merged, it is number 4 with $45.0M.
+- **12 purchase order lines have a price that is about 100 times too high.** They show $4.47M of spend. At normal prices it is $44.8K.
+
+**Data health.** Four checks on the raw SAP tables, the spend they touch, and a fix list with an owner and a status per record.
+
+![Data health: health score, four failing checks, the duplicate supplier and the fix list](docs/screenshots/data_health.png)
+
+### 2. Find
+
+- **5 of 68 production orders are at risk, worth $11.9M.** The trail leads to a sensor supplier whose deliveries fell from 95% to 70% on time while its lead time rose from 69 to 89 days, without a contract. Two of the orders also wait for harnesses from a supplier with rising defects.
 
 ![Supply risk: five orders at risk, each with its reasons, and the supplier trends behind them](docs/screenshots/supply_risk.png)
 
-> All data is synthetic. Kestrova Motors, its suppliers and its buyers are invented.
+**One order, opened.** The chain from the order to the short part, its supplier and each reason with its number, and the purchase orders on the way.
 
-## The problem
+![Drawer of production order 1000453: order, radar module, Orisento, and three reasons](docs/screenshots/supply_risk_drawer.png)
 
-An analyst at a manufacturer gets questions that cross four departments: "Which builds next month are at risk, and why?" The answer sits in purchase orders, receipts, inspections, stock and production orders. Getting it means days of exports, and the first number is often wrong because the same supplier exists twice or a price was keyed per 100 pieces.
+**What if.** Move a supplier's delay, expedite one purchase order, set a supplier's quality back to normal or add safety stock. The same risk engine runs again on the changed inputs; the data is never edited. Before and after, baseline against scenario bars, two saved scenarios, the scenario in the link and a Scenario tab in the workbook.
 
-A chatbot on top of the database makes this worse. It answers quickly and nobody can tell whether "on time" meant what the business means by it.
+![What if: Orisento ships 10 days later and PO 4500002911 is expedited to Dec 29; three orders are saved](docs/screenshots/what_if.png)
 
-## What it does
+- **Buyers report savings of two kinds.** $4.57M are real price cuts. $8.29M are announced increases that were negotiated down. Yupana never adds the two together.
+
+**Spend and savings.** Agreements that need a decision first, then where the money goes. Hard savings and cost avoidance stay apart.
+
+![Spend and savings: KPIs, agreements that need a decision, Pareto of suppliers, savings by buyer](docs/screenshots/spend.png)
+
+**Suppliers.** Ranked by negotiation priority with the reasons in words, and the approach per category.
+
+![Suppliers: negotiation priority with reasons, and the category matrix](docs/screenshots/suppliers.png)
+
+### 3. Explain
+
+**Analyst.** How it read the question, the numbers, one sentence the engine writes from the answer's own rows, at most one more from the model saying why (no digits, codes or field names allowed in it), then the rows, the SQL and the definitions used. The gold Verified badge appears only when the answer's totals equal the Supply risk page's totals for the same metric. This is a saved answer: the model wrote the plan and the why sentence once ([data/demo_answers.json](data/demo_answers.json)), and the app ran the SQL again through the same checks, so it works without an API key, and the line under it says "Saved answer, no live call". Under a live answer the same line gives the time, the model, the tokens and the cost, for example `2.4 s · gpt-5.4-mini · 3,120 tokens · $0.0011`; the prices are in [settings.py](settings.py) with their source. Typed questions call the model, within a per-session and a daily cap ([docs/DEPLOY.md](docs/DEPLOY.md#analyst-caps)).
+
+![Analyst answering "Which production orders next month are at risk, and why?"](docs/screenshots/analyst_answer.png)
+
+**Explain any number.** Every KPI has a "ƒx how?" with the formula from metrics.yaml, the arithmetic with the engine's own values, the rows behind it and the SQL that ran.
+
+![Value at risk, how it's calculated: 199 units on 5 orders at standard cost](docs/screenshots/kpi_popover.png)
+
+How an answer is checked before it is shown: [Why you can trust an answer](#why-you-can-trust-an-answer).
+
+### 4. Hand off
+
+**Hand off to Sheets.** One click builds the workbook, then reads its Check tab back: every total in the Sheet is a live formula, and the gold Verified cell shows only when all of them equal the engine's.
+
+![Workbook ready: eleven tabs, live formulas, and the Check tab read back as 178 of 178 totals matching](docs/screenshots/sheets_dialog.png)
+
+The same workbook is also a **Download .xlsx** button, so the hand off works without a Google account.
+
+### The pages
 
 | Page | The question it answers |
 |---|---|
@@ -29,45 +88,6 @@ A chatbot on top of the database makes this worse. It answers quickly and nobody
 | **Suppliers** | Who should we talk to first, and what do we say? |
 | **Google Sheets workbook** | The same numbers as live formulas a stakeholder can click: a supplier Scorecard (XLOOKUP, SUMIFS, COUNTIFS), two pivot tables, an open PO tracker built with FILTER, the fix list with status dropdowns, and a Check tab that proves the Sheet matches the engine |
 
-What it finds in the demo data (as of Dec 20, 2026):
-
-- **5 of 68 production orders are at risk, worth $11.9M.** The trail leads to a sensor supplier whose deliveries fell from 95% to 70% on time while its lead time rose from 69 to 89 days, without a contract. Two of the orders also wait for harnesses from a supplier with rising defects.
-- **One supplier is entered twice.** Its records rank 11th and 13th by spend. Merged, it is number 4 with $45.0M.
-- **12 purchase order lines have a price that is about 100 times too high.** They show $4.47M of spend. At normal prices it is $44.8K.
-- **Buyers report savings of two kinds.** $4.57M are real price cuts. $8.29M are announced increases that were negotiated down. Yupana never adds the two together.
-
-**Data health.** Four checks on the raw SAP tables, the spend they touch, and a fix list with an owner and a status per record.
-
-![Data health: health score, four failing checks, the duplicate supplier and the fix list](docs/screenshots/data_health.png)
-
-**One order, opened.** The chain from the order to the short part, its supplier and each reason with its number, and the purchase orders on the way.
-
-![Drawer of production order 1000453: order, radar module, Orisento, and three reasons](docs/screenshots/supply_risk_drawer.png)
-
-**What if.** Move a supplier's delay, expedite one purchase order, set a supplier's quality back to normal or add safety stock. The same risk engine runs again on the changed inputs; the data is never edited. Before and after, baseline against scenario bars, two saved scenarios, the scenario in the link and a Scenario tab in the workbook.
-
-![What if: Orisento ships 10 days later and PO 4500002911 is expedited to Dec 29; three orders are saved](docs/screenshots/what_if.png)
-
-**Explain any number.** Every KPI has a "ƒx how?" with the formula from metrics.yaml, the arithmetic with the engine's own values, the rows behind it and the SQL that ran.
-
-![Value at risk, how it's calculated: 199 units on 5 orders at standard cost](docs/screenshots/kpi_popover.png)
-
-**Analyst.** How it read the question, the numbers, one sentence the engine writes from the answer's own rows, at most one more from the model saying why (no digits, codes or field names allowed in it), then the rows, the SQL and the definitions used. The gold Verified badge appears only when the answer's totals equal the Supply risk page's totals for the same metric. This is a saved answer: the model wrote the plan and the why sentence once ([data/demo_answers.json](data/demo_answers.json)), and the app ran the SQL again through the same checks, so it works without an API key. Typed questions call the model, within a per-session and a daily cap ([docs/DEPLOY.md](docs/DEPLOY.md#analyst-caps)).
-
-![Analyst answering "Which production orders next month are at risk, and why?"](docs/screenshots/analyst_answer.png)
-
-**Hand off to Sheets.** One click builds the workbook, then reads its Check tab back: every total in the Sheet is a live formula, and the gold Verified cell shows only when all of them equal the engine's.
-
-![Workbook ready: eleven tabs, live formulas, and the Check tab read back as 178 of 178 totals matching](docs/screenshots/sheets_dialog.png)
-
-**Spend and savings.** Agreements that need a decision first, then where the money goes. Hard savings and cost avoidance stay apart.
-
-![Spend and savings: KPIs, agreements that need a decision, Pareto of suppliers, savings by buyer](docs/screenshots/spend.png)
-
-**Suppliers.** Ranked by negotiation priority with the reasons in words, and the approach per category.
-
-![Suppliers: negotiation priority with reasons, and the category matrix](docs/screenshots/suppliers.png)
-
 **The 60 second tour.** "Take the 60 second tour" in the sidebar, or `?tour=1` in the link: Check, Find, Explain, Hand off, each with the engine's numbers. It uses the saved answer, so it needs no API key.
 
 ![Tour step 1 of 4: before any answer, Yupana checks the raw SAP data](docs/screenshots/tour_1.png)
@@ -76,40 +96,11 @@ Also in the sidebar: Jump to anything (orders, purchase orders, suppliers; press
 
 All pictures: 1440 px wide, data as of Dec 20, 2026, taken with `uv run python scripts/screenshots.py`.
 
-## Why you can trust an answer
-
-The language model plans, writes one SQL query and explains the result. Python decides whether the answer may be shown.
-
-1. **Definitions first.** [data/metrics.yaml](data/metrics.yaml) defines every metric once. The pages, the SQL and the model all use it. If a question names something that is not defined there, the model is told to ask instead of guessing, and Python refuses a metric name that is not in the file.
-2. **A guard on the SQL.** Only one `SELECT` over known tables gets through, and the database is opened read only as well.
-3. **Checks on the plan.** The query must read the metric from its own table, over the period the answer states. It may not count an order twice, type a number into the result, or add hard savings to cost avoidance. A plan that fails goes back with the reason, at most twice.
-4. **Checks on the words.** If the explanation has a number that is not in the result, the question or the stated period, it is written again or dropped.
-5. **The same idea for the negotiation brief.** Python writes numbered facts, the model writes the brief from them and cites them. Every point must cite a fact, and every number must stand in a fact it cites. Each citation leads to its fact and the rows behind it.
-
 ## Architecture
 
-```mermaid
-flowchart TD
-    gen["data/gen.py<br/>synthetic SAP tables"] --> raw["Raw views<br/>errors included"]
-    raw --> quality["engine/quality.py<br/>four data checks"]
-    quality --> clean["Clean views<br/>duplicates merged, bad fields blank"]
-    yaml["data/metrics.yaml<br/>definitions"] --> engine
-    clean --> engine["engine/<br/>metrics, risk, scores"]
-    engine --> tables["Ready made metric tables"]
-    engine --> pages["Streamlit pages"]
-    quality --> pages
-    yaml --> quality
-    yaml --> analyst["ai/agent.py<br/>analyst"]
-    quality --> tables
-    tables --> analyst
-    clean --> analyst
-    raw -. data errors only .-> analyst
-    engine --> brief["ai/brief.py<br/>negotiation brief"]
-    analyst --> pages
-    brief --> pages
-    engine --> sheets["sheets/export.py<br/>Google Sheets workbook"]
-    sheets -. Check tab .-> verify["sheets/verify.py"]
-```
+![How Yupana works: SAP tables, data checks, clean views, the engine with metrics.yaml, the Analyst's checked steps, and the pages and workbook](docs/architecture.png)
+
+The model plans and explains (dashed in the picture). Python guards the SQL, runs it, checks every number and decides whether the Verified badge shows. Made with `uv run python scripts/architecture.py`; [docs/architecture.svg](docs/architecture.svg) is the same picture as a vector.
 
 | Folder | What is in it |
 |---|---|
@@ -121,6 +112,61 @@ flowchart TD
 | `eval/` | 31 regular and 10 held out questions, expected answers from the engine, the grader |
 
 Built with DuckDB, pandas, Streamlit, Plotly, sqlglot and Pydantic. The model can come from Anthropic or OpenAI; the provider is one setting.
+
+## Run it locally
+
+You need [uv](https://docs.astral.sh/uv/).
+
+```bash
+git clone https://github.com/EstebanAnez/yupana.git
+cd yupana
+uv sync
+uv run python -m data.gen --as-of 2026-12-20
+uv run streamlit run app.py
+```
+
+The generate step is optional: the app generates its data on first start if there is none. Everything except the Analyst and the brief works without a key. For those two, copy `.env.example` to `.env` and fill in the provider, two model names and the key.
+
+```bash
+bash scripts/check.sh                 # lint and all tests, no network needed
+uv run python -m eval.run             # checks the evaluation itself, no key needed
+uv run python -m eval.run --live --dated --max-calls 110   # real model, about 80 to 110 calls, about $0.20 with gpt-5.4-mini; a new dated file
+uv run python -m sheets.export        # Google Sheets workbook (setup: docs/SHEETS_SETUP.md)
+uv run python -m sheets.verify        # reads the Check tab back, fails on any FALSE
+uv run playwright install chromium --only-shell && uv run python scripts/screenshots.py  # pictures
+```
+
+To put it online on Streamlit Community Cloud, follow [docs/DEPLOY.md](docs/DEPLOY.md).
+
+The date matters: the numbers on this page and the expected answers of the evaluation belong to Dec 20, 2026, which is also the default when neither `--as-of` nor `YUPANA_AS_OF` is set. With another date the planted stories stay the same, but the numbers move, and `uv run python -m eval.fill_expected` has to calculate the expected answers again.
+
+## Limits
+
+- **The data is synthetic.** One plant, one currency, two years. Real SAP data has more tables, plants, currencies and kinds of errors.
+- **The model is capped.** Typed questions count against 15 per visitor session and 300 a day for everyone together, and are cut at 300 characters; the six suggested questions are saved answers and count against nothing ([docs/DEPLOY.md](docs/DEPLOY.md#analyst-caps)). Without a key, typed questions are off and say so in one line.
+- **The evaluation is small.** 31 regular and 10 held out questions, one model. It shows the checks work on these questions, not on every question.
+- Not built from the [specification](docs/SPEC.md): the late delivery model, an optional "Could" item.
+- The Google Sheets export is tested against a stand-in for Google that evaluates the same formulas, with no network. It has not run against a real Google account yet; [docs/SHEETS_SETUP.md](docs/SHEETS_SETUP.md) has the steps.
+- The checks prove that a number comes from the right metric and rows. They cannot prove that the model understood the question, so every answer says how it was read.
+- In a brief, the numbers are checked against their sources. The judgment around them is not.
+- Order risk is a rule, not a forecast. It uses each supplier's average delay in the last 90 days.
+- Owner and status notes in the app's tables last for one browser session. The lasting tracker is the Google Sheet, whose refresh keeps them.
+
+## The problem
+
+An analyst at a manufacturer gets questions that cross four departments: "Which builds next month are at risk, and why?" The answer sits in purchase orders, receipts, inspections, stock and production orders. Getting it means days of exports, and the first number is often wrong because the same supplier exists twice or a price was keyed per 100 pieces.
+
+A chatbot on top of the database makes this worse. It answers quickly and nobody can tell whether "on time" meant what the business means by it.
+
+## Why you can trust an answer
+
+The language model plans, writes one SQL query and explains the result. Python decides whether the answer may be shown.
+
+1. **Definitions first.** [data/metrics.yaml](data/metrics.yaml) defines every metric once. The pages, the SQL and the model all use it. If a question names something that is not defined there, the model is told to ask instead of guessing, and Python refuses a metric name that is not in the file.
+2. **A guard on the SQL.** Only one `SELECT` over known tables gets through, and the database is opened read only as well.
+3. **Checks on the plan.** The query must read the metric from its own table, over the period the answer states. It may not count an order twice, type a number into the result, or add hard savings to cost avoidance. A plan that fails goes back with the reason, at most twice.
+4. **Checks on the words.** If the explanation has a number that is not in the result, the question or the stated period, it is written again or dropped.
+5. **The same idea for the negotiation brief.** Python writes numbered facts, the model writes the brief from them and cites them. Every point must cite a fact, and every number must stand in a fact it cites. Each citation leads to its fact and the rows behind it.
 
 ## Data
 
@@ -152,11 +198,7 @@ A few of the definitions. The full list is in [data/metrics.yaml](data/metrics.y
 
 Two live runs, both on Dec 21, 2026, with gpt-5.4-mini. The rerun came after the polish batch changed what the planner reads: metrics.yaml gained the what-if section and a short line per data check. It asked every question once, with no fixes in between.
 
-| Analyst | Questions | Rerun, Dec 21 | First run, Dec 21 |
-|---|---|---|---|
-| With metrics.yaml | The regular set (31 in the rerun, 30 in the first run) | **30 of 31 (97%)** | 26 of 30 (87%) |
-| With metrics.yaml | 10 held out questions | **9 of 10 (90%)** | 9 of 10 (90%) |
-| SAP tables only | The regular set | **5 of 31 (16%)** | 6 of 30 (20%) |
+The scores are in the table at the top.
 
 The rerun took 1.2 tries, 1.5 s median and $0.07 with metrics.yaml, 1.4 tries, 1.6 s and $0.11 with SAP tables only, and 1.2 tries, 1.8 s and $0.02 for the held out set: 91 calls in all.
 
@@ -167,43 +209,6 @@ The rerun took 1.2 tries, 1.5 s median and $0.07 with metrics.yaml, 1.4 tries, 1
 - **The held out questions** ([eval/holdout.yaml](eval/holdout.yaml)) were committed before the model first saw them. Ten questions are a small sample, and they were written with knowledge of the analyst. The h05 miss above is not fixed in this batch, so the score is not tuned against it.
 
 Every answer with its SQL is in the run files: [eval/results_2026-12-21.json](eval/results_2026-12-21.json) and [eval/holdout_results_2026-12-21.json](eval/holdout_results_2026-12-21.json) for the rerun, [eval/results.json](eval/results.json) and [eval/holdout_results.json](eval/holdout_results.json) for the first run. [eval/results.md](eval/results.md) puts the runs side by side and gives one line for each question that flipped.
-
-## Run it
-
-You need [uv](https://docs.astral.sh/uv/).
-
-```bash
-git clone https://github.com/EstebanAnez/yupana.git
-cd yupana
-uv sync
-uv run python -m data.gen --as-of 2026-12-20
-uv run streamlit run app.py
-```
-
-The generate step is optional: the app generates its data on first start if there is none. Everything except the Analyst and the brief works without a key. For those two, copy `.env.example` to `.env` and fill in the provider, two model names and the key.
-
-```bash
-bash scripts/check.sh                 # lint and all tests, no network needed
-uv run python -m eval.run             # checks the evaluation itself, no key needed
-uv run python -m eval.run --live --dated --max-calls 110   # real model, about 80 to 110 calls, about $0.20 with gpt-5.4-mini; a new dated file
-uv run python -m sheets.export        # Google Sheets workbook (setup: docs/SHEETS_SETUP.md)
-uv run python -m sheets.verify        # reads the Check tab back, fails on any FALSE
-uv run playwright install chromium --only-shell && uv run python scripts/screenshots.py  # pictures
-```
-
-To put it online on Streamlit Community Cloud, follow [docs/DEPLOY.md](docs/DEPLOY.md).
-
-The date matters: the numbers on this page and the expected answers of the evaluation belong to Dec 20, 2026, which is also the default when neither `--as-of` nor `YUPANA_AS_OF` is set. With another date the planted stories stay the same, but the numbers move, and `uv run python -m eval.fill_expected` has to calculate the expected answers again.
-
-## Limits
-
-- Not built from the [specification](docs/SPEC.md): the late delivery model, an optional "Could" item.
-- The Google Sheets export is tested against a stand-in for Google that evaluates the same formulas, with no network. It has not run against a real Google account yet; [docs/SHEETS_SETUP.md](docs/SHEETS_SETUP.md) has the steps.
-- The data is synthetic. Real SAP data has more tables, plants, currencies and kinds of errors.
-- The checks prove that a number comes from the right metric and rows. They cannot prove that the model understood the question, so every answer says how it was read.
-- In a brief, the numbers are checked against their sources. The judgment around them is not.
-- Order risk is a rule, not a forecast. It uses each supplier's average delay in the last 90 days.
-- Owner and status notes in the app's tables last for one browser session. The lasting tracker is the Google Sheet, whose refresh keeps them.
 
 ## How it was built
 
