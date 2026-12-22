@@ -59,7 +59,8 @@ def title_row(
 
 def say(sentence: str, sources: Sequence[str], badge: str = "") -> None:
     """The analyst sentence that answers the page's question, built by the page from the engine."""
-    st.html(brand.say(sentence, list(sources), badge))
+    with st.container(key="yp_say"):  # the tour rings it by this key
+        st.html(brand.say(sentence, list(sources), badge))
 
 
 def next_page(label: str, page: str, key: str) -> None:

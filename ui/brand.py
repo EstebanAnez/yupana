@@ -112,7 +112,23 @@ CSS = f"""
   font-size: 14px}}
 .yp-scenarios div span:last-child {{font-family: {MONO}, monospace; white-space: nowrap}}
 .st-key-what_if_panel {{background: {INDIGO_50}}}
+.st-key-yp_tour {{background: #FFFFFF; border: 1px solid {INDIGO_100}; border-radius: 16px;
+  padding: 18px 22px; max-width: 640px; box-shadow: 0 12px 32px rgba(23, 21, 58, .16);
+  margin-bottom: 8px; animation: yp-fade-up var(--yp-large) var(--yp-ease-large) both}}
+.yp-tour-head {{font-family: {HEADING}, sans-serif; font-size: 22px; line-height: 28px;
+  font-weight: 600; color: {NIGHT}}}
+.yp-tour-body {{font-size: 15.5px; line-height: 23px; color: {NIGHT}; margin-top: 8px}}
+.st-key-tour_start button {{border: 1.5px dashed {INDIGO_200}; background: transparent;
+  color: {INDIGO}; padding-left: 8px; padding-right: 8px}}
+.st-key-tour_start button p {{white-space: nowrap; font-size: 13px; font-weight: 600}}
 """
+
+# The tour's ring on the page's analyst sentence (POLISH.md section 4), only while a step shows.
+TOUR_RING = (
+    f'<style>[class*="st-key-yp_say"] {{box-shadow: 0 0 0 4px {INDIGO_200}; '
+    'border-radius: 16px} [class*="st-key-yp_say_"] {padding: 8px 12px; border-radius: 10px}'
+    "</style>"
+)
 
 
 def style() -> str:
@@ -241,15 +257,24 @@ def checks_passed(passed: bool) -> str:
     return f'<span class="yp-verified">{CHECK_ICON}Checks passed</span>'
 
 
-def steps(current: int) -> str:
-    """Eyebrow: four dots and "STEP 2 OF 4 · FIND". Done steps Indigo 400, the current Indigo."""
+def steps(current: int, tour: bool = False) -> str:
+    """Eyebrow: four dots and "STEP 2 OF 4 · FIND". Done steps Indigo 400, the current Indigo.
+
+    In the tour's card it reads "TOUR · 2 OF 4 · FIND".
+    """
     colors = [INDIGO_400 if n < current else INDIGO if n == current else INDIGO_200
               for n in range(1, len(STEPS) + 1)]  # fmt: skip
     dots = "".join(f'<i style="background:{color}"></i>' for color in colors)
+    words = "Tour · " if tour else "Step "
     return (
         f'<div class="yp-steps"><span>{dots}</span>'
-        f"<span>Step {current} of {len(STEPS)} · {STEPS[current - 1]}</span></div>"
+        f"<span>{words}{current} of {len(STEPS)} · {STEPS[current - 1]}</span></div>"
     )
+
+
+def tour_text(headline: str, body: str) -> str:
+    """The tour card's headline and its sentence with the engine's numbers."""
+    return f'<div class="yp-tour-head">{e(headline)}</div><div class="yp-tour-body">{e(body)}</div>'
 
 
 def counters(

@@ -198,7 +198,7 @@ def _answer_card(answer: agent.Answer, index: int) -> None:
         badge = brand.verified(result.passed, result.detail, f"totals against {result.page}")
         if badge:
             st.html(f'<div style="text-align:right">{badge}</div>', width="stretch")
-    card.markdown(text.md(answer.explanation))
+    card.container(key=f"yp_say_{index}").markdown(text.md(answer.explanation))
     lines = _checks(answer, result)
     passed = sum(ok for ok, _ in lines)
     tabs = [

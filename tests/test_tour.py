@@ -1,0 +1,177 @@
+"""The 60 second tour: its sentences quote the engine, and it runs end to end with no API key."""
+
+import re
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from ai import llm
+from data import gen
+from sheets import client as sheets_client
+from sheets import export
+from tests.conftest import DATES
+from ui import brand, queries, text, tour
+from ui.queries import Filters
+
+NOT_SET_UP = "Google Sheets is not set up yet: no service account key."
+
+
+@pytest.fixture(scope="module")
+def con(one_world):
+    return one_world.con
+
+
+def facts(con, monkeypatch, missing: str = ""):
+    monkeypatch.setattr(sheets_client, "missing", lambda: missing)
+    health = queries.data_health(con, Filters())
+    risk = queries.supply_risk(con, Filters())
+    found = tour.facts_from(health, risk, lambda lifnr: len(queries.brief_facts(con, lifnr)))
+    return found, health, risk
+
+
+def test_four_steps_in_the_demo_order(con, monkeypatch):
+    steps = tour.steps(facts(con, monkeypatch)[0])
+    assert [s.name for s in steps] == list(brand.STEPS)
+    assert [s.page for s in steps[:3]] == ["Data health", "Supply risk", "Analyst"]
+    assert steps[-1].next_label == "Finish tour"
+
+
+def test_the_sentences_quote_the_engine(con, monkeypatch):
+    found, health, risk = facts(con, monkeypatch)
+    check, find, explain, hand_off = (s.body for s in tour.steps(found))
+    review = sum(c["count"] > 0 for c in health["checks"].values())
+    assert check.startswith(f"{review} of {len(health['checks'])} checks need review")
+    assert f"to #{health['rank']['rank_after'].iloc[0]}." in check
+    orders, value = len(risk["orders"]), text.money3(risk["value_at_risk"])
+    assert find.startswith(f"{orders} of {risk['orders_in_horizon']} orders")
+    assert value in find and "Orisento" in find
+    assert f"{orders} orders and {value}" in explain
+    assert hand_off.startswith(f"{len(export.ORDER)} tabs on live formulas")
+
+
+def test_without_sheets_the_hand_off_is_the_main_suppliers_brief(con, monkeypatch):
+    found, _, risk = facts(con, monkeypatch, missing=NOT_SET_UP)
+    step = tour.steps(found)[-1]
+    assert step.page == "Suppliers"
+    assert found["lifnr"] in risk["suppliers_involved"]
+    assert f"{found['brief_facts']} facts on Orisento" in step.body
+    assert found["brief_facts"] == len(queries.brief_facts(con, found["lifnr"]))
+
+
+@pytest.mark.parametrize("missing", ["", NOT_SET_UP])
+def test_the_copy_follows_the_voice_rules(con, monkeypatch, missing):
+    for step in tour.steps(facts(con, monkeypatch, missing)[0]):
+        for words in (step.headline, step.body):
+            assert len(words.split()) < 20, words
+            assert "!" not in words
+            assert len(re.findall(r"[.?] [A-Z]", words)) == 0, f"one sentence: {words}"
+
+
+# -------------------------------------------------------------------- the real app
+
+
+@pytest.fixture(scope="module")
+def app_data(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("app")
+    gen.write(DATES[0], folder)
+    return folder
+
+
+def no_key():
+    raise llm.NoKey("The AI analyst needs ANTHROPIC_API_KEY in the .env file.")
+
+
+@pytest.fixture
+def app(app_data, monkeypatch):
+    """The app with no model key and no Google Sheets."""
+    monkeypatch.setattr(gen, "RAW_DIR", app_data)
+    monkeypatch.setattr(llm, "from_env", no_key)
+    monkeypatch.setattr(sheets_client, "missing", lambda: NOT_SET_UP)
+    return AppTest.from_file("../app.py", default_timeout=60)
+
+
+def click(app, label: str):
+    next(b for b in app.button if b.label == label).click().run()
+    assert not app.exception
+    return app
+
+
+def test_the_tour_runs_end_to_end_with_no_api_key(app):
+    app.query_params["tour"] = "1"
+    app.run()
+    assert not app.exception
+    assert app.session_state["tour"] == 1
+    assert any(b.label == "Next: what breaks" for b in app.button)
+    back = next(b for b in app.button if b.label == "Back")
+    assert back.disabled
+
+    click(app, "Next: what breaks")
+    assert app.session_state["tour"] == 2
+    assert any(b.label == "Next: ask why" for b in app.button)
+
+    click(app, "Next: ask why")
+    assert app.session_state["tour"] == 3
+    chat = app.session_state["chat"]
+    assert chat and chat[-1].question == tour.ASK and chat[-1].kind == "answer"
+    assert chat[-1].saved  # the saved answer: no model was asked
+
+    click(app, "Next: hand off")
+    assert app.session_state["tour"] == 4
+    click(app, "Finish tour")
+    assert "tour" not in app.session_state
+    assert not any(b.label == "Finish tour" for b in app.button)
+
+
+def test_the_url_starts_the_tour_once_and_skip_ends_it(app):
+    app.query_params["tour"] = "1"
+    app.run()
+    click(app, "Skip tour")
+    assert "tour" not in app.session_state
+    app.run()  # the same session with ?tour=1 still in the URL
+    assert "tour" not in app.session_state
+    assert any(b.label == f"Take the {tour.SECONDS} second tour" for b in app.button)
+
+
+def test_back_returns_to_the_step_before(app):
+    app.run()
+    click(app, f"Take the {tour.SECONDS} second tour")
+    click(app, "Next: what breaks")
+    click(app, "Back")
+    assert app.session_state["tour"] == 1
+    assert any(b.label == "Next: what breaks" for b in app.button)
+
+
+def test_the_analyst_step_does_not_ask_the_same_question_twice(app):
+    app.run()
+    click(app, f"Take the {tour.SECONDS} second tour")
+    click(app, "Next: what breaks")
+    click(app, "Next: ask why")
+    click(app, "Back")
+    click(app, "Next: ask why")
+    assert [a.question for a in app.session_state["chat"]].count(tour.ASK) == 1
+
+
+def test_with_sheets_set_up_the_hand_off_offers_send_to_sheets(app, monkeypatch):
+    monkeypatch.setattr(sheets_client, "missing", lambda: "")
+    app.run()
+    click(app, f"Take the {tour.SECONDS} second tour")
+    for label in ("Next: what breaks", "Next: ask why", "Next: hand off"):
+        click(app, label)
+    assert app.session_state["tour"] == 4
+    assert any(b.label == "Send to Sheets" and b.key == "tour_send" for b in app.button)
+
+
+def test_the_ring_css_is_well_formed():
+    css = brand.TOUR_RING.removeprefix("<style>").removesuffix("</style>")
+    assert css.count("{") == css.count("}") and "<" not in css  # st.html drops a broken style
+    assert brand.INDIGO_200 in css and "st-key-yp_say" in css
+
+
+def test_away_from_the_step_page_the_sidebar_resumes_the_tour(app):
+    app.run()
+    click(app, f"Take the {tour.SECONDS} second tour")
+    app.switch_page("views/spend.py").run()
+    assert not any(b.label == "Next: what breaks" for b in app.button)  # no card off its page
+    click(app, "Resume the tour")
+    assert app.session_state["tour"] == 1
+    assert any(b.label == "Next: what breaks" for b in app.button)

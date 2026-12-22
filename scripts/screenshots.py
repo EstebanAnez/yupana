@@ -49,6 +49,24 @@ def hand_off(page: Page) -> None:
     page.get_by_text("Check tab:").wait_for(timeout=120_000)
 
 
+def tour_step(number: int) -> Callable[[Page], None]:
+    """Walk the tour from ?tour=1 to step `number`. An open drawer closes first, as a visitor
+    would close it, because it covers the card's buttons."""
+    labels = ["Next: what breaks", "Next: ask why", "Next: hand off"][: number - 1]
+
+    def walk(page: Page) -> None:
+        for label in labels:
+            if page.get_by_role("dialog").count():
+                page.keyboard.press("Escape")
+                page.get_by_role("dialog").wait_for(state="detached")
+            page.get_by_role("button", name=label).click()
+            settle(page)
+        if number == 2:
+            page.get_by_role("dialog").wait_for()
+
+    return walk
+
+
 # Picture -> (address, what to do before taking it).
 PICTURES: dict[str, tuple[str, Callable[[Page], None] | None]] = {
     "data_health": ("/", None),
@@ -60,6 +78,10 @@ PICTURES: dict[str, tuple[str, Callable[[Page], None] | None]] = {
     "analyst": ("/analyst", None),
     "analyst_answer": ("/analyst", ask_demo_question),
     "sheets_dialog": ("/analyst", hand_off),
+    "tour_1": ("/?tour=1", None),
+    "tour_2": ("/?tour=1", tour_step(2)),
+    "tour_3": ("/?tour=1", tour_step(3)),
+    "tour_4": ("/?tour=1", tour_step(4)),
     "spend": ("/spend", None),
     "suppliers": ("/suppliers", None),
 }
@@ -107,6 +129,7 @@ def serve(folder: str, port: str) -> None:
     book = sheets.create("Yupana")
     client.connect = lambda: sheets
     client.settings = lambda: client.Settings(book.id, "")
+    client.missing = lambda: ""
     gen.RAW_DIR = Path(folder)
     gen.write(AS_OF, gen.RAW_DIR)
     options = {

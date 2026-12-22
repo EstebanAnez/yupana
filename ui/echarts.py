@@ -69,7 +69,7 @@ def scenario_bars(orders: pd.DataFrame) -> dict:
         "tooltip": {
             "trigger": "axis",
             "axisPointer": {"type": "shadow"},
-            "valueFormatter": "${value}M",
+            "valueFormatter": "$%.2fM",
         },  # fmt: skip
         "xAxis": {
             "type": "value",
@@ -134,7 +134,10 @@ def _lines(frame: pd.DataFrame, names: dict[str, str], column: str, scale: float
     return series
 
 
-def _frame(axis_name: str, unit: str, series: list[dict], top: float | None = None) -> dict:
+def _frame(
+    axis_name: str, unit: str, tip: str, series: list[dict], top: float | None = None
+) -> dict:
+    """`tip` is the tooltip's printf number format: Streamlit ignores any other kind."""
     y = {"type": "value", "name": axis_name, "nameLocation": "middle", "nameGap": 42, "min": 0,
          "axisLabel": {"formatter": "{value}" + unit, "color": INDIGO_400},
          "splitLine": {"lineStyle": {"color": INDIGO_50}}}  # fmt: skip
@@ -143,7 +146,7 @@ def _frame(axis_name: str, unit: str, series: list[dict], top: float | None = No
     return {
         "grid": {"left": 32, "right": 16, "top": 64, "bottom": 8, "containLabel": True},
         "legend": {"top": 26, "right": 0, "textStyle": {"color": NIGHT}},
-        "tooltip": {"trigger": "axis", "valueFormatter": "{value}" + unit},
+        "tooltip": {"trigger": "axis", "valueFormatter": tip},
         "xAxis": {"type": "time", "axisLabel": {"formatter": "{MMM} {yyyy}", "color": INDIGO_400}},
         "yAxis": y,
         "series": series,
@@ -161,7 +164,7 @@ def on_time_lines(history: dict, names: dict[str, str], limit: float) -> dict:
                       "position": "insideStartBottom"},
             "data": [{"yAxis": round(limit * 100, 1)}],
         }  # fmt: skip
-    return _frame("Lines on time", "%", series, top=100)
+    return _frame("Lines on time", "%", "%.1f%%", series, top=100)
 
 
 def lead_time_lines(history: dict, names: dict[str, str]) -> dict:
@@ -178,4 +181,4 @@ def lead_time_lines(history: dict, names: dict[str, str]) -> dict:
                       "position": [4, -16], "color": INDIGO_400},
             "data": [[{"yAxis": round(float(low), 1)}, {"yAxis": round(float(high), 1)}]],
         }  # fmt: skip
-    return _frame("Lead time (days)", "", series)
+    return _frame("Lead time (days)", "", "%.0f days", series)

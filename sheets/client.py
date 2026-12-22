@@ -50,20 +50,32 @@ def plain(error: Exception, instead: str = "the CSV") -> str:
     )
 
 
+def _key_file() -> Path:
+    return Path(config.get("GOOGLE_SERVICE_ACCOUNT_FILE") or DEFAULT_KEY_FILE)
+
+
+def missing() -> str:
+    """What Google Sheets still needs, in plain words, or nothing. No network call."""
+    if not config.table("gcp_service_account") and not _key_file().is_file():
+        return f"Google Sheets is not set up yet: no service account key. {SETUP}"
+    found = settings()
+    if not (found.spreadsheet_id or found.share_email):
+        return (
+            "Google Sheets needs SHEETS_SPREADSHEET_ID (a Sheet shared with the service account) "
+            f"or SHEETS_SHARE_EMAIL. {SETUP}"
+        )
+    return ""
+
+
 def connect():
     """A gspread client, or NotSetUp when no credentials are configured."""
     import gspread
 
+    problem = missing()
+    if problem:
+        raise NotSetUp(problem)
     table = config.table("gcp_service_account")
-    key_file = Path(config.get("GOOGLE_SERVICE_ACCOUNT_FILE") or DEFAULT_KEY_FILE)
-    if not table and not key_file.is_file():
-        raise NotSetUp(f"Google Sheets is not set up yet: no service account key. {SETUP}")
-    found = settings()
-    if not (found.spreadsheet_id or found.share_email):
-        raise NotSetUp(
-            "Google Sheets needs SHEETS_SPREADSHEET_ID (a Sheet shared with the service account) "
-            f"or SHEETS_SHARE_EMAIL. {SETUP}"
-        )
+    key_file = _key_file()
     if table:
         return gspread.service_account_from_dict(table)
     return gspread.service_account(filename=str(key_file))

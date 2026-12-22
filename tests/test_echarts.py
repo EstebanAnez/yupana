@@ -1,6 +1,7 @@
 """Charts on st.echarts_chart (docs/POLISH.md 3): brand colors, threshold, band, stable keys."""
 
 import json
+import re
 
 import pandas as pd
 import pytest
@@ -83,3 +84,12 @@ def test_every_chart_on_echarts_has_a_stable_key():
     calls += (root / "ui/whatif.py").read_text("utf-8").splitlines()
     drawn = [line for line in calls if "echarts.draw(" in line]
     assert len(drawn) >= 4 and all(re.search(r'key="\w+"', line) for line in drawn)
+
+
+def test_tooltips_use_number_formats_streamlit_keeps(history):
+    """st.echarts_chart drops a tooltip valueFormatter that is not a named or printf format."""
+    orders = pd.DataFrame({"AUFNR": ["1"], "before": [1e6], "after": [0.0], "change": ["saved"]})
+    specs = [echarts.on_time_lines(history, NAMES, 0.8), echarts.lead_time_lines(history, NAMES),
+             echarts.scenario_bars(orders)]  # fmt: skip
+    for spec in specs:
+        assert re.fullmatch(r"[^%{}]*%\.\d+f[^{}]*", spec["tooltip"]["valueFormatter"])

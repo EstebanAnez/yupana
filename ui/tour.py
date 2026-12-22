@@ -1,0 +1,208 @@
+"""The 60 second tour (docs/POLISH.md section 4, design 09): four steps across the demo pages.
+
+The step lives in st.session_state["tour"] (1 to 4). Each step has a card at the top of its page:
+step dots, a headline, one sentence with numbers from the engine, and Back, Next and Skip tour.
+Nothing here asks the model: step 3 replays the saved answer, so the tour works with no API key.
+"""
+
+from collections import Counter
+from dataclasses import dataclass
+
+import streamlit as st
+
+from engine.config import param
+from sheets import client as sheets_client
+from sheets import export
+from ui import brand, data, queries, sheets, text
+
+ASK = "Which production orders next month are at risk, and why?"  # has a saved answer
+SECONDS = 60
+
+
+@dataclass(frozen=True)
+class Step:
+    name: str  # brand.STEPS: Check, Find, Explain, Hand off
+    page: str  # the page title in app.py
+    path: str
+    headline: str
+    body: str
+    next_label: str
+
+
+def facts() -> dict:
+    """The engine results the cards quote, from the same cached queries as the pages."""
+    health = data.load(queries.data_health, queries.Filters())
+    risk = data.load(queries.supply_risk, queries.Filters())
+    return facts_from(health, risk, lambda lifnr: len(data.load(queries.brief_facts, lifnr)))
+
+
+def facts_from(health: dict, risk: dict, brief_facts) -> dict:
+    """What the four cards say, from ui.queries results. `brief_facts(lifnr)` counts a brief's
+    facts; it runs only when Sheets is not set up, the one case the tour opens a brief."""
+    orders = risk["orders"]
+    names = Counter(name for found in orders["suppliers"] for name in found)
+    main, waiting = names.most_common(1)[0] if names else ("", 0)
+    delivery = risk["delivery"]
+    lifnr = delivery.loc[delivery["vendor_name"] == main, "LIFNR"]
+    lifnr = str(lifnr.iloc[0]) if len(lifnr) else ""
+    missing = sheets_client.missing()
+    return {
+        "checks": len(health["checks"]),
+        "review": sum(c["count"] > 0 for c in health["checks"].values()),
+        "lines": int(health["score"]["total_lines"]),
+        "rank": health["rank"],
+        "orders": len(orders),
+        "in_horizon": int(risk["orders_in_horizon"]),
+        "value": float(risk["value_at_risk"]),
+        "first_order": str(orders["AUFNR"].iloc[0]) if len(orders) else "",
+        "main": main,
+        "waiting": waiting,
+        "lifnr": lifnr,
+        "brief_facts": brief_facts(lifnr) if missing and lifnr else 0,
+        "days": int(param("production_order_risk", "horizon_days")),
+        "tabs": len(export.ORDER),
+        "sheets_missing": missing,
+    }
+
+
+def _check(f: dict) -> str:
+    rank = f["rank"]
+    if f["review"] and not rank.empty:
+        before = " and ".join(f"#{r}" for r in rank["rank_before"])
+        return (
+            f"{f['review']} of {f['checks']} checks need review; merged, the supplier entered "
+            f"twice moves from {before} to #{rank['rank_after'].iloc[0]}."
+        )
+    if f["review"]:
+        return f"{f['review']} of {f['checks']} checks need review in {f['lines']:,} PO lines."
+    return f"All {f['checks']} checks pass on {f['lines']:,} PO lines."
+
+
+def _find(f: dict) -> str:
+    if not f["orders"]:
+        return f"0 of {f['in_horizon']} orders starting in the next {f['days']} days are at risk."
+    who = ""
+    if f["main"]:
+        share = "all" if f["waiting"] == f["orders"] else f"{f['waiting']} of them"
+        who = f", {share} waiting on {text.short_name(f['main'])}"
+    return (
+        f"{f['orders']} of {f['in_horizon']} orders starting in the next {f['days']} days are at "
+        f"risk: {text.money3(f['value'])}{who}."
+    )
+
+
+def _explain(f: dict) -> str:
+    return (
+        f"The saved answer reruns its SQL, and Python checks its {f['orders']} orders and "
+        f"{text.money3(f['value'])} against Supply risk."
+    )
+
+
+def _hand_off(f: dict) -> str:
+    if not f["sheets_missing"]:
+        return (
+            f"{f['tabs']} tabs on live formulas, and a Check tab that compares each total with "
+            "the app."
+        )
+    if f["lifnr"]:
+        return (
+            f"Sheets isn't set up here, so the hand-off is a brief: {f['brief_facts']} facts on "
+            f"{text.short_name(f['main'])}, each with its source."
+        )
+    return f"{f['tabs']} tabs on live formulas, as an .xlsx with the same formulas."
+
+
+def steps(f: dict) -> list[Step]:
+    hand_off_page = ("Analyst", "views/analyst.py")
+    if f["sheets_missing"] and f["lifnr"]:
+        hand_off_page = ("Suppliers", "views/suppliers.py")
+    return [
+        Step("Check", "Data health", "views/data_health.py",
+             "Before any answer, Yupana checks the raw SAP data.", _check(f), "Next: what breaks"),
+        Step("Find", "Supply risk", "views/supply_risk.py",
+             "Then it finds what breaks next month.", _find(f), "Next: ask why"),
+        Step("Explain", "Analyst", "views/analyst.py",
+             "Ask why in plain English, and Python checks every number.", _explain(f),
+             "Next: hand off"),
+        Step("Hand off", *hand_off_page,
+             "Hand the work off in a workbook that checks itself.", _hand_off(f), "Finish tour"),
+    ]  # fmt: skip
+
+
+def current() -> int:
+    return int(st.session_state.get("tour", 0))
+
+
+def _asked(question: str) -> bool:
+    return any(getattr(a, "question", "") == question for a in st.session_state.get("chat", []))
+
+
+def go(number: int, f: dict | None = None) -> None:
+    """Open step `number`: set what its page shows first, then switch to that page."""
+    f = f or facts()
+    step = steps(f)[number - 1]
+    st.session_state["tour"] = number
+    st.session_state.pop("drawer", None)
+    if step.name == "Find" and f["first_order"]:
+        st.session_state["drawer"] = ("order", f["first_order"])
+    if step.name == "Explain" and not _asked(ASK):
+        st.session_state["ask"] = ASK
+    if step.name == "Hand off" and step.page == "Suppliers":
+        st.session_state["drawer"] = ("brief", f["lifnr"])  # facts only: it asks no model
+    st.switch_page(step.path)
+
+
+def end() -> None:
+    st.session_state.pop("tour", None)
+    st.session_state.pop("drawer", None)
+
+
+def from_url() -> None:
+    """?tour=1 starts the tour once per session."""
+    if st.query_params.get("tour") == "1" and not st.session_state.get("tour_url_read"):
+        st.session_state["tour_url_read"] = True
+        go(1)
+
+
+def sidebar_button(page_title: str) -> None:
+    """Starts the tour, or resumes it when the visitor left the page of the current step."""
+    number = current()
+    away = number and steps(facts())[number - 1].page != page_title
+    label = "Resume the tour" if away else f"Take the {SECONDS} second tour"
+    if st.sidebar.button(label, key="tour_start", icon=":material/play_arrow:", width="stretch"):
+        go(number if away else 1)
+
+
+def card(page_title: str) -> None:
+    """The step's card at the top of its page, and the ring on the page's analyst sentence."""
+    number = current()
+    if not number:
+        return
+    f = facts()
+    all_steps = steps(f)
+    step = all_steps[number - 1]
+    if step.page != page_title:
+        return  # the visitor left the tour's page: the sidebar button resumes it
+    st.html(brand.TOUR_RING)
+    with st.container(key="yp_tour", gap="small"):
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.html(brand.steps(number, tour=True), width="stretch")
+            if st.button("Skip tour", key="tour_skip", type="tertiary"):
+                end()
+                st.rerun()
+        st.html(brand.tour_text(step.headline, step.body))
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.caption(f"About {SECONDS} seconds in total", width="stretch")
+            if st.button("Back", key="tour_back", disabled=number == 1):
+                go(number - 1, f)
+            if step.name == "Hand off" and not f["sheets_missing"]:
+                if st.button("Send to Sheets", key="tour_send", icon=":material/table_view:"):
+                    sheets.send_workbook(data.connection())
+            if st.button(step.next_label, key="tour_next", type="primary",
+                         icon=":material/arrow_forward:", icon_position="right"):  # fmt: skip
+                if number == len(all_steps):
+                    end()
+                    st.toast("Tour done. Start it again from the sidebar.",
+                             icon=":material/check_circle:")  # fmt: skip
+                    st.rerun()
+                go(number + 1, f)
