@@ -51,3 +51,20 @@ def test_every_local_link_and_picture_exists():
 
 def test_forgehacks_is_named_once_with_the_dates():
     assert README.count("ForgeHacks") == 1
+
+
+def test_the_gallery_has_five_pictures_of_1500_by_1000_in_order():
+    pictures = sorted((ROOT / "docs" / "gallery").glob("*.png"))
+    assert [p.stem.split("_")[0] for p in pictures] == ["1", "2", "3", "4", "5"]
+    for picture in pictures:  # a PNG keeps its width and height at bytes 16 to 24
+        assert struct.unpack(">II", picture.read_bytes()[16:24]) == (1500, 1000), picture.name
+
+
+def test_the_video_and_devpost_drafts_never_go_into_git():
+    import subprocess
+
+    for path in ("DEVPOST.local.md", "VIDEO.local.md", "video.local/01_intro.webm"):
+        ignored = subprocess.run(["git", "check-ignore", "-q", path], cwd=ROOT)
+        assert ignored.returncode == 0, f"{path} is not ignored"
+    tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True)
+    assert not [f for f in tracked.stdout.splitlines() if ".local" in f]
