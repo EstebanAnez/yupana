@@ -11,7 +11,15 @@ from ai.agent import Answer
 from ai.llm import FakeLLM, LLMError, Tokens
 from eval import reference
 from eval import run as runner
-from eval.fill_expected import FILE, HOLDOUT, expected, expected_holdout, fill
+from eval.fill_expected import (
+    FILE,
+    HOLDOUT,
+    HOLDOUT2,
+    expected,
+    expected_holdout,
+    expected_holdout2,
+    fill,
+)
 from eval.run import WITH, WITHOUT, cost, grade, load, report, run
 from tests.conftest import DATES, make_world
 
@@ -76,6 +84,21 @@ def test_the_held_out_questions_hold_what_the_engine_says(eval_con):
     assert {q["id"]: q["expected"] for q in held_out} == expected_holdout(eval_con)
     results = run(eval_con, reference.fake_llm(held_out), held_out, True, workers=1)
     assert results.query("not correct")["id"].tolist() == []
+
+
+def test_the_second_held_out_questions_hold_what_the_engine_says(eval_con):
+    document = load(HOLDOUT2)
+    held_out = document["questions"]
+    assert document["as_of"] == load()["as_of"] and len(held_out) == 10
+    assert [q["id"] for q in held_out] == [f"n{i:02}" for i in range(1, 11)]
+    areas = {"procurement", "logistics", "production", "quality", "data health"}
+    assert {q["area"] for q in held_out} >= areas
+    asked = {q["text"].casefold() for q in [*QUESTIONS, *load(HOLDOUT)["questions"]]}
+    assert not {q["text"].casefold() for q in held_out} & asked
+    assert {q["id"]: q["expected"] for q in held_out} == expected_holdout2(eval_con)
+    results = run(eval_con, reference.fake_llm(held_out), held_out, True, workers=1)
+    assert results.query("not correct")["id"].tolist() == []
+    assert results["correct"].sum() == 10
 
 
 def test_held_out_questions_are_asked_live_only_once(tmp_path, monkeypatch):

@@ -421,6 +421,96 @@ PLANS: dict[str, Plan] = {
         period="all data",
         by="supplier",
     ),
+    # The second held out questions, holdout2.yaml.
+    "n01": plan(
+        "spend_at_stake",
+        "SELECT spend_at_stake, expected_spend, flagged_lines FROM data_health",
+        """spend_at_stake:Spend at stake:usd | expected_spend:At usual prices:usd
+        | flagged_lines:Flagged PO lines:count""",
+        "Spend at stake:spend_at_stake:first",
+    ),
+    "n02": plan(
+        "duplicate_vendor spend",
+        """SELECT LIFNR, vendor_name, spend_rank, spend_12m FROM vendor_facts
+        WHERE LIFNR IN (SELECT golden_LIFNR FROM flagged_records
+            WHERE check_name = 'duplicate_vendor')""",
+        f"{SUPPLIER} | spend_rank:Rank by spend:count | spend_12m:Spend:usd",
+        "Rank by spend:spend_rank:first | Supplier:vendor_name:first",
+        by="supplier",
+    ),
+    "n03": plan(
+        "production_order_risk",
+        """SELECT count(*) AS orders, sum(value_at_risk) AS value_at_risk FROM order_risk
+        WHERE at_risk""",
+        "orders:Orders at risk:count | value_at_risk:Value at risk:usd",
+        "Value at risk:value_at_risk:first | Orders at risk:orders:first",
+        period="next 30 days",
+    ),
+    "n04": plan(
+        "on_time",
+        """SELECT LIFNR, vendor_name, on_time_recent, on_time_before FROM vendor_facts
+        WHERE on_time_recent < 0.8 ORDER BY on_time_recent""",
+        f"""{SUPPLIER} | on_time_recent:On time now:percent
+        | on_time_before:On time before:percent""",
+        "Late suppliers:LIFNR:count | On time now:on_time_recent:first",
+        period="last 90 days",
+        filters=("late suppliers",),
+        by="supplier",
+    ),
+    "n05": plan(
+        "in_full",
+        f"""SELECT avg(in_full::INT) AS in_full, count(in_full) AS lines FROM receipt_lines
+        WHERE {RECEIVED}""",
+        "in_full:In full:percent | lines:Lines received:count",
+        "In full:in_full:first",
+    ),
+    "n06": plan(
+        "contract_status",
+        """SELECT LIFNR, vendor_name, contract_end, days_left FROM vendor_facts
+        WHERE contract_status = 'active' ORDER BY days_left""",
+        f"{SUPPLIER} | contract_end:Contract ends:date | days_left:Days left:days",
+        "Suppliers with a running contract:LIFNR:count",
+        period="today",
+        by="supplier",
+    ),
+    "n07": plan(
+        "hard_savings cost_avoidance",
+        f"""WITH hard AS (
+            SELECT sum(hard_savings) AS hard_savings FROM savings_lines WHERE {ORDERED}
+        ), avoided AS (
+            SELECT sum(cost_avoidance) AS cost_avoidance FROM avoidance_lines WHERE {ORDERED}
+        )
+        SELECT hard_savings, cost_avoidance FROM hard CROSS JOIN avoided""",
+        "hard_savings:Hard savings:usd | cost_avoidance:Cost avoidance:usd",
+        "Hard savings:hard_savings:first | Cost avoidance:cost_avoidance:first",
+    ),
+    "n08": plan(
+        "maverick_spend",
+        f"""SELECT category_name, sum(spend) AS maverick_spend FROM maverick_lines
+        WHERE {ORDERED} GROUP BY category_name ORDER BY maverick_spend DESC""",
+        "category_name:Category:text | maverick_spend:Maverick spend:usd",
+        "Most maverick spend:category_name:first | Maverick spend:maverick_spend:first",
+        by="category",
+    ),
+    "n09": plan(
+        "defect_ppm",
+        """SELECT LIFNR, vendor_name, 1e6 * sum(rejected_qty) / sum(LOSMENGE) AS defect_ppm
+        FROM inspection_lots WHERE BUDAT > as_of() - INTERVAL 12 MONTH AND BUDAT <= as_of()
+        GROUP BY LIFNR, vendor_name ORDER BY defect_ppm DESC LIMIT 5""",
+        f"{SUPPLIER} | defect_ppm:Defects per million:ppm",
+        "Highest defect rate:vendor_name:first",
+        by="supplier",
+    ),
+    "n10": plan(
+        "negotiation_priority spend",
+        """SELECT LIFNR, vendor_name, negotiation_priority, negotiation_rank, negotiation_reasons,
+            spend_12m
+        FROM vendor_facts WHERE spend_rank = 1""",
+        f"""{SUPPLIER} | negotiation_priority:Score:points | negotiation_rank:Rank:count
+        | negotiation_reasons:Main reasons:text | spend_12m:Spend:usd""",
+        "Score:negotiation_priority:first | Supplier:vendor_name:first",
+        filters=("largest supplier by spend",),
+    ),
 }
 
 PLANS["q31"] = PLANS["h09"]  # the same question, see holdout.yaml

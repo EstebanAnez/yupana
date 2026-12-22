@@ -1,4 +1,4 @@
-"""Fills `expected` in questions.yaml and holdout.yaml from the engine.
+"""Fills `expected` in questions.yaml, holdout.yaml and holdout2.yaml from the engine.
 
     uv run python -m eval.fill_expected
 
@@ -18,9 +18,11 @@ from pathlib import Path
 import pandas as pd
 
 from engine import db, metrics, quality, risk, scores
+from engine.config import param
 
 FILE = Path(__file__).parent / "questions.yaml"
 HOLDOUT = FILE.with_name("holdout.yaml")
+HOLDOUT2 = FILE.with_name("holdout2.yaml")
 
 
 def _names(frame: pd.DataFrame, name: str, code: str | None = None) -> dict:
@@ -207,13 +209,43 @@ def expected_holdout(con) -> dict[str, dict]:
     }
 
 
+def expected_holdout2(con) -> dict[str, dict]:
+    late = metrics.on_time(
+        con, by="vendor", days=int(param("production_order_risk", "recent_days"))
+    )
+    late = late[late["on_time"] < param("production_order_risk", "late_supplier_below")]
+    merged = quality.duplicate_vendor_rank(con)["rank_after"].iloc[0]
+    contracts = metrics.contract_status(con)
+    maverick = metrics.maverick_spend(con, by="category").nlargest(1, "maverick_spend")
+    defects = metrics.defect_ppm(con, by="vendor").nlargest(5, "defect_ppm")
+    ranked = scores.negotiation_priority(con).nlargest(1, "annual_spend")
+
+    return {
+        "n01": _numbers([quality.spend_at_stake(con)["spend_at_stake"]]),
+        "n02": _numbers([merged]),
+        "n03": _numbers([risk.risk_summary(con)["value_at_risk"].sum()]),
+        "n04": _names(late, "vendor_name", "LIFNR"),
+        "n05": _numbers([metrics.in_full(con)["in_full"].iloc[0]]),
+        "n06": _numbers([(contracts["contract_status"] == "active").sum()]),
+        "n07": _labelled(
+            {
+                "hard": metrics.hard_savings(con)["hard_savings"].iloc[0],
+                "avoid|avoidance|avoided": metrics.cost_avoidance(con)["cost_avoidance"].iloc[0],
+            }
+        ),
+        "n08": {"first": maverick.iloc[0][["category_name", "MATKL"]].tolist()},
+        "n09": {"ranking": defects[["vendor_name", "LIFNR"]].to_numpy().tolist()},
+        "n10": _numbers([ranked["score"].iloc[0]]),
+    }
+
+
 def fill(source: str, answers: dict, as_of) -> str:
     """The questions file with every `expected` replaced. Comments and order stay."""
     lines = []
     for line in source.splitlines():
         if line.startswith("as_of:"):
             continue
-        if found := re.match(r"\s*- \{id: ([qh]\d\d),", line):
+        if found := re.match(r"\s*- \{id: ([a-z]\d\d),", line):
             head = line[: line.index("expected: ")]
             answer = json.dumps(answers[found[1]], ensure_ascii=False)
             line = f"{head}expected: {answer}}}"
@@ -226,7 +258,11 @@ def fill(source: str, answers: dict, as_of) -> str:
 def main() -> None:
     con = db.connect()
     as_of = con.execute("SELECT as_of()").fetchall()[0][0]
-    for file, answers in ((FILE, expected(con)), (HOLDOUT, expected_holdout(con))):
+    for file, answers in (
+        (FILE, expected(con)),
+        (HOLDOUT, expected_holdout(con)),
+        (HOLDOUT2, expected_holdout2(con)),
+    ):
         text = fill(file.read_text(encoding="utf-8"), answers, as_of)
         file.write_text(text, encoding="utf-8", newline="\n")
         print(f"Filled {file.name} for data as of {as_of}")

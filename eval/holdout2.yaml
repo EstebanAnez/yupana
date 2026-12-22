@@ -1,0 +1,16 @@
+# 10 more held out questions, written by a separate agent after the fixes and before any live run.
+# They cover all five pages: Data health, Supply risk, the Analyst, Spend and savings, Suppliers.
+# expected: filled by the engine (eval/fill_expected.py), never by hand.
+
+as_of: 2026-12-20  # the data these answers belong to
+questions:
+  - {id: n01, area: data health, text: "How much spend sits on purchase order lines that fail a data quality check, counting each line only once?", expected: {"numbers": [[55470290.0]]}}
+  - {id: n02, area: data health, text: "Once the duplicate supplier records are merged, where does that supplier rank by spend over the last 12 months?", expected: {"numbers": [[4.0]]}}
+  - {id: n03, area: production, text: "What is the total value of the production orders at risk in the next 30 days?", expected: {"numbers": [[11925450.0]]}}
+  - {id: n04, area: logistics, text: "Which suppliers are delivering late right now?", expected: {"names": ["Orisento Sensing Co., Ltd."], "codes": ["100633"]}}
+  - {id: n05, area: logistics, text: "What share of our order lines arrived in full over the last 12 months?", expected: {"numbers": [[0.9693539]]}}
+  - {id: n06, area: procurement, text: "How many suppliers do we have a contract with that does not expire in the next 90 days?", expected: {"numbers": [[13.0]]}}
+  - {id: n07, area: procurement, text: "How much did we save in the last 12 months? Give hard savings and cost avoidance separately.", expected: {"labelled": {"hard": 4567084.0, "avoid|avoidance|avoided": 8285964.0}}}
+  - {id: n08, area: procurement, text: "Which category had the most maverick spend in the last 12 months?", expected: {"first": ["Glass", "GLAS"]}}
+  - {id: n09, area: quality, text: "Which five suppliers had the highest defect rate over the last 12 months? Start with the highest.", expected: {"ranking": [["Arneses Punta Brava S.A. de C.V.", "100932"], ["Softgrain Trim Company LLC", "100622"], ["Prismoor Glazing LLC", "100220"], ["Tidewater Cable Assembly LLC", "100188"], ["Copperfield Loom Works Inc.", "100866"]]}}
+  - {id: n10, area: procurement, text: "What renegotiation priority score does our largest supplier by spend get?", expected: {"numbers": [[72.7193]]}}
