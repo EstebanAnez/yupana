@@ -145,7 +145,7 @@ def export(
         _drop_default(tabs)
 
     sheet_ids = {title: ws.id for title, ws in tabs.by_title.items()}
-    requests = _validation(sheet_ids)
+    requests = _validation(sheet_ids) + _readme_values(sheet_ids["README"])  # refreshes too
     if fresh:
         requests += _pivots(sheet_ids) + _formatting(sheet_ids, len(ids)) + _order(sheet_ids)
     book.batch_update({"requests": requests})
@@ -363,6 +363,34 @@ def _formatting(ids: dict[str, int], vendors: int) -> list[dict]:
             }
         )  # fmt: skip
     return requests
+
+
+def _readme_values(sheet: int) -> list[dict]:
+    """README's data date, refresh time and health score (B3:B5) sit left, and the score reads as
+    a percent. Column B is as wide as its longest line, so a date or a number aligned right sat
+    past the window's right edge, and the three cells looked empty."""
+
+    def cells(first: int, last: int) -> dict:
+        return {"sheetId": sheet, "startRowIndex": first, "endRowIndex": last + 1,
+                "startColumnIndex": 1, "endColumnIndex": 2}  # fmt: skip
+
+    kind, pattern = FORMATS["percent"]
+    return [
+        {
+            "repeatCell": {
+                "range": cells(2, 4),
+                "cell": {"userEnteredFormat": {"horizontalAlignment": "LEFT"}},
+                "fields": "userEnteredFormat.horizontalAlignment",
+            }
+        },
+        {
+            "repeatCell": {
+                "range": cells(4, 4),
+                "cell": {"userEnteredFormat": {"numberFormat": {"type": kind, "pattern": pattern}}},
+                "fields": "userEnteredFormat.numberFormat",
+            }
+        },
+    ]
 
 
 def _order(ids: dict[str, int]) -> list[dict]:

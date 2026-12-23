@@ -326,3 +326,35 @@ def test_no_setting_from_env_reaches_a_test():
     names = {"SHEETS_SPREADSHEET_ID", "OPENAI_API_KEY", "GOOGLE_SERVICE_ACCOUNT_FILE"}
     assert names <= set(SETTINGS)
     assert not [name for name in SETTINGS if name in os.environ]
+
+
+def _readme_formats(requests: list[dict], readme: int) -> list[dict]:
+    return [
+        r["repeatCell"] for r in requests
+        if "repeatCell" in r and r["repeatCell"]["range"]["sheetId"] == readme
+        and r["repeatCell"]["range"].get("startColumnIndex") == 1
+    ]  # fmt: skip
+
+
+def test_readmes_date_refresh_and_score_sit_left_where_they_can_be_seen(one_world):
+    """Column B is as wide as README's longest line, so a date or number aligned right sat past
+    the window's edge on the real Sheet, and the three cells looked empty. A refresh sets them too,
+    and the score reads as a percent."""
+    fake = FakeClient()
+    book = export.export(one_world.con, fake, share_with="analyst@example.com")
+    readme = tab(book, "README")
+    assert [row[0] for row in readme.get_all_values()[2:5]] == [
+        "Data as of", "Refreshed", "Data health score",
+    ]  # fmt: skip
+    for requests in (list(book.requests), None):
+        if requests is None:  # the same requests again on a refresh
+            book.requests.clear()
+            export.export(one_world.con, fake, spreadsheet_id=book.id)
+            requests = book.requests
+        formats = _readme_formats(requests, readme.id)
+        left = next(f for f in formats if "horizontalAlignment" in f["fields"])
+        assert left["range"]["startRowIndex"] == 2 and left["range"]["endRowIndex"] == 5
+        assert left["cell"]["userEnteredFormat"]["horizontalAlignment"] == "LEFT"
+        score = next(f for f in formats if "numberFormat" in f["fields"])
+        assert (score["range"]["startRowIndex"], score["range"]["endRowIndex"]) == (4, 5)
+        assert score["cell"]["userEnteredFormat"]["numberFormat"]["type"] == "PERCENT"
