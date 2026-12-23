@@ -1,5 +1,35 @@
 # Progress
 
+## Pre-freeze polish, live checks, final recordings, Dec 22 night
+
+**The freeze is now strict: from here on, only fixes for broken things** (CLAUDE.md says the same). Live calls in this batch: the 5 questions the judge review typed into the live app, none by me.
+
+| Change | Tests | Commit |
+|---|---|---|
+| Live check: scripts/smoke_live.py and .github/workflows/live-check.yml | 937 | [485ac80](https://github.com/EstebanAnez/yupana/commit/485ac80) |
+| A refusal gets one fixed line under the model's words | 938 | [ef8c4a0](https://github.com/EstebanAnez/yupana/commit/ef8c4a0) |
+| Live check waits for the Verified badge | 938 | [27181cd](https://github.com/EstebanAnez/yupana/commit/27181cd) |
+| Final recordings at 2880 x 1800, pictures retaken | 938 | [f9328f4](https://github.com/EstebanAnez/yupana/commit/f9328f4) |
+| Fixes from the judge review | 940 | [cc4a77c](https://github.com/EstebanAnez/yupana/commit/cc4a77c) |
+| Cached page results keyed on the code too | 942 | [616f525](https://github.com/EstebanAnez/yupana/commit/616f525) |
+| After a deploy the server drops its old modules | 948 | [90c8cb4](https://github.com/EstebanAnez/yupana/commit/90c8cb4) |
+| This section, the strict freeze | 948 | the commit after 90c8cb4 |
+
+- **Live check.** scripts/smoke_live.py opens https://yupana.streamlit.app/?tour=1, wakes the app if it sleeps (up to 3 minutes), walks the 4 tour steps, checks the saved answer and its gold Verified badge on step 3, then loads https://yupana-analyst.vercel.app, its Launch link and its 7 pictures. It fails on a Streamlit exception, error text or a missing element, makes no model calls and needs no secrets. GitHub runs it every 6 hours, by hand, and 5 minutes after each push to main. **When a scheduled run fails, GitHub emails Esteban** (the address on the GitHub account), with screenshots kept on the run. The first two runs failed on the badge check: it counted the badge before the answer had drawn it, so it now waits for it. The runs after cc4a77c and 616f525 failed for a real reason, below under Deploy. Since 90c8cb4 it passes again, and so does the run by hand: all good.
+- **Refusals.** Under the model's own words, one fixed line: "Yupana only reads your data. Nothing was changed." It is UI text, not the model's; the saved refusal keeps its model text above it.
+- **Recordings.** Each clip is 2880 x 1800 (a 1440 x 900 window drawn at twice the pixels), holds still for about a second at its start and end, and has no banner or toast over its key moment. In video.local/, not committed: 01_intro 4.8 s, 02_data_health 9.4 s, 03_supply_risk_drawer 12.0 s, 04_what_if 15.5 s, 05_analyst 11.6 s, 06_sheets 7.6 s, 07_architecture 7.4 s, 08_refusal 6.1 s, 09_clarify 6.2 s. The sheets beat now cuts the wait for the .xlsx file, 8 seconds of a grey button. In 04_what_if the page shows "Counting…" for about 2 seconds after the slider: that is the real recompute, left in. The README screenshots, the tour GIF and its still, the gallery (5 at 1500 x 1000) and the site copies were retaken after the KPI change and again after the judge fixes, and each was looked at against the app.
+- **Judge review.** A fresh agent that had not seen the code got only the live app, the landing page and the README, and 10 minutes, as a ForgeHacks judge. It scored 8 of 10. Everything it tried worked: the tour, Verified on the saved answer, the what-if, the order drawer, the how? popovers, a live brief, and numbers that agree across README, landing page and app. Fixed, all wording or layout ([cc4a77c](https://github.com/EstebanAnez/yupana/commit/cc4a77c)):
+  - Flagged lines 130 against a fix list of 59 records and 57 lines: the card now says 78 of the lines are on the duplicate record, and its how? splits 130 into 78 and 52, since the list shows the duplicate as its 2 records.
+  - Tour step 1 showed two next buttons with two labels: the page's own is hidden during the tour.
+  - The brief drawer of tour step 4 offered "Try again" before anything was tried: it says "Write brief".
+  - The what-if badge "saves $7.6M" used a savings word for value taken off the risk list: "$7.6M off the risk list".
+  - Two answers of about the same size cost $0.0091 and $0.0021 with no reason given: the cost line names its cached tokens, which cost less.
+  - The landing page stated the Sheets hand-off with no caveat, and the live demo has no Google key: it now says the export has run against a stand-in for Google and that the demo offers the .xlsx. It also said waking takes about 30 seconds; one cold load took 153 seconds, so it says up to 3 minutes.
+
+- **Deploy: new pages on old modules.** After cc4a77c the live check found Data health stopped on a KeyError. Community Cloud pulls a push into the running server: the page scripts are read again from disk, but the modules they import stay as loaded, unless a visitor's session sees the files change. The push came while nobody visited, so the new Data health page read a result from the old ui/queries.py, and tour step 1 still showed two next buttons. Two fixes: cached results are keyed on a stamp of the code as well as the data ({c('616f525')}), and app.py drops our modules when the code changed since the server loaded them, as Streamlit does for a watching session ({c('90c8cb4')}). The live app was broken on Data health for about 45 minutes, from the cc4a77c deploy until 90c8cb4 deployed; no reboot was needed. If it ever happens again: Manage app, Reboot, on share.streamlit.io.
+
+  The rest of the judge's list is below, under After the hackathon. Not ours to fix: Community Cloud's own Fork and GitHub icons and its avatar badge sit over the page when scrolled, a few of its resources return 404 in the console, and a cold start can be slow. The 3 minute video link is the `VIDEO_URL` placeholder until the video is up (For Esteban, step 3, in the section below).
+
 ## Deploy fixes, Dec 22 night (freeze: fixes only, no live calls)
 
 | Fix | Commit |
@@ -80,6 +110,15 @@ What I would change but did not, because of the freeze or because it would tune 
 | q12 asked indirectly lists the late supplier beside the drifting one in all three robustness runs; q28 in Spanish and asked indirectly read vendor_facts, where the duplicate is merged | Both are the model's queries; a rule to point duplicate questions at flagged_records would be tuning toward eval questions |
 | More runs: the held out sets at temperature 0, and more than three regular runs for a steadier mean | Calls, and a held out set runs once |
 | Three older run files (results_2026-12-21, results_2026-12-22_after-fix, robustness_results_2026-12-22_after-fix) hold a bare NaN that strict JSON readers refuse | Run files are kept as saved; Python reads them |
+| Wide tables cut their last columns at the page edge, and the table scrolls sideways: the Analyst's rows (the tour answer's Supplier column holds "Arneses Punta Brava S.A. de C.V., Orisento Sensing Co., Ltd." but shows "Arneses Pun"), Suppliers' negotiation priority, the fix list | Column widths for every table is a layout pass over all pages, not a fix |
+| Spend at stake counts all 12 month spend with the duplicate supplier ($45.0M of $55.5M) | It is the metric's definition in metrics.yaml, not wording |
+| A change between two rates shows as a percent: "Largest drop -25.0%" for 95.0% to 70.0% is 25 points | Needs a percentage point unit in the plan's columns and the formatting |
+| The saved duplicate answer says "Duplicate suppliers 2" for one supplier entered twice | The headline counts the rows the model's SQL returns; naming them records is a headline rule to design |
+| The Analyst can say no to "Which buyer has the most PO lines to fix?", which Data health shows, and its own Ask next chip then offers the same question | The model's plan; pointing it at the fix list would be tuning toward one question |
+| Rounding differs between a headline and its card: $4.37M and $4.4M, $4.57M and $4.6M | One rounding rule for headlines and cards touches every page's text and its tests |
+| On tour steps 2 and 4 the drawer covers the right half of the tour card; the drawer carries its own Next and Finish | Moving the card or narrowing the drawer is a layout change across the tour |
+| The README's eval table has five run columns and two held out sets, which is a lot for a first screen | Wording of the README's first screen, after the video |
+| A brief fact says the supplier is preferred while others say it has no contract | Both are true in the data; saying why in the fact is new wording for the brief |
 
 ## Stable eval, landing page, backup host, Dec 22 evening
 

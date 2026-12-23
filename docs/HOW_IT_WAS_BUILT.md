@@ -82,6 +82,14 @@ The rule for every finding was the same: first a test that fails, then the fix, 
 | Cold start: concurrent database builds | 933 | [743174e](https://github.com/EstebanAnez/yupana/commit/743174e) |
 | The server installs the app only | 934 | [6912803](https://github.com/EstebanAnez/yupana/commit/6912803) |
 | KPI cards at medium widths | 935 | [284a328](https://github.com/EstebanAnez/yupana/commit/284a328) |
+| The app's link and the landing page filled in | 935 | [3ba551c](https://github.com/EstebanAnez/yupana/commit/3ba551c) |
+| Live check every 6 hours and after each push | 937 | [485ac80](https://github.com/EstebanAnez/yupana/commit/485ac80) |
+| One fixed line under a refusal | 938 | [ef8c4a0](https://github.com/EstebanAnez/yupana/commit/ef8c4a0) |
+| Live check waits for the Verified badge | 938 | [27181cd](https://github.com/EstebanAnez/yupana/commit/27181cd) |
+| Final recordings at twice the pixels, pictures retaken | 938 | [f9328f4](https://github.com/EstebanAnez/yupana/commit/f9328f4) |
+| Fixes from a judge's 10 minute review | 940 | [cc4a77c](https://github.com/EstebanAnez/yupana/commit/cc4a77c) |
+| Cached page results keyed on the code too | 942 | [616f525](https://github.com/EstebanAnez/yupana/commit/616f525) |
+| After a deploy the server drops its old modules | 948 | [90c8cb4](https://github.com/EstebanAnez/yupana/commit/90c8cb4) |
 
 The whole suite runs on Python 3.12, the version the deploy uses, and on 3.14.
 
