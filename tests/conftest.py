@@ -19,10 +19,14 @@ DATES = [date(2026, 12, 20), date(2026, 12, 27), date(2027, 1, 2), date(2027, 2,
 
 
 @pytest.fixture(autouse=True)
-def no_local_secrets(monkeypatch):
-    """Tests never read .env or .streamlit/secrets.toml: only what a test sets counts."""
+def no_local_secrets(monkeypatch, tmp_path):
+    """Tests never read .env, .streamlit/secrets.toml or a key in credentials/: only what a test
+    sets counts. A laptop set up for Google Sheets has a key file at the default path."""
+    from sheets import client
+
     monkeypatch.setattr(settings, "load_dotenv", lambda: None)
     monkeypatch.setattr(settings, "_streamlit_secrets", lambda: {})
+    monkeypatch.setattr(client, "DEFAULT_KEY_FILE", str(tmp_path / "no_key.json"))
 
 
 def pytest_collection_modifyitems(items):

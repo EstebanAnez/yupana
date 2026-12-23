@@ -310,3 +310,8 @@ def test_a_key_without_a_sheet_or_an_email_says_what_is_missing(monkeypatch):
     _settings(monkeypatch, {}, table={"type": "service_account"})
     with pytest.raises(sheets_client.NotSetUp, match="SHEETS_SPREADSHEET_ID"):
         sheets_client.connect()
+
+
+def test_tests_never_see_the_key_file_of_a_laptop_set_up_for_sheets():
+    """With credentials/service_account.json on disk, a test still starts from no key at all."""
+    assert "no service account key" in sheets_client.missing()

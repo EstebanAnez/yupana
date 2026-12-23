@@ -117,7 +117,8 @@ def test_the_video_button_hides_while_its_link_is_the_placeholder_and_shows_once
 
 
 def test_the_hand_off_says_what_the_live_demo_does_and_what_sheets_ran_against():
-    assert "a stand-in for Google, not a real account" in TEXT
+    assert "178 of 178 totals matching the engine. That ran on a real Google account." in TEXT
+    assert "stand-in" not in TEXT, "the export has run against real Google"
     assert "the same workbook as an .xlsx download" in TEXT
 
 

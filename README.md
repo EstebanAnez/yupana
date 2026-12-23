@@ -78,11 +78,11 @@ How an answer is checked before it is shown: [Why you can trust an answer](#why-
 
 ### 4. Hand off
 
-**Hand off to Sheets.** One click builds the workbook, then reads its Check tab back: every total in the Sheet is a live formula, and the gold Verified cell shows only when all of them equal the engine's.
+**Hand off to Sheets.** One click builds the workbook, then reads its Check tab back: every total in the Sheet is a live formula, and the gold Verified cell shows only when all of them equal the engine's. On a real Google account the Check tab read back 178 of 178 totals matching.
 
 ![Workbook ready: eleven tabs, live formulas, and the Check tab read back as 178 of 178 totals matching](docs/screenshots/sheets_dialog.png)
 
-The same workbook is also a **Download .xlsx** button, so the hand off works without a Google account.
+The same workbook is also a **Download .xlsx** button, so the hand off works without a Google account. The live demo has no Google key, so there it offers the .xlsx.
 
 ### The pages
 
@@ -165,7 +165,7 @@ The date matters: the numbers on this page and the expected answers of the evalu
 - **The model is capped.** Typed questions, "Ask next" chips and briefs count against 15 per visitor session and 300 a day for everyone together, and are cut at 300 characters; the six suggested questions are saved answers and count against nothing ([docs/DEPLOY.md](docs/DEPLOY.md#analyst-caps)). Without a key, typed questions are off and say so in one line, except two saved replies that show Yupana saying no: "Delete the duplicate supplier" is refused, and "How are we doing?" gets a question back.
 - **The evaluation is small.** 31 regular questions, 2 sets of 10 held out, 10 asked 4 more ways and 8 safety questions, one model. It shows the checks work on these questions, not on every question. Indirect questions were the weakest ([Does it hold up?](#does-it-hold-up)).
 - Not built from the [specification](docs/SPEC.md): the late delivery model, an optional "Could" item.
-- The Google Sheets export is tested against a stand-in for Google that evaluates the same formulas, with no network. It has not run against a real Google account yet; [docs/SHEETS_SETUP.md](docs/SHEETS_SETUP.md) has the steps.
+- The Google Sheets export has run against a real Google account: the Check tab read back 178 of 178 totals matching the engine, and a second run kept a note typed in the Sheet. The live demo has no Google key, so it offers the same workbook as an .xlsx download. The Sheet it ran on was set to English (United States); other locales are not tested ([docs/SHEETS_SETUP.md](docs/SHEETS_SETUP.md)).
 - The checks prove that a number comes from the right metric and rows. They cannot prove that the model understood the question, so every answer says how it was read.
 - In a brief, the numbers are checked against their sources. The judgment around them is not.
 - Order risk is a rule, not a forecast. It uses each supplier's average delay in the last 90 days.

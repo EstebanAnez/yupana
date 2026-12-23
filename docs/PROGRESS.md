@@ -1,5 +1,13 @@
 # Progress
 
+## Overnight batch, Dec 23: the last quality night before the hard freeze
+
+| Part | Tests | Commit |
+|---|---|---|
+| 1. Google Sheets on a real Google account | 951 | the commit with this line |
+
+- **Google Sheets, for real.** `sheets.export` and `sheets.verify` ran against a real Google account, on the blank Sheet Esteban shared with the service account. The code needed no change. The Check tab read back **178 of 178** totals matching the engine, with no formula error in any of the 11 tabs, and both pivot tables filled in. Timings: the first build 17.5 s, a refresh 13.4 s, `sheets.verify` 6.2 to 6.3 s. Before the refresh I typed one note into the Notes column of Open_PO_Exceptions through the API; it was still on its row after the refresh, and then I removed it. Sending one table and a what-if scenario, as the app does, also worked (a tab name with a quote in it included), and I removed those two tabs afterwards. The Sheet is set to English (United States); other locales are not tested, and docs/SHEETS_SETUP.md says so. "Stand-in" is gone from the README, the landing page and SHEETS_SETUP. The live demo still has no Google key and offers the .xlsx, and both say so. No key, service account email or Sheet ID was printed, logged or committed: every command ran through a wrapper that hides ids and emails in its output. With the key on this laptop, one page test failed: tests kept .env and secrets out but still saw the key file at its default path. Tests now keep credentials/ out too (tests/conftest.py), with a test for it.
+
 ## Pre-freeze polish, live checks, final recordings, Dec 22 night
 
 **The freeze is now strict: from here on, only fixes for broken things** (CLAUDE.md says the same). Live calls in this batch: the 5 questions the judge review typed into the live app, none by me.
@@ -274,7 +282,7 @@ Flips on Dec 22: q07 and h05 went from wrong to right, nothing went to wrong (q0
 2. Read DEVPOST.local.md out loud and change anything that doesn't sound like you. Inspiration has one marked spot for a sentence only you can write.
 3. Read VIDEO.local.md: a 2:40 script timed to the seven clips in video.local/ (made by `uv run python scripts/record_beats.py`). Record the voice, hold last frames where a slot is longer than its clip.
 4. Upload the five images in docs/gallery/ to Devpost, in their numbered order.
-5. Optional: run the Google Sheets export once against a real Google account (docs/SHEETS_SETUP.md). It has only run against the stand-in.
+5. Done Dec 23: the Google Sheets export ran against a real Google account, 178 of 178 (see the Dec 23 overnight batch).
 
 ## Found by the robustness and safety eval (Dec 22), not fixed yet
 
@@ -473,7 +481,7 @@ To get the README numbers locally, set `YUPANA_AS_OF=2026-12-20` in .env, or run
 
 **Needs you**
 
-1. Google Sheets: follow [SHEETS_SETUP.md](SHEETS_SETUP.md) (service account, key file, a Sheet shared with it, `SHEETS_SPREADSHEET_ID` in .env). Then run `uv run python -m sheets.export` and `uv run python -m sheets.verify`. The export has only run against a fake Google client in tests, never against real Google, so the first real run is the real test of it.
+1. Google Sheets: follow [SHEETS_SETUP.md](SHEETS_SETUP.md) (service account, key file, a Sheet shared with it, `SHEETS_SPREADSHEET_ID` in .env). Then run `uv run python -m sheets.export` and `uv run python -m sheets.verify`. Done Dec 23: it ran against real Google, 178 of 178.
 2. Deploy: follow [DEPLOY.md](DEPLOY.md) (about 10 minutes). Put `YUPANA_AS_OF = "2026-12-20"` in the app's secrets, or the deployed numbers will differ from the README.
 3. Anyone with the deployed link can ask the Analyst on your key. Set a spending limit at the provider, or deploy without the key.
 
