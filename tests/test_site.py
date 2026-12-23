@@ -94,6 +94,28 @@ def test_the_launch_button_opens_the_app_on_its_tour_and_the_video_waits_for_its
     assert "If the app is waking up, it can take up to 3 minutes." in TEXT  # 153 s was seen
 
 
+def hidden_by_css(html: str) -> bool:
+    """Whether style.css hides the video button in this page: its rules match the placeholder
+    link only, the button's own and its wrapper's (the wrapper is hidden with :has())."""
+    rules = [
+        '.action:has(> a[href="VIDEO_URL"]),\na.button[href="VIDEO_URL"] {\n  display: none;\n}'
+    ]
+    button = re.search(r'<div class="action">\s*<a class="button secondary" href="([^"]+)">'
+                       r"Watch the 3 minute video</a>\s*</div>", html)  # fmt: skip
+    assert button, "the video button is the only child of its own .action wrapper"
+    assert all(rule in CSS for rule in rules)
+    return button[1] == "VIDEO_URL"
+
+
+def test_the_video_button_hides_while_its_link_is_the_placeholder_and_shows_once_pasted():
+    """A judge clicked it and got a 404. Pasting the link into index.html is all it takes."""
+    if "VIDEO_URL" in HTML:
+        assert hidden_by_css(HTML), "no link yet: the button is hidden, not a 404"
+    pasted = HTML.replace('href="VIDEO_URL"', 'href="https://www.youtube.com/watch?v=example"')
+    assert not hidden_by_css(pasted), "with the real link the button shows"
+    assert CSS.count('href="VIDEO_URL"') == 2, "no other rule keys on the video link"
+
+
 def test_the_hand_off_says_what_the_live_demo_does_and_what_sheets_ran_against():
     assert "a stand-in for Google, not a real account" in TEXT
     assert "the same workbook as an .xlsx download" in TEXT

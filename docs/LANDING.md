@@ -10,6 +10,8 @@ The app's link is filled in (Dec 22): `https://yupana.streamlit.app/?tour=1`, an
 |---|---|---|
 | `VIDEO_URL` | The video's address, for example the YouTube link | `site/index.html` ("Watch the 3 minute video") |
 
+Until the link is in, the video button is hidden (a rule in `site/style.css` that matches only the placeholder), so nobody clicks into a 404; pasting the link brings it back.
+
 `tests/test_site.py` checks both buttons. It looks for `VIDEO_URL`, so when you put the video's link in, change that line in `test_the_launch_button_opens_the_app_on_its_tour_and_the_video_waits_for_its_link` to the real link and take `VIDEO_URL` out of `PLACEHOLDERS`.
 
 ## Deploy

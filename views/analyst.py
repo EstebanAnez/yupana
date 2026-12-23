@@ -100,6 +100,10 @@ def _rows(answer: agent.Answer, key: str) -> None:
         flags = [n for n in shown if pd.api.types.is_bool_dtype(shown[n])]
         same = [n for n in flags if shown[n].nunique() == 1]
         shown = shown.drop(columns=same)
+    order = list(shown)  # the supplier right after the item, in view at 1280 px without scrolling
+    for name in [n for n in order[1:] if SHORT.get(n) == "Supplier"]:
+        order.insert(1, order.pop(order.index(name)))
+    shown = shown[order]
     labels = {
         name: SHORT.get(name) or (known[name].label if name in known
                                   else name.replace("_", " ").capitalize())

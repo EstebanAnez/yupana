@@ -308,3 +308,16 @@ def test_the_banner_is_on_data_health_only(app):
     app.run()
     app.switch_page("views/supply_risk.py").run()
     assert not banner_buttons(app)
+
+
+def test_the_saved_answer_shows_its_supplier_beside_the_order(app):
+    """The judge read "Arneses" alone: the cell named both suppliers, past the right edge."""
+    app.query_params["tour"] = "1"
+    app.run()
+    click(app, "Next: what breaks")
+    click(app, "Next: ask why")
+    table = next(d.value for d in app.dataframe if "AUFNR" in d.value)
+    assert list(table)[:3] == ["open", "AUFNR", "suppliers"]
+    saved = app.session_state["chat"][-1].rows
+    assert list(saved)[-1] == "suppliers", "the rows keep the SQL's order"
+    assert "Orisento" in table["suppliers"].iloc[1] and "Arneses" in table["suppliers"].iloc[1]

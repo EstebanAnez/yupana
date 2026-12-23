@@ -477,3 +477,10 @@ footer a:focus-visible {
     scroll-behavior: auto !important;
   }
 }
+
+/* The video button waits for its link: while href is still the VIDEO_URL placeholder it is
+   hidden, and pasting the real link into index.html brings it back with no other change. */
+.action:has(> a[href="VIDEO_URL"]),
+a.button[href="VIDEO_URL"] {
+  display: none;
+}
