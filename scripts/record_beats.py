@@ -1,11 +1,15 @@
 """Screen recordings for the demo video: one clean webm clip per beat, of a 1440 x 900 window
 drawn at twice the pixels (2880 x 1800), so the video can zoom in and stay sharp.
 
-    uv run python scripts/record_beats.py            every beat
-    uv run python scripts/record_beats.py what_if    one beat
+    uv run python scripts/record_beats.py                 every beat but the two live ones
+    uv run python scripts/record_beats.py what_if         one beat
+    uv run python scripts/record_beats.py live_answer     a live one, only when named
 
 It runs the app the same way as scripts/screenshots.py (its own data, a stored model and a stand-in
-for Google Sheets, so nothing is sent anywhere and no model is called). Each beat gets a fresh
+for Google Sheets, so nothing is sent anywhere and no model is called). The two LIVE beats are the
+exception, and run only when named: 10_live_answer types a question into the deployed app, which
+makes one real model call, and 11_real_sheet opens the real workbook, signed out, through the
+view-only link in SHEETS_VIEW_URL (read from .env, never printed). Each beat gets a fresh
 visitor; whatever has to happen before the beat starts (loading, hiding the first visit note) is
 cut off with ffmpeg, so a clip starts on a finished page. Headless Chromium draws no cursor, and
 every scroll moves in small steps, so nothing jumps. The clips go to video.local/, which git
@@ -25,6 +29,7 @@ from playwright.sync_api import Page, sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+import settings  # noqa: E402
 from ai import saved  # noqa: E402
 from scripts import screenshots as shots  # noqa: E402
 
@@ -257,6 +262,98 @@ def architecture(beat: Beat, address: str) -> None:
     beat.pause(7)
 
 
+LIVE_APP = "https://yupana.streamlit.app"
+# Typed, not picked from the chips. It must not be a saved question, which replays with no
+# call: this is the tour's question without its comma, so it reads the same in the video.
+LIVE_QUESTION = "Which production orders next month are at risk and why?"
+
+
+def live_answer(beat: Beat, address: str) -> None:
+    """A question typed into the deployed app and answered live: the time, model, tokens and cost
+    line, then the Verified badge. One real model call."""
+    page = beat.page
+    page.goto(LIVE_APP + "/analyst", wait_until="domcontentloaded", timeout=90_000)
+    wake = page.get_by_role("button", name="Yes, get this app back up")
+    if wake.count():
+        wake.click()
+    frame = page.frame_locator("iframe[src*='/~/+/']")  # Community Cloud draws the app in it
+    box = frame.get_by_test_id("stChatInputTextArea")
+    box.wait_for(timeout=180_000)
+    page.wait_for_timeout(3000)
+    box.click()
+    beat.mark()
+    beat.pause(EDGE)  # still, before anything moves
+    box.press_sequentially(LIVE_QUESTION, delay=20)
+    beat.pause(0.2)
+    box.press("Enter")
+    beat.pause(1.5)  # "Counting…" is seen, then the wait for the model is cut
+    beat.cut_from()
+    spent = frame.locator(".yp-spent").last
+    spent.wait_for(timeout=180_000)
+    frame.locator(".yp-verified").last.wait_for(timeout=60_000)
+    page.wait_for_timeout(1500)
+    beat.cut_to()
+    words = spent.inner_text()
+    if " tokens" not in words or " s · " not in words:  # a saved answer says no model was called
+        raise SystemExit(f"10_live_answer: not a live answer ({words!r})")
+    print(f"10_live_answer: {words}")
+    for selector, at in ((".yp-spent", 560), (".yp-verified", 330)):
+        _glide(beat, frame, selector, at)
+        beat.pause(2)
+    beat.pause(EDGE)  # still, at the end
+
+
+# Moves the app's scroll so the last `selector` sits `at` pixels from the top, in 16 steps. It is
+# measured inside the app's page: at twice the pixels, positions read from outside Community
+# Cloud's iframe came out halved, and the chat's pinned scroll ignores scrollIntoView.
+GLIDE = """async (body, [selector, at]) => {
+  const box = document.querySelector('[data-testid="stAppScrollToBottomContainer"]');
+  const target = [...document.querySelectorAll(selector)].pop();
+  const step = (target.getBoundingClientRect().top - at) / 16;
+  for (let i = 0; i < 16; i++) {
+    box.scrollTop += step;
+    await new Promise((done) => setTimeout(done, 40));
+  }
+}"""
+
+
+def _glide(beat: Beat, frame, selector: str, at: int) -> None:
+    frame.locator("body").evaluate(GLIDE, [selector, at])
+    beat.page.wait_for_timeout(300)
+
+
+def real_sheet(beat: Beat, address: str) -> None:
+    """The real workbook, signed out: a Scorecard cell's XLOOKUP in the formula bar, then the
+    Check tab's TRUE column. The link comes from .env and is never printed."""
+    link = settings.get("SHEETS_VIEW_URL")
+    if not link.startswith("https://docs.google.com/spreadsheets/d/"):
+        raise SystemExit("11_real_sheet: set SHEETS_VIEW_URL in .env to the view-only link")
+    page = beat.page
+    page.goto(link, wait_until="load", timeout=90_000)
+    tab = page.locator(".docs-sheet-tab-name")
+    tab.first.wait_for(timeout=60_000)
+    tab.filter(has_text="Scorecard").first.click()
+    page.wait_for_timeout(3000)
+    beat.mark()
+    beat.pause(EDGE)  # still, before anything moves
+    page.mouse.click(257, 223)  # B3, the first supplier's name: an XLOOKUP into Suppliers
+    beat.pause(0.3)
+    formula = page.locator("#t-formula-bar-input").inner_text()
+    if "XLOOKUP" not in formula:
+        raise SystemExit("11_real_sheet: Scorecard B3 shows no XLOOKUP in the formula bar")
+    beat.pause(2)
+    tab.filter(has_text="Check").first.click()
+    page.wait_for_timeout(1200)
+    # Match, column D: TRUE in every row. Selected from D4 down (a click on the column's header
+    # opens a sort menu over it).
+    page.mouse.click(698, 243)
+    page.keyboard.down("Shift")
+    page.mouse.click(698, 831)
+    page.keyboard.up("Shift")
+    beat.pause(2)
+    beat.pause(EDGE)  # still, at the end
+
+
 BEATS: dict[str, Callable[[Beat, str], None]] = {
     "01_intro": intro,
     "02_data_health": data_health,
@@ -267,7 +364,10 @@ BEATS: dict[str, Callable[[Beat, str], None]] = {
     "07_architecture": architecture,
     "08_refusal": refusal,
     "09_clarify": clarify,
+    "10_live_answer": live_answer,
+    "11_real_sheet": real_sheet,
 }
+LIVE = ("10_live_answer", "11_real_sheet")  # recorded only when named: see the top of this file
 
 
 def trim(video: Path, begin: float, out: Path, cuts: list[list[float]] = ()) -> None:
@@ -284,7 +384,8 @@ def trim(video: Path, begin: float, out: Path, cuts: list[list[float]] = ()) -> 
 def main(names: list[str]) -> None:
     if not shutil.which("ffmpeg"):
         raise SystemExit("ffmpeg is not on the PATH; install it to cut the clips.")
-    wanted = [n for n in BEATS if not names or any(n.endswith(x) or n == x for x in names)]
+    wanted = [n for n in BEATS if any(n.endswith(x) or n == x for x in names)]
+    wanted = wanted if names else [n for n in BEATS if n not in LIVE]
     if not wanted:
         raise SystemExit(f"No beat {', '.join(names)}. There are: {', '.join(BEATS)}")
     OUT.mkdir(exist_ok=True)
