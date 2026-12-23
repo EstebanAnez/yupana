@@ -57,9 +57,15 @@ def page() -> None:
                     "help": "PO lines that fail at least one check, each counted once.",
                     "source": "data_quality_checks · raw views",
                 }
-                | parts.note("Last 12 months")
+                | parts.note(
+                    f"Last 12 months · {score['duplicate_lines']:,} on the duplicate record"
+                )
                 | parts.how(
-                    f"{score['flagged_lines']:,} PO lines, each counted once",
+                    f"{score['flagged_lines']:,} PO lines, each counted once: "
+                    f"{score['duplicate_lines']:,} posted to the duplicate supplier record and "
+                    f"{score['flagged_lines'] - score['duplicate_lines']:,} from the line checks. "
+                    "The fix list shows the duplicate as its "
+                    f"{checks['duplicate_vendor']['count']} records",
                     fix_rows,
                     health["sql"]["data_health_score"],
                 ),

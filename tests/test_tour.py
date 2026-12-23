@@ -125,10 +125,13 @@ def test_the_tour_runs_end_to_end_with_no_api_key(app):
 def test_the_url_starts_the_tour_once_and_skip_ends_it(app):
     app.query_params["tour"] = "1"
     app.run()
+    labels = [b.label for b in app.button]  # one next button: the tour card's
+    assert "Next: what breaks" in labels and "Next: supply risk" not in labels
     click(app, "Skip tour")
     assert "tour" not in app.session_state
     app.run()  # the same session with ?tour=1 still in the URL
     assert "tour" not in app.session_state
+    assert any(b.label == "Next: supply risk" for b in app.button), "the page's own is back"
     assert any(b.label == f"Take the {tour.SECONDS} second tour" for b in app.button)
 
 
@@ -208,6 +211,8 @@ def test_finishing_from_the_drawer_says_the_tour_is_done_like_the_card(app):
         click(app, label)
     inside = [b for b in app.button if b.key == "tour_drawer_next"]
     assert [b.label for b in inside] == ["Finish tour"], "no Sheets: step 4 opens the brief"
+    labels = [b.label for b in app.button]
+    assert "Write brief" in labels and "Try again" not in labels, "nothing was tried yet"
     inside[0].click().run()
     assert not app.exception and "tour" not in app.session_state
     assert any("Tour done" in t.value for t in app.toast)

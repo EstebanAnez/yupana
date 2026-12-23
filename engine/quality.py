@@ -191,6 +191,21 @@ def data_health_score(con: DuckDBPyConnection) -> dict:
     }
 
 
+def duplicate_record_lines(con: DuckDBPyConnection) -> int:
+    """How many of the score's flagged lines are posted to a duplicate supplier record: the fix
+    list shows that check as records, so the page names these lines apart."""
+    rows = query(
+        con,
+        """
+        SELECT count(DISTINCT (f.EBELN, f.EBELP))
+        FROM dq_flagged_lines f JOIN EKKO k USING (EBELN)
+        WHERE f.check_name = 'duplicate_vendor' AND k.BSTYP = 'F'
+            AND k.BEDAT > as_of() - INTERVAL 12 MONTH AND k.BEDAT <= as_of()
+    """,
+    )
+    return int(rows.iloc[0, 0])
+
+
 def duplicate_vendor_rank(con: DuckDBPyConnection) -> pd.DataFrame:
     """12 month spend rank of each duplicate record before merging and of the merged vendor."""
     return query(

@@ -64,7 +64,11 @@ def say(sentence: str, sources: Sequence[str], badge: str = "") -> None:
 
 
 def next_page(label: str, page: str, key: str) -> None:
-    """The one primary button of a page: it opens the next page of the demo flow."""
+    """The one primary button of a page: it opens the next page of the demo flow. Not during the
+    tour, whose card has its own next button: two next buttons with two labels leave a visitor
+    unsure which one the tour wants."""
+    if "tour" in st.session_state:
+        return
     if st.button(label, key=key, type="primary", icon=":material/arrow_forward:",
                  icon_position="right"):  # fmt: skip
         st.switch_page(page)

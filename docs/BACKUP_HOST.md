@@ -7,7 +7,7 @@ The app runs on Streamlit Community Cloud ([DEPLOY.md](DEPLOY.md)). If Community
 - The app's address shows a Community Cloud error page, or keeps loading for more than 5 minutes, and a reboot from [share.streamlit.io](https://share.streamlit.io) does not help.
 - Judging is under way, so waiting for Community Cloud to come back costs more than the switch.
 
-Do not switch for a sleeping app: its wake up button brings it back in about 30 seconds.
+Do not switch for a sleeping app: its wake up button brings it back, usually in under a minute and at most in about 3 minutes (153 seconds was seen on Dec 22).
 
 ## Steps, about 10 minutes
 
@@ -30,6 +30,6 @@ Swap them back when Community Cloud is up again.
 
 ## The tradeoff
 
-Render's free plan also sleeps: after 15 minutes with no visitors the service spins down, and the next visit waits about a minute while it starts again and builds the data. Community Cloud's wake up is about 30 seconds. So Render is a backup for an outage, not a faster host. The landing page's tour GIF tells the story while either one wakes.
+Render's free plan also sleeps: after 15 minutes with no visitors the service spins down, and the next visit waits about a minute while it starts again and builds the data. Community Cloud's wake up usually takes under a minute, at most about 3. So Render is a backup for an outage, not a faster host. The landing page's tour GIF tells the story while either one wakes.
 
 The free plan also runs on less memory than a laptop, and Render may restart free services at any time; the data is built again on each start, the same numbers every time.

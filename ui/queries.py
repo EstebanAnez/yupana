@@ -171,7 +171,7 @@ def data_health(con, filters: Filters) -> dict:
         .reindex(columns=[c for c in checks if c != "duplicate_vendor"], fill_value=0)
     )
     return {
-        "score": score,
+        "score": score | {"duplicate_lines": quality.duplicate_record_lines(con)},
         "stake": stake,
         "checks": {
             name: {

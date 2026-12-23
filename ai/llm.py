@@ -69,6 +69,7 @@ class Spent:
     model: str
     tokens: int
     usd: float | None  # None when the model's price is not in settings.py, or is None there
+    cached: int = 0  # input tokens read from the provider's cache, billed at a lower price
 
 
 def model_name(reply_model: str) -> str:
@@ -112,7 +113,8 @@ class Meter:
         if not self.used:
             return None
         tokens = sum(t.new + t.cached + t.output for t in self.used)
-        return Spent(seconds, model_name(self.used[-1].model), tokens, price(self.used))
+        cached = sum(t.cached for t in self.used)
+        return Spent(seconds, model_name(self.used[-1].model), tokens, price(self.used), cached)
 
 
 class LLM(Protocol):

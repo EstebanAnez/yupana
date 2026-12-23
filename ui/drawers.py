@@ -490,9 +490,11 @@ def _brief(lifnr: str) -> None:
     with st.container(horizontal=True):
         if st.button("Back to supplier", icon=":material/arrow_back:"):
             _go("supplier", lifnr)
+        tried = lifnr in _briefs()  # "Try again" only after a try: the tour opens the facts first
         st.button(
-            "Write it again" if result.brief else "Try again",
-            icon=":material/refresh:", on_click=_ask_for_brief, args=(lifnr,),
+            "Write it again" if result.brief else "Try again" if tried else "Write brief",
+            icon=":material/refresh:" if tried else ":material/edit_document:",
+            on_click=_ask_for_brief, args=(lifnr,),
         )  # fmt: skip
     _footnotes(result.cited or result.facts, "Sources" if result.brief else "Facts")
 

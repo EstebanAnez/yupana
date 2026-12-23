@@ -57,6 +57,8 @@ def test_health_score_counts_distinct_flagged_lines(world):
     assert score["flagged_lines"] == sum(bad)
     assert score["score"] == pytest.approx(1 - sum(bad) / len(raw))
     assert 0.94 < score["score"] < 0.98
+    on_duplicate = sum(v in duplicate for v in raw["LIFNR"])
+    assert quality.duplicate_record_lines(world.con) == on_duplicate > 0
 
 
 def test_clean_views_blank_the_bad_field_and_keep_every_row(world):

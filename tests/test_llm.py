@@ -216,6 +216,14 @@ def test_the_line_reads_seconds_model_tokens_and_cost():
     assert [text.cents(v) for v in (0.25, 0.012, 0.0011, 0)] == ["$0.25", "$0.012", "$0.0011", "$0"]
 
 
+def test_the_line_names_cached_tokens_since_they_cost_less():
+    """Two answers of about the same size can cost 4 times apart: the line says why."""
+    from ui import text
+
+    line = text.spent(llm.Spent(3.9, "gpt-5.4-mini", 11229, 0.0021, cached=9984))
+    assert line == "3.9 s · gpt-5.4-mini · 11,229 tokens (9,984 cached) · $0.0021"
+
+
 def test_a_call_that_fails_after_it_was_billed_still_counts():
     """The reply came back with tokens but could not be used: it was billed, so it is shown."""
     used = SimpleNamespace(input_tokens=5000, input_tokens_details=SimpleNamespace(cached_tokens=0),

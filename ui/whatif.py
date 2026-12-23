@@ -207,7 +207,7 @@ def results(result, options: dict) -> None:
                  f"{'+' if change > 0 else '–'}{text.money(abs(change))}" if change else "",
                  "needs_review" if change > 0 else "ok"),
                 ("Expedite cost", text.money(0), text.money(cost),
-                 f"saves {text.money(saved)}" if cost and saved else "", "ok"),
+                 f"{text.money(saved)} off the risk list" if cost and saved else "", "ok"),
             ]
         )
     )  # fmt: skip

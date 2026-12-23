@@ -34,6 +34,8 @@ def test_data_health(con):
     assert list(health["fixes"]["spend"]) == sorted(health["fixes"]["spend"], reverse=True)
     units = health["fixes"].query("check == 'price_unit_error'")["fix"]
     assert set(units) == {"Price unit to 100"}
+    score = health["score"]  # the card names the duplicate's lines, which the list shows as records
+    assert 0 < score["duplicate_lines"] < score["flagged_lines"]
 
 
 def test_filters_shorten_the_fix_list_but_not_the_score(con):
@@ -530,6 +532,8 @@ def test_a_what_if_scenario_shows_before_and_after_and_saving_keeps_the_baseline
     bodies = [h.proto.body for h in app.get("html")]
     assert any("yp-ba-row" in b and "<s>" in b for b in bodies), "before struck through"
     assert any(b.startswith('<div class="yp-say">') and "expedite" in b for b in bodies)
+    cost = next(b for b in bodies if "Expedite cost" in b)  # value off the list is not a saving
+    assert "off the risk list" in cost and "saves" not in cost
     assert app.query_params["scenario"][0].startswith("e")
     app.button(key="save_scenario").click().run()
     assert any("yp-scenarios" in h.proto.body and "<b>A</b>" in h.proto.body

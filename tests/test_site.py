@@ -91,7 +91,12 @@ def test_the_launch_button_opens_the_app_on_its_tour_and_the_video_waits_for_its
     assert "LIVE_URL" not in HTML and "LIVE_URL" not in readme
     assert "(https://yupana.streamlit.app/?tour=1)" in readme
     assert 'href="VIDEO_URL">Watch the 3 minute video</a>' in HTML
-    assert "If the app is waking up, it takes about 30 seconds." in TEXT
+    assert "If the app is waking up, it can take up to 3 minutes." in TEXT  # 153 s was seen
+
+
+def test_the_hand_off_says_what_the_live_demo_does_and_what_sheets_ran_against():
+    assert "a stand-in for Google, not a real account" in TEXT
+    assert "the same workbook as an .xlsx download" in TEXT
 
 
 def test_every_picture_has_alt_text_and_its_size():

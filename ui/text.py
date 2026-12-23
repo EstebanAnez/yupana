@@ -173,8 +173,12 @@ def cents(usd: float) -> str:
 
 
 def spent(used) -> str:
-    """2.4 s · gpt-5.4-mini · 3,120 tokens · $0.0011. No cost when the price is not confirmed."""
+    """2.4 s · gpt-5.4-mini · 3,120 tokens · $0.0011. No cost when the price is not confirmed.
+    Cached input tokens are billed for less, so they are named: two questions of the same size
+    can cost very different amounts."""
     words = [f"{used.seconds:.1f} s", used.model, f"{used.tokens:,} tokens"]
+    if used.cached:
+        words[-1] += f" ({used.cached:,} cached)"
     if used.usd is not None:
         words.append(cents(used.usd))
     return " · ".join(words)
