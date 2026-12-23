@@ -3,6 +3,7 @@
 set -u
 
 uv run --group dev ruff check . || exit 1
+uv run --group dev ruff format --check . || exit 1  # CI checks the format too
 
 uv run --group dev pytest -q -x
 code=$?

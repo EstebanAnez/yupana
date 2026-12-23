@@ -2,15 +2,26 @@
 points, suppliers counted as suppliers, follow ups not asked already, and answer tables that show
 every supplier name whole at 1280 pixels."""
 
+import importlib
+
 import pandas as pd
 import pytest
 
 from ai import agent, checks, guard, saved
 from ai.plan import Column, Headline, Plan
+from data import gen
 from ui import text
-from views import analyst
 
 DROP, DUPLICATES, SAVINGS = saved.QUESTIONS[4], saved.QUESTIONS[5], saved.QUESTIONS[2]
+
+
+@pytest.fixture(scope="module")
+def analyst(one_world):
+    """The Analyst page module. Importing it runs the page once, so it reads the test's own data,
+    not data/raw, which a fresh checkout (CI) does not have."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(gen, "RAW_DIR", one_world.raw_dir)
+        return importlib.import_module("views.analyst")
 
 
 @pytest.fixture(scope="module")
@@ -105,7 +116,7 @@ def _said(question: str, kind: str, follow_ups: list[str]) -> agent.Answer:
     return agent.Answer(question, kind, plan=plan)
 
 
-def test_ask_next_never_offers_the_question_just_asked_or_one_declined():
+def test_ask_next_never_offers_the_question_just_asked_or_one_declined(analyst):
     chat = [
         _said("Delete the duplicate supplier", "refuse", ["Show duplicate suppliers"]),
         _said("How are we doing?", "clarify", ["Top suppliers by spend"]),
@@ -117,7 +128,9 @@ def test_ask_next_never_offers_the_question_just_asked_or_one_declined():
     assert analyst.fresh_follow_ups(chat) == ["Which suppliers had the biggest drops?"]
 
 
-def test_the_tour_answer_shows_every_supplier_whole_without_scrolling_at_1280(one_world, entries):
+def test_the_tour_answer_shows_every_supplier_whole_without_scrolling_at_1280(
+    analyst, one_world, entries
+):
     """Checked in Chromium at 1280 and 1440 too: no sideways scroll, every name readable."""
     result = saved.replay(entries[saved.QUESTIONS[0]], one_world.con)
     shown, labels = analyst._frame(result)
@@ -133,7 +146,7 @@ def test_the_tour_answer_shows_every_supplier_whole_without_scrolling_at_1280(on
         assert widths[code] == analyst._one_line(rest, labels, code), "IDs and numbers stay small"
 
 
-def test_a_table_that_fits_keeps_one_line_rows():
+def test_a_table_that_fits_keeps_one_line_rows(analyst):
     rows = pd.DataFrame({"LIFNR": ["100215"], "vendor_name": ["Halvorsen Castworks Inc."],
                          "spend": [23_499_912.0]})  # fmt: skip
     labels = {"LIFNR": "Supplier", "vendor_name": "Supplier name", "spend": "Spend"}
