@@ -2,6 +2,8 @@
 
 ## Overnight batch, Dec 23: the last quality night before the hard freeze
 
+**Hard freeze from here: only fixes for broken things.** CLAUDE.md says the same. Anything else goes under [After the hackathon](#after-the-hackathon).
+
 | Part | Tests | Commit |
 |---|---|---|
 | 1. Google Sheets on a real Google account | 951 | [74b2cea](https://github.com/EstebanAnez/yupana/commit/74b2cea) |
@@ -12,7 +14,10 @@
 | 5. Live checks on production | 993 | [0ac0b5a](https://github.com/EstebanAnez/yupana/commit/0ac0b5a) |
 | 6. Clips recorded again, full frame | 993 | [6f29fa9](https://github.com/EstebanAnez/yupana/commit/6f29fa9) |
 | 7. Fixes from judge round 1 | 994 | [e49c43e](https://github.com/EstebanAnez/yupana/commit/e49c43e) |
-| 7. Judge round 2, and its one fix | 996 | the commit with this line |
+| 7. Judge round 2, and its one fix | 996 | [ab80d25](https://github.com/EstebanAnez/yupana/commit/ab80d25) |
+| 8. Hard freeze | 996 | the commit with this line |
+
+At the end of the batch: 996 tests, all passing, and 144 commits on main, every one by Esteban with no AI attribution.
 
 - **Google Sheets, for real.** `sheets.export` and `sheets.verify` ran against a real Google account, on the blank Sheet Esteban shared with the service account. The code needed no change. The Check tab read back **178 of 178** totals matching the engine, with no formula error in any of the 11 tabs, and both pivot tables filled in. Timings: the first build 17.5 s, a refresh 13.4 s, `sheets.verify` 6.2 to 6.3 s. Before the refresh I typed one note into the Notes column of Open_PO_Exceptions through the API; it was still on its row after the refresh, and then I removed it. Sending one table and a what-if scenario, as the app does, also worked (a tab name with a quote in it included), and I removed those two tabs afterwards. The Sheet is set to English (United States); other locales are not tested, and docs/SHEETS_SETUP.md says so. "Stand-in" is gone from the README, the landing page and SHEETS_SETUP. The live demo still has no Google key and offers the .xlsx, and both say so. No key, service account email or Sheet ID was printed, logged or committed: every command ran through a wrapper that hides ids and emails in its output. With the key on this laptop, one page test failed: tests kept .env and secrets out but still saw the key file at its default path. Tests now keep credentials/ out too (tests/conftest.py), with a test for it.
 
