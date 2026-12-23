@@ -479,3 +479,12 @@ def test_a_provider_failure_is_one_calm_line_and_the_rest_of_the_app_works(
     for page in ("views/supply_risk.py", "views/data_health.py"):
         app.switch_page(page).run()
         assert not app.exception and app.metric, page
+
+
+def test_a_column_with_one_value_in_every_row_is_said_once_above_the_table(app):
+    """The five orders at risk are all one vehicle: the table says it once and keeps its room for
+    the supplier names. The CSV and Sheets keep the column."""
+    ask(app, AT_RISK)
+    said = [c.value for c in app.caption if c.value.startswith("In every row:")]
+    assert said == ["In every row: Material VEHC-0004 · Material name Kestrova Pallas SUV long "
+                    "range AWD"]  # fmt: skip

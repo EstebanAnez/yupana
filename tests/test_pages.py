@@ -314,7 +314,7 @@ def test_a_status_stays_with_its_record_when_the_list_changes(app, con):
 
 
 def test_saved_view_sets_the_filters_and_lets_go_when_one_changes(app):
-    show(app)
+    show(app, "spend")  # a page with a Period box
     app.selectbox(key="view").set_value("Sensors, last 6 months").run()
     assert app.multiselect(key="category").value == ["SENS"]
     assert app.selectbox(key="period").value == 6
@@ -322,6 +322,16 @@ def test_saved_view_sets_the_filters_and_lets_go_when_one_changes(app):
     assert app.selectbox(key="view").value is None
     app.button(key="clear_filters").click().run()
     assert app.multiselect(key="category").value == []
+
+
+def test_data_health_has_no_period_box_and_says_what_each_number_covers(app):
+    """The Period box changed nothing on Data health, and the bar said "Last 12 months" over
+    check cards that count all the data (20 lines, 2 of them older than 12 months)."""
+    show(app)
+    assert "period" not in [box.key for box in app.selectbox]
+    showing = next(c.value for c in app.caption if c.value.startswith("Showing:"))
+    assert showing == ("Showing: All records · the filters choose the fix list. The checks cover "
+                       "all the data; the health score and flagged lines, the last 12 months")
 
 
 def test_supplier_drawer_of_an_uninspected_supplier_has_no_nan(app, con):

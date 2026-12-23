@@ -1,6 +1,7 @@
 """Shared fixtures: generated worlds for a few dates, and tiny hand built ones."""
 
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from functools import cached_property
@@ -16,17 +17,26 @@ from engine import db, risk
 
 # Month and year boundaries are where data that moves with the calendar would break.
 DATES = [date(2026, 12, 20), date(2026, 12, 27), date(2027, 1, 2), date(2027, 2, 1)]
+# Every setting .env can hold. A test starts with none of them in the environment.
+SETTINGS = re.findall(r"^([A-Z_]+)=", Path(".env.example").read_text(encoding="utf-8"), re.M)
+
+# Tests never read .env, also not in fixtures that run before the ones below: those would load
+# the laptop's real keys into the environment for every later test (seen with a Sheets key).
+settings.load_dotenv = lambda: None
 
 
 @pytest.fixture(autouse=True)
 def no_local_secrets(monkeypatch, tmp_path):
     """Tests never read .env, .streamlit/secrets.toml or a key in credentials/: only what a test
-    sets counts. A laptop set up for Google Sheets has a key file at the default path."""
+    sets counts. A laptop set up for Google Sheets has a key file at the default path, and the
+    environment of the shell that started pytest may hold real keys."""
     from sheets import client
 
     monkeypatch.setattr(settings, "load_dotenv", lambda: None)
     monkeypatch.setattr(settings, "_streamlit_secrets", lambda: {})
     monkeypatch.setattr(client, "DEFAULT_KEY_FILE", str(tmp_path / "no_key.json"))
+    for name in SETTINGS:
+        monkeypatch.delenv(name, raising=False)
 
 
 def pytest_collection_modifyitems(items):

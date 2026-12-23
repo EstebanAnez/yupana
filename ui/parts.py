@@ -199,6 +199,8 @@ def table(
     title: str = "",
     send: Callable[[], None] | None = None,
     send_label: str = "Send to Sheets",
+    row_height: int = ROW_HEIGHT,
+    hidden: Sequence[str] = (),
 ) -> None:
     """A dense table with an optional "Open" button per row and Owner and Status columns.
 
@@ -206,7 +208,8 @@ def table(
     the key they are remembered by; `owners` fills Owner until someone types another name. `total`
     is the totals line under the table, and `rows` how many show before the table scrolls.
     "Send to Sheets" writes the same columns as the CSV to a tab named after `title`, unless `send`
-    does something else (the fix list refreshes the whole workbook).
+    does something else (the fix list refreshes the whole workbook). Columns in `hidden` are not
+    drawn but stay in the CSV and Sheets. A `row_height` over 64 pixels lets text wrap in a cell.
     """
     if frame.empty:
         st.info(empty, icon=":material/check_circle:")
@@ -240,10 +243,10 @@ def table(
             "", width=50, type="tertiary", key=f"{key}_open", on_click=_open,
             args=(f"{key}_open", targets),
         )  # fmt: skip
-    height = "content" if len(shown) <= rows else ROW_HEIGHT * (rows + 1) + 3
+    height = "content" if len(shown) <= rows else row_height * rows + ROW_HEIGHT + 3
     settings = {
-        "column_config": config, "hide_index": True, "row_height": ROW_HEIGHT, "height": height,
-        "placeholder": "–",
+        "column_config": config, "hide_index": True, "row_height": row_height, "height": height,
+        "placeholder": "–", "column_order": [c for c in shown if c not in hidden],
     }  # fmt: skip
     if records is None:
         st.dataframe(shown, key=key, **settings)
@@ -293,8 +296,8 @@ def column(unit: str, label: str, **kwargs):
         return percent_column(label, **kwargs)
     if unit == "date":
         return date_column(label, **kwargs)
-    formats = {"price": "$%,.4f", "count": "%,d", "ppm": "%,d"}
-    if unit in ("days", "points", "number", *formats):
+    formats = {"price": "$%,.4f", "count": "%,d", "ppm": "%,d", "pts": "%+.1f pts"}
+    if unit in ("days", "points", "number", *formats):  # pts: a change of a rate, times 100
         return st.column_config.NumberColumn(label, format=formats.get(unit, "%,.1f"), **kwargs)
     return st.column_config.TextColumn(label, **kwargs)
 

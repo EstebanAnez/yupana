@@ -228,6 +228,7 @@ def _answer(
             result.rows = checks.tidy(_run(con, checked.sql))
             checks.after_running(plan, checked, result.rows)
             result.rows, result.names = named(con, checked, plan, result.rows)
+            plan._suppliers = suppliers_counted(con, plan, result.rows)
             result.headlines = [
                 _headline(h, plan, result.rows, result.names) for h in plan.headlines[:2]
             ]
@@ -371,6 +372,8 @@ def show(value, unit: str) -> str:
         return text.price(value)
     if unit == "percent":
         return text.percent(value)
+    if unit == "pts":
+        return text.points(value)
     if unit in ("ppm", "count"):
         return f"{value:,.0f}"
     return f"{value:,.1f}{' days' if unit == 'days' else ''}"
@@ -404,11 +407,55 @@ def plan_record(plan: Plan | None) -> dict | None:
     return record | {"dropped_headlines": plan._dropped, "rows_are": plan._rows_are}
 
 
+def point_changes(plan: Plan | None) -> set[str]:
+    """The result columns that are a change between two rates, shown in percentage points."""
+    return set(plan._points) if plan is not None else set()
+
+
+def shown_units(plan: Plan) -> dict[str, str]:
+    """Each column's unit as shown: a change between two rates reads in points (pts)."""
+    return units(plan) | {name: "pts" for name in point_changes(plan)}
+
+
+def suppliers_counted(con, plan: Plan, rows: pd.DataFrame) -> dict[str, tuple[int, str]]:
+    """For each count headline over supplier codes (LIFNR) that holds one supplier entered twice:
+    how many suppliers the codes are, and "twice" or "more than once" when every code counted is
+    such a record (the vendor master check). Records are not suppliers: "Duplicate suppliers 2"
+    was one supplier with two records."""
+    found = {}
+    labels = {column.name: column.label for column in plan.columns}
+    for headline in plan.headlines[:2]:
+        column = headline.column
+        if headline.how != "count" or column not in rows or checks.yes_no(rows[column]):
+            continue
+        codes = rows[column].dropna().astype(str).unique().tolist()
+        if not codes or not all(code.isdigit() for code in codes):
+            continue
+        if _entity(column, labels.get(column, "")) != "supplier":
+            continue
+        marks = ", ".join("?" * len(codes))
+        golden = dict(con.execute(
+            f"SELECT LIFNR, golden_LIFNR FROM dq_vendor_map WHERE LIFNR IN ({marks})", codes
+        ).fetchall())  # fmt: skip
+        if set(codes) - set(golden) or len(set(golden.values())) == len(codes):
+            continue  # not all supplier codes, or no supplier twice among them
+        per_supplier = pd.Series(list(golden.values())).value_counts()
+        how = ""
+        if (per_supplier > 1).all():
+            how = "twice" if (per_supplier == 2).all() else "more than once"
+        found[column] = (len(per_supplier), how)
+    return found
+
+
 def _headline(
     headline: Headline, plan: Plan, rows: pd.DataFrame, names: dict | None = None
 ) -> tuple[str, str]:
-    unit = "count" if headline.how == "count" else units(plan)[headline.column]
+    unit = "count" if headline.how == "count" else shown_units(plan)[headline.column]
     value = headline_value(headline, rows)
+    if headline.how == "count" and headline.column in plan._suppliers:
+        suppliers, how = plan._suppliers[headline.column]
+        label = f"{'Supplier' if suppliers == 1 else 'Suppliers'} entered {how}"
+        return label if how else headline.label, f"{suppliers} ({value} records)"
     name = (names or {}).get(headline.column, {}).get(value) if isinstance(value, str) else None
     return headline.label, f"{name} ({value})" if name else show(value, unit)
 
@@ -633,7 +680,7 @@ def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
     plan, rows = result.plan, result.rows
     if plan is None or rows.empty:
         return ""
-    unit = units(plan)
+    unit = shown_units(plan)
     count = next((h for h in plan.headlines[:2] if h.how == "count" and h.column in rows), None)
     value = next((h for h in plan.headlines[:2] if h.how != "count" and h.column in rows), None)
     names = _row_names(result)
@@ -642,6 +689,10 @@ def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
         label = _lower(count.label.strip())
         subject = f"{n} {_singular(label) if n == 1 else label}"
         thing = _entity(count.column, count.label)
+        if count.column in plan._suppliers:  # 1 supplier entered twice (2 records)
+            suppliers, how = plan._suppliers[count.column]
+            words = f"{'supplier' if suppliers == 1 else 'suppliers'} entered {how}"
+            subject = f"{suppliers} {words if how else label} ({n} records)"
     else:
         n = len(rows)
         first = plan.columns[0]
@@ -657,6 +708,8 @@ def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
         if not plan.headlines:  # no number the rows support: say what is shown, not a total
             subject = f"Here are the {subject}"
     period = _period(plan.period, subject)
+    if count and plan._suppliers.get(count.column, (0, ""))[1]:
+        period = ""  # the vendor master has no dates: a supplier is entered twice, not "lately"
 
     if len(rows) == 1:
         name = names.iloc[0]

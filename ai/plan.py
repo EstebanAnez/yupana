@@ -48,6 +48,12 @@ class Plan(BaseModel):
     # and what one row of the result is ("part"), for the sentence when no headline is left.
     _dropped: list[dict] = PrivateAttr(default_factory=list)
     _rows_are: str = PrivateAttr(default="")
+    # Set by Python after the query runs, never by the model. Percent columns that are a change
+    # between two rates, shown in percentage points (checks.point_changes), and for a count of
+    # supplier codes that holds a supplier entered twice: how many suppliers, and "twice" or "more
+    # than once" when every counted code is such a record (agent.suppliers_counted).
+    _points: set[str] = PrivateAttr(default_factory=set)
+    _suppliers: dict[str, tuple[int, str]] = PrivateAttr(default_factory=dict)
 
 
 class Explanation(BaseModel):

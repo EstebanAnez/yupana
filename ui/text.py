@@ -60,20 +60,14 @@ CHECKS = {
 
 
 def money(value: float) -> str:
-    """$62.0M, $858K or $930."""
-    if value is None or pd.isna(value):
-        return "–"
-    size = abs(value)
-    sign = "-" if value < 0 else ""
-    if size >= 999_500:
-        return f"{sign}${size / 1e6:,.1f}M"
-    if size >= 1_000:
-        return f"{sign}${size / 1e3:,.0f}K"
-    return f"{sign}${size:,.0f}"
+    """Money, the one rule for every card, headline, sentence and brief: 3 significant figures.
+    $4.47M, $44.8K, $62.0M, $762M, $930. A card and the sentence about it show the same figure.
+    Tables show whole dollars."""
+    return money3(value)
 
 
 def money3(value: float) -> str:
-    """Money in a sentence, to 3 significant figures: $4.47M, $44.8K, $762M, $930."""
+    """Money to 3 significant figures: $4.47M, $44.8K, $762M, $930. Same as money()."""
     if value is None or pd.isna(value):
         return "–"
     size, sign = abs(value), "-" if value < 0 else ""
@@ -97,7 +91,20 @@ def percent(value: float, digits: int = 1) -> str:
 
 
 def change(value: float) -> str:
+    """A percent change of one amount, such as a price or a lead time: +6%."""
     return "–" if value is None or pd.isna(value) else f"{value:+.0%}"
+
+
+def points(change: float) -> str:
+    """A change between two rates, in percentage points, not percent: 95.0% to 70.0% is −25 pts
+    (a 26% drop of the rate would be a different number)."""
+    if change is None or pd.isna(change):
+        return "–"
+    value = round(float(change) * 100, 1)
+    if value == 0:
+        return "0 pts"
+    number = f"{abs(value):.1f}".removesuffix(".0")
+    return f"{'+' if value > 0 else '−'}{number} pts"
 
 
 def day(value) -> str:

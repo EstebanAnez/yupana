@@ -68,7 +68,7 @@ def test_the_number_comes_from_the_database(con):
     assert result.kind == "answer" and result.attempts == 1
     total = metrics.spend(con)["spend"].iloc[0]
     assert result.rows["spend"].iloc[0] == pytest.approx(total)
-    assert result.headlines == [("Total spend", f"${total / 1e6:.1f}M")]
+    assert result.headlines == [("Total spend", f"${total / 1e6:.0f}M")]  # 3 significant figures
     assert steps == list(agent.STEPS)
 
 

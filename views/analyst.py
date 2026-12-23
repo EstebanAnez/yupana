@@ -1,15 +1,24 @@
 """Analyst: ask in plain English, get a number with its rows, SQL and definitions (UI.md 6)."""
 
+import math
 from datetime import date
 
 import pandas as pd
 import streamlit as st
 
 from ai import agent, feedback, llm, saved
+from ai.entities import entity
 from ui import brand, data, drawers, limits, parts, queries, sheets, text, tour, verify
 
 SUGGESTED = saved.QUESTIONS  # each has a saved answer, so they work without a model key
-TABLE_WIDTH = 1070  # pixels for an answer's columns in a 1440 pixel window, inside the card
+# Pixels for an answer's columns in a 1280 pixel window, inside the card (918 measured in
+# Chromium). A wider window stretches them. The server can't know the window, so the narrower
+# common laptop width decides.
+TABLE_WIDTH = 912
+WRAP_ROW = 76  # four lines of text or two of chips: Streamlit wraps a cell only above 64 pixels
+# Pixels in the table's font, measured in Chromium: a letter of a name or other words, of an ID,
+# number or date (digits are wider), and of a header; and a cell's padding.
+LETTER, CODE_LETTER, HEADER_LETTER, PADDING = 6.2, 7.4, 6, 22
 REASONS = {*text.REASONS, ""}
 CHIPS_WIDTH = 440  # four reasons side by side, the most a row has
 OPEN_WIDTH = 50  # the Open button column
@@ -62,20 +71,107 @@ def _chips_width(reasons: pd.Series) -> int:
     return min(CHIPS_WIDTH, max(map(width, reasons.fillna("")), default=0))
 
 
-def _widths(rows: pd.DataFrame, labels: dict[str, str], room: int) -> dict[str, int]:
-    """Column widths that keep every column on screen: long texts give up room first."""
-    longest = {
-        n: max(len(labels[n]), 10)
-        if pd.api.types.is_numeric_dtype(rows[n]) or pd.api.types.is_datetime64_any_dtype(rows[n])
-        else max(len(labels[n]), *rows[n].fillna("").astype(str).str.len())
-        for n in rows
-    }
-    wanted = {n: 8 * size + 24 for n, size in longest.items() if n != "reasons" or not _chips(rows)}
-    room -= _chips_width(rows["reasons"]) if _chips(rows) else 0
-    limit = max(wanted.values(), default=0)
-    while sum(min(w, limit) for w in wanted.values()) > room and limit > 80:
-        limit -= 5
-    return {n: min(w, limit) for n, w in wanted.items() if w > limit}
+def _supplier_names(rows: pd.DataFrame, labels: dict[str, str], name: str) -> bool:
+    """A column of supplier names (not LIFNR codes): it never gives up room, so every name in it
+    can be read whole."""
+    names = rows[name].dropna().astype(str)
+    return entity(name, labels[name]) == "supplier" and names.str.contains(r"[A-Za-z]{3}").any()
+
+
+def _text(values: pd.Series) -> bool:
+    """Words, not numbers, dates or yes and no (pandas 3 keeps text as its own string type)."""
+    return not (pd.api.types.is_numeric_dtype(values) or pd.api.types.is_bool_dtype(values)
+                or pd.api.types.is_datetime64_any_dtype(values))  # fmt: skip
+
+
+def _plain_words(values: pd.Series) -> bool:
+    """Text with spaces in it, which can wrap: a name, not an ID or a code."""
+    return _text(values) and values.dropna().astype(str).str.contains(" ").any()
+
+
+def _one_line(rows: pd.DataFrame, labels: dict[str, str], name: str) -> int:
+    """The width of a column with every cell on one line, and its header."""
+    header = HEADER_LETTER * len(labels[name]) + PADDING
+    values = rows[name]
+    if not _text(values):  # $2,636,783 or Dec 30, 2026
+        return round(max(header, CODE_LETTER * 11 + PADDING))
+    longest = max(values.fillna("").astype(str).str.len().max(), 1)
+    letter = LETTER if _plain_words(values) else CODE_LETTER
+    return round(max(header, letter * longest + PADDING))
+
+
+def _wrapped(rows: pd.DataFrame, labels: dict[str, str], name: str, lines: int) -> int:
+    """The width that fits each cell of a text column on `lines` lines: never narrower than its
+    header or its longest word. Words do not break evenly, so a fifth more."""
+    cells = rows[name].fillna("").astype(str)
+    word = max((len(w) for cell in cells for w in cell.split()), default=1)
+    longest = max(cells.str.len().max(), 1)
+    header = HEADER_LETTER * len(labels[name]) + PADDING
+    return round(max(header, LETTER * word + PADDING,
+                     LETTER * math.ceil(longest / lines) * 1.2 + PADDING))  # fmt: skip
+
+
+def _chips_two_lines(reasons: pd.Series) -> int:
+    """Room for each row's reason chips on at most two lines (sizes as in _chips_width)."""
+    widest = 0
+    for codes in reasons.fillna(""):
+        sizes = [6 * len(text.REASONS[code]) + 16 for code in codes.split(", ") if code]
+        if not sizes:
+            continue
+
+        def line(chips: list[int]) -> int:
+            return sum(chips) + 6 * max(len(chips) - 1, 0)
+
+        widest = max(widest, min(max(line(sizes[:i]), line(sizes[i:]))
+                                 for i in range(1, len(sizes) + 1)))  # fmt: skip
+    return widest + 24
+
+
+def _layout(rows: pd.DataFrame, labels: dict[str, str], room: int) -> tuple[dict[str, int], bool]:
+    """Column widths that keep every column on screen at 1280 pixels, and whether cells wrap.
+
+    When every cell fits on one line, Streamlit sizes the columns. Otherwise rows hold four lines
+    and text wraps: IDs, numbers and dates keep one line, reason chips take two, other text three.
+    Supplier names get room for two lines, and if the table is still too wide, for three, which
+    still shows every name whole (a row has a line to spare). Only then does other text give up
+    room."""
+    chips = _chips(rows)
+    columns = [n for n in rows if not (n == "reasons" and chips)]
+    one_line = {n: _one_line(rows, labels, n) for n in columns}
+    if sum(one_line.values()) + (_chips_width(rows["reasons"]) if chips else 0) <= room:
+        return {}, False
+    widths, flexible, suppliers = {}, {}, {}
+    for name in columns:
+        if not _plain_words(rows[name]):
+            widths[name] = one_line[name]  # an ID, a code, a number or a date
+        elif _supplier_names(rows, labels, name):
+            widths[name] = _wrapped(rows, labels, name, 2)
+            suppliers[name] = _wrapped(rows, labels, name, 3)
+        else:
+            widths[name] = flexible[name] = _wrapped(rows, labels, name, 3)
+    if chips:
+        widths["reasons"] = _chips_two_lines(rows["reasons"])
+    for name, narrower in suppliers.items():
+        over = sum(widths.values()) - room
+        if over > 0:
+            widths[name] = max(narrower, widths[name] - over)
+    over = sum(widths.values()) - room
+    if over > 0 and flexible:
+        floor = {n: round(HEADER_LETTER * len(labels[n]) + PADDING) for n in flexible}
+        spare = sum(max(flexible[n] - floor[n], 0) for n in flexible)
+        for name in flexible:
+            give = max(flexible[name] - floor[name], 0) * min(over / spare, 1) if spare else 0
+            widths[name] = round(flexible[name] - give)
+    return widths, True
+
+
+def _same_everywhere(rows: pd.DataFrame) -> list[str]:
+    """Text columns with one value in every row of several: they only repeat it, so the table
+    says it once above the rows instead (the export keeps them)."""
+    if len(rows) < 2:
+        return []
+    return [n for n in rows if _text(rows[n]) and n != "reasons"
+            and rows[n].notna().all() and rows[n].astype(str).nunique() == 1]  # fmt: skip
 
 
 def _chips(rows: pd.DataFrame) -> bool:
@@ -92,10 +188,10 @@ def _targets(rows: pd.DataFrame) -> list[tuple] | None:
     return None
 
 
-def _rows(answer: agent.Answer, key: str) -> None:
+def _frame(answer: agent.Answer) -> tuple[pd.DataFrame, dict[str, str]]:
+    """The answer's rows as the table shows them, in their order, and the header of each."""
     known = {column.name: column for column in answer.plan.columns}
-    units = {name: column.unit for name, column in known.items()}
-    shown, config = answer.rows.copy(), {}
+    shown = answer.rows.copy()
     if len(shown) > 1:  # "At risk: Yes" on every row only repeats the question
         flags = [n for n in shown if pd.api.types.is_bool_dtype(shown[n])]
         same = [n for n in flags if shown[n].nunique() == 1]
@@ -109,9 +205,18 @@ def _rows(answer: agent.Answer, key: str) -> None:
                                   else name.replace("_", " ").capitalize())
         for name in shown
     }  # fmt: skip
+    return shown, labels
+
+
+def _rows(answer: agent.Answer, key: str) -> None:
+    known = {column.name: column for column in answer.plan.columns}
+    units = {name: column.unit for name, column in known.items()}
+    (shown, labels), config = _frame(answer), {}
     targets = _targets(answer.rows)
     room = TABLE_WIDTH - (OPEN_WIDTH if targets else 0)
-    widths = _widths(shown, labels, room) if len(shown) else {}
+    once = _same_everywhere(shown)
+    widths, wrap = _layout(shown.drop(columns=once), labels, room) if len(shown) else ({}, False)
+    points = agent.point_changes(answer.plan)
     for name in shown:
         if name == "reasons" and _chips(shown):
             shown[name] = [
@@ -119,7 +224,9 @@ def _rows(answer: agent.Answer, key: str) -> None:
                 for codes in shown[name].fillna("")
             ]
             config[name] = parts.chips_column(
-                labels[name], list(text.REASONS.values()), width=_chips_width(answer.rows[name])
+                labels[name],
+                list(text.REASONS.values()),
+                width=widths.get(name, _chips_width(answer.rows[name])),
             )
             continue
         numeric = pd.api.types.is_numeric_dtype(shown[name])
@@ -131,6 +238,8 @@ def _rows(answer: agent.Answer, key: str) -> None:
             shown[name], unit = shown[name].map({True: "Yes", False: "No"}), "text"
         elif dates:
             unit = "date"
+        elif name in points:
+            shown[name], unit = shown[name] * 100, "pts"
         elif unit == "percent":
             shown[name] = shown[name] * 100
         config[name] = parts.column(
@@ -142,6 +251,9 @@ def _rows(answer: agent.Answer, key: str) -> None:
         for h in answer.plan.headlines[:2]
         if h.how == "sum" and len(shown) > 1
     ]
+    if once:
+        same = " · ".join(f"{labels[n]} {shown[n].iloc[0]}" for n in once)
+        st.caption(text.md(f"In every row: {same}"))
     parts.table(
         shown,
         config,
@@ -151,6 +263,8 @@ def _rows(answer: agent.Answer, key: str) -> None:
         targets=targets,
         total=" · ".join([*totals, text.count(len(shown), "row")]) if totals else "",
         empty="Nothing in the data matches this question.",
+        row_height=WRAP_ROW if wrap else parts.ROW_HEIGHT,
+        hidden=once,
     )
 
 
@@ -286,9 +400,24 @@ def _suggest(chat: list[agent.Answer], label: str) -> None:
     st.pills(label, left, key=key, on_change=_pick, args=(key,))
 
 
+def _same_question(words: str) -> str:
+    """A question without case, punctuation or extra spaces, to see that two are the same."""
+    return " ".join("".join(c if c.isalnum() else " " for c in words.lower()).split())
+
+
+def fresh_follow_ups(chat: list[agent.Answer]) -> list[str]:
+    """The last answer's follow ups, without a question already asked here: neither the one just
+    asked nor one the Analyst declined (refused, asked back about, or could not answer)."""
+    if not chat or chat[-1].plan is None:
+        return []
+    asked = {_same_question(answer.question) for answer in chat}
+    chips = [c for c in chat[-1].plan.follow_ups if _same_question(c) not in asked]
+    return list(dict.fromkeys(chips))[:3]
+
+
 def _next(chat: list[agent.Answer], model: llm.LLM | None) -> None:
     """Follow up chips that keep the context, or suggested questions when the model can't answer."""
-    follow_ups = chat[-1].plan.follow_ups[:3] if chat[-1].plan else []
+    follow_ups = fresh_follow_ups(chat)
     if chat[-1].kind == "limit" or model is None:
         _suggest(chat, "Try a suggested question")
     elif follow_ups:

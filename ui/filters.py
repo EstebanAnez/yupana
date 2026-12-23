@@ -35,10 +35,12 @@ def clear():
         st.session_state[key] = value
 
 
-def filter_bar(note: str = "") -> queries.Filters:
-    """Draw the bar and return the filters. `note` says what the filters apply to on this page."""
+def filter_bar(note: str = "", period: bool = True) -> queries.Filters:
+    """Draw the bar and return the filters. `note` says what the filters apply to on this page.
+    A page whose numbers no period changes leaves out the Period box (`period=False`)."""
     choices = data.load(queries.options)
-    columns = st.columns([1.3, 1.2, 1.2, 1.5, 1], vertical_alignment="bottom")
+    widths = [1.3, 1.2, 1.2, 1.5, 1] if period else [1.3, 1.2, 1.2, 1.5]
+    columns = st.columns(widths, vertical_alignment="bottom")
     with columns[0]:
         st.selectbox(
             "Saved view", list(VIEWS), index=None, key="view", on_change=_apply_view,
@@ -53,21 +55,23 @@ def filter_bar(note: str = "") -> queries.Filters:
                 label, list(names), format_func=names.get, key=key, placeholder="All",
                 bind="query-params", on_change=_leave_view,
             )  # fmt: skip
-    with columns[4]:
-        months = st.selectbox(
-            "Period", list(PERIODS), index=2, format_func=PERIODS.get, key="period",
-            bind="query-params", on_change=_leave_view,
-        )  # fmt: skip
+    months = st.session_state.get("period", EMPTY["period"])
+    if period:
+        with columns[4]:
+            months = st.selectbox(
+                "Period", list(PERIODS), index=2, format_func=PERIODS.get, key="period",
+                bind="query-params", on_change=_leave_view,
+            )  # fmt: skip
 
     active = [
         f"{label}: {', '.join(choices[key][k] for k in picked[key])}"
         for key, label in labels
         if picked[key]
     ]
-    line = " · ".join([*active, PERIODS[months]])
+    line = " · ".join([*active, PERIODS[months]] if period else active or ["All records"])
     with st.container(horizontal=True, vertical_alignment="center", gap="small"):
         st.caption(f"Showing: {line}{' · ' + note if note else ''}", width="content")
-        if active or months != EMPTY["period"]:
+        if active or (period and months != EMPTY["period"]):
             st.button("Clear", type="tertiary", on_click=clear, key="clear_filters")
         share.popover()
     return queries.Filters(

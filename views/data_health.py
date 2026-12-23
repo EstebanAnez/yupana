@@ -23,7 +23,11 @@ def page() -> None:
         actions=_actions,
     )
     said, kpis = st.container(), st.container()
-    filters = filter_bar(note="filters apply to the fix list, not to the score")
+    filters = filter_bar(
+        note="the filters choose the fix list. The checks cover all the data; the health score "
+        "and flagged lines, the last 12 months",
+        period=False,
+    )
     health = data.load(queries.data_health, filters)
     score, stake, checks = health["score"], health["stake"], health["checks"]
     review = sum(c["count"] > 0 for c in checks.values())
@@ -33,6 +37,7 @@ def page() -> None:
                  "issue": "Issue", "spend": "At stake"}
     )  # fmt: skip
     counts = " + ".join(f"{text.CHECKS[n]} {c['count']}" for n, c in checks.items())
+    line_checks = sum(c["count"] for n, c in checks.items() if n != "duplicate_vendor")
 
     with said:
         parts.say(*sentences.data_health(health))
@@ -64,7 +69,8 @@ def page() -> None:
                     f"{score['flagged_lines']:,} PO lines, each counted once: "
                     f"{score['duplicate_lines']:,} posted to the duplicate supplier record and "
                     f"{score['flagged_lines'] - score['duplicate_lines']:,} from the line checks. "
-                    "The fix list shows the duplicate as its "
+                    "The check cards and the fix list cover all the data: "
+                    f"{line_checks:,} lines from the line checks, and the duplicate as its "
                     f"{checks['duplicate_vendor']['count']} records",
                     fix_rows,
                     health["sql"]["data_health_score"],

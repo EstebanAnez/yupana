@@ -607,6 +607,42 @@ def after_running(plan: Plan, checked: guard.Checked, rows: pd.DataFrame) -> Non
         numeric = pd.api.types.is_numeric_dtype(rows[name])
         if units(plan)[name] == "percent" and numeric and rows[name].abs().max() > 20:
             raise Problem(f"Return {name} as a share (0.25), not as a percentage (25).")
+    plan._points = point_changes(plan, checked)
+
+
+# Shares of lines, from 0 to 1, in the ready made tables (engine/metric_tables.py), and the one
+# column that is already a change between two of them.
+RATES = {"on_time", "otif", "in_full", "on_time_recent", "on_time_before", "otif_12m",
+         "late_supplier"}  # fmt: skip
+RATE_CHANGES = {"on_time_change"}
+WRAPPERS = (exp.Paren, exp.Round, exp.Neg, exp.Cast, exp.Abs, exp.Coalesce)
+
+
+def point_changes(plan: Plan, checked: guard.Checked) -> set[str]:
+    """Percent columns that are a change between two rates, so they read in percentage points:
+    on time 95% to 70% is -25 points, not -25 percent. Such a column is on_time_change, or one rate
+    minus another, as in on_time_recent - on_time_before. A percent change of one amount, such as
+    price_trend_12m, is a ratio and stays a percent."""
+    try:
+        lineage = Lineage(checked.tree)
+        percents = [column.name for column in plan.columns if column.unit == "percent"]
+        return {name for name in percents if _rate_change(name, checked, lineage)}
+    except Exception:  # a query the tracer cannot follow keeps its percents
+        return set()
+
+
+def _rate_change(name: str, checked: guard.Checked, lineage: Lineage) -> bool:
+    fields = {field for _, field in lineage.output(name)}
+    made = _made_by(checked, name)
+    node = made.this if isinstance(made, exp.Alias) else made
+    while isinstance(node, WRAPPERS):
+        node = node.this
+    if fields and fields <= RATE_CHANGES and not isinstance(node, exp.Div):
+        return True
+    if isinstance(node, exp.Sub):
+        sides = [{field for _, field in lineage.of(side)} for side in (node.left, node.right)]
+        return all(side and side <= RATES | RATE_CHANGES for side in sides)
+    return False
 
 
 def _fits(values: pd.Series | None, unit: str) -> bool:

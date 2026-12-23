@@ -54,7 +54,7 @@ Before any answer, Yupana checks the raw SAP tables. Nothing is fixed silently: 
 
 ![What if: Orisento ships 10 days later and PO 4500002911 is expedited to Dec 29; three orders are saved](docs/screenshots/what_if.png)
 
-- **Buyers report savings of two kinds.** $4.57M are real price cuts. $8.29M are announced increases that were negotiated down. Yupana never adds the two together.
+- **Buyers report savings of two kinds.** In the last 12 months, $4.57M are real price cuts and $8.29M are announced increases that were negotiated down. Yupana never adds the two together.
 
 **Spend and savings.** Agreements that need a decision first, then where the money goes. Hard savings and cost avoidance stay apart.
 

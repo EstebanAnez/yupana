@@ -73,7 +73,9 @@ def reason_text(reason: str, supplier: dict, drift: pd.DataFrame) -> str:
     if reason == "late_supplier":
         on_time = supplier["on_time"]
         before, now = (text.percent(on_time[f"on_time_{k}"], 0) for k in ("before", "recent"))
-        return f"on time {before} → {now}"
+        change = on_time["on_time_recent"] - on_time["on_time_before"]  # a rate's change: points
+        moved = f" ({text.points(change)})" if pd.notna(change) else ""
+        return f"on time {before} → {now}{moved}"
     if reason == "lead_time_rising":
         lead = supplier["lead_time"]
         days = f"{lead['lead_time_before']:.0f} → {lead['lead_time_recent']:.0f} days"

@@ -315,3 +315,14 @@ def test_a_key_without_a_sheet_or_an_email_says_what_is_missing(monkeypatch):
 def test_tests_never_see_the_key_file_of_a_laptop_set_up_for_sheets():
     """With credentials/service_account.json on disk, a test still starts from no key at all."""
     assert "no service account key" in sheets_client.missing()
+
+
+def test_no_setting_from_env_reaches_a_test():
+    """.env must not leak into the environment through a fixture that reads a setting."""
+    import os
+
+    from tests.conftest import SETTINGS
+
+    names = {"SHEETS_SPREADSHEET_ID", "OPENAI_API_KEY", "GOOGLE_SERVICE_ACCOUNT_FILE"}
+    assert names <= set(SETTINGS)
+    assert not [name for name in SETTINGS if name in os.environ]

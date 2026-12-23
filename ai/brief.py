@@ -291,8 +291,12 @@ def _delivery_facts(con, found: _Facts, only: dict) -> None:
         limit = text.percent(param("production_order_risk", "late_supplier_below"), 0)
         words = f"{now} of deliveries were on time in the last {days} days."
         if pd.notna(on_time["on_time_before"].iloc[0]):
+            change = on_time["on_time_recent"].iloc[0] - on_time["on_time_before"].iloc[0]
+            moved = _moved(before, now)
+            if not moved.startswith("stayed"):  # a change between two rates is in points
+                moved += f", {text.points(change)}"
             words = (
-                f"On time deliveries {_moved(before, now)} (from {first} to {last} months ago, "
+                f"On time deliveries {moved} (from {first} to {last} months ago, "
                 f"compared with the last {days} days)."
             )
         found.add(
