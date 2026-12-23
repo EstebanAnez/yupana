@@ -32,6 +32,10 @@ OUT = ROOT / "video.local"
 VIEW = {"width": 1440, "height": 900}
 SCALE = 2  # drawn at twice the pixels, so a clip is 2880 x 1800 and stays sharp when zoomed
 CLIP = {"width": VIEW["width"] * SCALE, "height": VIEW["height"] * SCALE}
+# Chromium's screencast, which Playwright's video records, sends frames at the window's size in
+# CSS pixels even with device_scale_factor 2: the page filled only the top left 1440 x 900 of each
+# 2880 x 1800 frame, the rest grey. With this flag the frames carry every device pixel.
+LAUNCH = [f"--force-device-scale-factor={SCALE}"]
 EDGE = 1.0  # seconds a clip holds still at its start and at its end
 PAUSE = 1.0  # seconds to rest on each thing the viewer should read
 
@@ -291,7 +295,7 @@ def main(names: list[str]) -> None:
         try:
             shots.wait_until_up(address, app)
             with sync_playwright() as p:
-                browser = p.chromium.launch()
+                browser = p.chromium.launch(args=LAUNCH)
                 warm = browser.new_page(viewport=VIEW)  # the first visitor waits for the data
                 warm.goto(address + "/")
                 warm.get_by_text("Data health").first.wait_for(timeout=180_000)

@@ -13,6 +13,9 @@ def test_the_nine_beats_in_the_video_order():
     ]  # fmt: skip
     assert record_beats.VIEW == {"width": 1440, "height": 900}
     assert record_beats.CLIP == {"width": 2880, "height": 1800}, "twice the pixels, for zooming"
+    # Without the flag Chromium sends 1440 x 900 frames and the clip is a quarter page on grey.
+    assert record_beats.LAUNCH == ["--force-device-scale-factor=2"]
+    assert "chromium.launch(args=LAUNCH)" in inspect.getsource(record_beats.main)
 
 
 def test_the_beats_that_say_no_type_the_questions_with_saved_replies():
