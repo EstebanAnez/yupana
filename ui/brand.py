@@ -33,6 +33,26 @@ LOGO, MARK, ICON = (
     BRAND / "yupana-icon-64.png",
 )
 
+# The tour card while a drawer is open (steps 2 and 4 open one). The drawer is a dialog whose
+# backdrop covers the page, so the card's buttons could not be clicked, and its panel covered the
+# card's right side. Lifted above the backdrop, the card sits left of the 640 px panel on a wide
+# screen; on a narrower one, where the panel fills the screen, its dots and buttons stay at the
+# bottom and the drawer gets room to scroll its end above them.
+TOUR_LIFT = 'body:has([data-testid="stDialog"] .st-key-yp_drawer) .st-key-yp_tour'
+TOUR_OVER_DRAWER = f"""
+{TOUR_LIFT} {{position: fixed; z-index: 1000060; margin: 0}}
+@media (min-width: 1000px) {{
+  {TOUR_LIFT} {{top: 16px; left: 16px; width: min(640px, calc(100vw - 640px - 48px))}}
+}}
+@media (max-width: 999.98px) {{
+  {TOUR_LIFT} {{left: 8px; right: 8px; bottom: 8px; width: auto; max-width: none;
+    padding: 12px 16px}}
+  {TOUR_LIFT} .stElementContainer:has(.yp-tour-head), {TOUR_LIFT} .stElementContainer:has(.yp-asof)
+    {{display: none}}
+  body:has(.st-key-yp_tour) [data-testid="stDialog"] .st-key-yp_drawer {{padding-bottom: 140px}}
+}}
+"""
+
 CSS = f"""
 .stMainBlockContainer {{padding: 3.1rem 1rem 3rem}}
 [data-testid="stHeader"] {{background: transparent}}
@@ -153,6 +173,7 @@ CSS = f"""
 .st-key-yp_tour {{background: #FFFFFF; border: 1px solid {INDIGO_100}; border-radius: 16px;
   padding: 18px 22px; max-width: 640px; box-shadow: 0 12px 32px rgba(23, 21, 58, .16);
   margin-bottom: 8px; animation: yp-fade-up var(--yp-large) var(--yp-ease-large) both}}
+{TOUR_OVER_DRAWER}
 .yp-tour-head {{font-family: {HEADING}, sans-serif; font-size: 22px; line-height: 28px;
   font-weight: 600; color: {NIGHT}}}
 .yp-tour-body {{font-size: 15.5px; line-height: 23px; color: {NIGHT}; margin-top: 8px}}

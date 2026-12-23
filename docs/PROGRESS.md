@@ -1,5 +1,9 @@
 # Progress
 
+## After the batch, Dec 23: the fixes Esteban asked for
+
+- **The tour card over the drawer.** At steps 2 and 4 the drawer is a modal dialog: the browser made the rest of the page inert, the tour card included, and laid a backdrop over it, so the card's Back, Next and Skip tour could not be clicked, and at 1280 and 1440 px the panel hid the card's right side. Now, while a drawer is open, a small fixed script (`tour.LIFT_SCRIPT`) takes `inert` off the card's ancestors and keeps a press on the card from counting as a press outside the dialog, and CSS lifts the card above the backdrop. On a screen 1000 px or wider the card sits at the top left, ending left of the 640 px panel; on a narrower one, where the panel fills the screen, the card's dots and buttons stay at the bottom, and the drawer gets room to scroll its end above them. The drawer keeps its own Next and Finish. Walked the whole tour with the card's buttons only in Chromium at 1440, 1280 and 390 px, with and without a Google key: every button in view and on top, no sideways scroll. tests/test_tour_browser.py starts the app and clicks the card's Next with the drawer open at the three widths (it failed on the old code with "the drawer covers the card's tour_next"); CI now installs Chromium so it runs there, and the live check presses the card's Next at step 2 on production.
+
 ## Overnight batch, Dec 23: the last quality night before the hard freeze
 
 **Hard freeze from here: only fixes for broken things.** CLAUDE.md says the same. Anything else goes under [After the hackathon](#after-the-hackathon).
@@ -159,7 +163,7 @@ What I would change but did not, because of the freeze or because it would tune 
 
 | What | Why it waits |
 |---|---|
-| **First:** at tour steps 2 and 4 the drawer covers the tour card, and the card's Next sits inert behind it; both judges clicked it first | The drawer has its own Next and Finish; hiding the card while a drawer is open changes how the tour and drawers rerun, too late to test well |
+| ~~**First:** at tour steps 2 and 4 the drawer covers the tour card, and the card's Next sits inert behind it; both judges clicked it first~~ Fixed after the batch, see the top of this file | The drawer has its own Next and Finish; hiding the card while a drawer is open changes how the tour and drawers rerun, too late to test well |
 | Orisento's on-time rate in four windows with nothing tying them: 95% to 70% (90 days), 77.9% (6 months, an Analyst answer), OTIF 84% (12 months, the brief), monthly points near 62% | Each is right for its window and named where it stands; one line that ties them is new copy |
 | The table's first column, the Open button, has no header, and Agreements also has a Status column that says Open | A header or an icon in every table is a layout change |
 | The model's why sentence can repeat the question ("They all had the lowest delivery performance") | The model's words; changing the prompt changes what was evaluated |

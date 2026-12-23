@@ -29,3 +29,16 @@ def test_it_needs_no_secret_and_calls_no_model():
     assert "https://yupana.streamlit.app/?tour=1" in code
     assert "https://yupana-analyst.vercel.app" in code
     assert "Yes, get this app back up" in code, "it wakes a sleeping app"
+
+
+def test_it_presses_the_tour_cards_next_with_step_2s_drawer_open():
+    code = SMOKE.read_text(encoding="utf-8")
+    assert 'frame.locator(".st-key-yp_tour").get_by_role("button", name=label)' in code
+    assert "click_card if number == 3 else click" in code  # from step 2 to 3, the drawer open
+
+
+def test_ci_installs_chromium_so_the_browser_tests_run_there():
+    flow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    runs = " ".join(s.get("run", "") for s in flow["jobs"]["test"]["steps"])
+    assert "playwright install --with-deps chromium" in runs
+    assert (ROOT / "tests" / "test_tour_browser.py").is_file()

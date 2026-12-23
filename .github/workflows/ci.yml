@@ -18,8 +18,10 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
-      - name: Install from uv.lock, with the dev tools
-        run: uv sync --locked --group dev
+      - name: Install from uv.lock, with the dev tools and Chromium for the browser tests
+        run: |
+          uv sync --locked --group dev
+          uv run playwright install --with-deps chromium --only-shell
       - name: Lint
         run: |
           uv run ruff check .

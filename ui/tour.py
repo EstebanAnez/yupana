@@ -214,6 +214,43 @@ def _next_bar(number: int, where: str) -> None:
             go(number + 1, f)
 
 
+# A drawer is a modal dialog: while it is open the browser makes the rest of the page inert, the
+# tour card included, so its buttons could not be clicked (steps 2 and 4 open a drawer). This
+# script takes `inert` off the card's ancestors while a drawer and the card are both there. A
+# press on the card would also count as a press outside the dialog, which closes it before the
+# click lands, so presses that start on the card stop before the dialog hears them; the click
+# itself goes on to the button. The drawer's backdrop still covers the rest of the page, and
+# brand.TOUR_OVER_DRAWER lifts the card above it. One fixed script with no user input in it,
+# installed once per browser tab.
+LIFT_SCRIPT = """<script>
+(() => {
+  if (window.ypTourLift) return;
+  window.ypTourLift = true;
+  const open = () => document.querySelector('[data-testid="stDialog"] .st-key-yp_drawer');
+  const lift = () => {
+    const card = document.querySelector(".st-key-yp_tour");
+    if (!card || !open()) return;
+    for (let el = card; el && el !== document.body; el = el.parentElement) {
+      if (el.hasAttribute("inert")) el.removeAttribute("inert");
+    }
+  };
+  new MutationObserver(lift).observe(document.body,
+    {subtree: true, childList: true, attributes: true, attributeFilter: ["inert"]});
+  lift();
+  const onCard = (e) => {
+    const card = document.querySelector(".st-key-yp_tour");
+    if (card && open() && card.contains(e.target)) e.stopPropagation();
+  };
+  const presses = ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend"];
+  for (const type of presses) window.addEventListener(type, onCard, true);
+})();
+</script>"""
+
+
+def install() -> None:
+    st.sidebar.html(LIFT_SCRIPT, unsafe_allow_javascript=True)
+
+
 BANNER = "Demo company with synthetic SAP data."
 BANNER_DONE = "yp_banner_done"  # dismissed, or the tour started: not again in this session
 

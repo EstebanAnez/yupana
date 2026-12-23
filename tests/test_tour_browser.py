@@ -1,0 +1,121 @@
+"""The tour in a real browser: the card's buttons work while a drawer is open over the page.
+
+Steps 2 and 4 open a drawer, a modal dialog that makes the rest of the page inert and lays a
+backdrop over it. Two judges could not click the card's Next there. These tests start the app on
+a free port, with no settings and no Google key (as on the live demo), and click the card's own
+buttons with Playwright, which refuses to click anything covered, inert or out of view.
+"""
+
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+from tests.conftest import SETTINGS
+
+ROOT = Path(__file__).resolve().parent.parent
+pytestmark = pytest.mark.xdist_group("browser")  # one server for all of them
+WAIT = 240_000  # milliseconds: on a fresh checkout the first page generates the data
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    env = {k: v for k, v in os.environ.items() if k not in SETTINGS}
+    env.update(dict.fromkeys(SETTINGS, ""))  # set and empty: .env never fills them in
+    env["GOOGLE_SERVICE_ACCOUNT_FILE"] = str(tmp_path_factory.mktemp("key") / "none.json")
+    command = [sys.executable, "-m", "streamlit", "run", "app.py", "--server.headless", "true",
+               "--server.port", str(port), "--browser.gatherUsageStats", "false"]  # fmt: skip
+    app = subprocess.Popen(command, cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)  # fmt: skip
+    url = f"http://localhost:{port}"
+    try:
+        for _ in range(120):
+            try:
+                if urllib.request.urlopen(f"{url}/_stcore/health", timeout=2).read() == b"ok":
+                    break
+            except OSError:
+                time.sleep(0.5)
+        else:
+            pytest.fail("the app did not start")
+        yield url
+    finally:
+        app.terminate()
+        app.wait(timeout=30)
+
+
+@pytest.fixture(scope="module")
+def browser():
+    from playwright.sync_api import Error, sync_playwright
+
+    with sync_playwright() as p:
+        try:
+            chromium = p.chromium.launch()
+        except Error as error:
+            if os.environ.get("CI"):  # CI installs Chromium, so this must not be skipped there
+                raise
+            pytest.skip(f"no Chromium for Playwright here ({error.message.splitlines()[0]})")
+        yield chromium
+        chromium.close()
+
+
+def at_step(page, number: int) -> None:
+    page.get_by_text(f"TOUR · {number} OF 4").first.wait_for(timeout=WAIT)
+
+
+def card_button(page, key: str):
+    return page.locator(f".st-key-yp_tour .st-key-{key} button")
+
+
+@pytest.mark.parametrize("width", [1440, 1280, 390])
+def test_the_cards_next_can_be_clicked_with_the_drawer_open(server, browser, width):
+    page = browser.new_page(viewport={"width": width, "height": 900 if width > 600 else 844})
+    page.goto(f"{server}/?tour=1")
+    at_step(page, 1)
+    card_button(page, "tour_next").click(timeout=WAIT)
+    at_step(page, 2)
+    drawer = page.locator('[data-testid="stDialog"]')
+    drawer.wait_for(timeout=WAIT)  # step 2 opens the first order at risk
+    page.wait_for_timeout(1500)  # the drawer's slide in
+    for key in ("tour_next", "tour_back", "tour_skip"):
+        button = card_button(page, key)
+        assert button.is_visible() and button.is_enabled()
+        box = button.bounding_box()
+        assert box["x"] >= 0 and box["x"] + box["width"] <= width, f"{key} is off the screen"
+        on_top = page.evaluate(
+            "([x, y]) => document.elementFromPoint(x, y).closest('.st-key-yp_tour') !== null",
+            [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2],
+        )
+        assert on_top, f"the drawer covers the card's {key} at {width} px"
+    if width >= 1000:  # a wide screen shows the card beside the drawer's panel, not under it
+        card = page.locator(".st-key-yp_tour").bounding_box()
+        panel = page.locator('[data-testid="stDialog"] [role="dialog"]').bounding_box()
+        assert card["x"] + card["width"] <= panel["x"]
+    assert drawer.count() == 1, "the drawer is still open when the card's Next is clicked"
+    card_button(page, "tour_next").click(timeout=10_000)  # fails if covered or inert
+    at_step(page, 3)
+    page.close()
+
+
+def test_the_drawers_own_next_still_works_and_skip_tour_on_the_card_ends_it(server, browser):
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.goto(f"{server}/?tour=1")
+    at_step(page, 1)
+    card_button(page, "tour_next").click(timeout=WAIT)
+    at_step(page, 2)
+    page.locator(".st-key-yp_tour_drawer button").click(timeout=WAIT)  # in the drawer
+    at_step(page, 3)
+    card_button(page, "tour_back").click(timeout=WAIT)
+    at_step(page, 2)
+    page.locator('[data-testid="stDialog"] .st-key-yp_drawer').wait_for(timeout=WAIT)
+    card_button(page, "tour_skip").click(timeout=10_000)
+    page.locator(".st-key-yp_tour").wait_for(state="detached", timeout=WAIT)
+    page.locator('[data-testid="stDialog"]').wait_for(state="detached", timeout=WAIT)
+    page.close()

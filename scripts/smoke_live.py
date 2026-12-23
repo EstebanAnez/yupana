@@ -4,8 +4,10 @@
     uv run python scripts/smoke_live.py --out smoke  also a screenshot of each step, in smoke/
 
 It opens the app on its tour. If Community Cloud has put the app to sleep, it presses the wake up
-button and waits up to 3 minutes. Then it walks the 4 tour steps, checks that step 3 shows a saved
-Analyst answer with its Verified badge, and loads the landing page with its links and pictures.
+button and waits up to 3 minutes. Then it walks the 4 tour steps, pressing the tour card's Next
+while step 2's drawer is open and the drawer's own Finish at step 4. It checks that step 3 shows
+a saved Analyst answer with its Verified badge, and loads the landing page with its links and
+pictures.
 It fails on a Streamlit exception, error text or a missing element. No model is called (the tour's
 answer is a saved one) and no secret is needed. .github/workflows/live-check.yml runs it every 6
 hours, by hand, and after each push to main.
@@ -88,8 +90,8 @@ def settle(smoke: Smoke, frame: FrameLocator) -> None:
 
 
 def click(smoke: Smoke, frame: FrameLocator, label: str, where: str) -> bool:
-    """The button a visitor sees: in an open drawer first (step 2 opens the order at risk and step
-    4 the brief, and the drawer covers the tour card), else on the page."""
+    """The button a visitor sees: in an open drawer first (step 4 opens the brief), else on the
+    page."""
     settle(smoke, frame)
     drawer = frame.get_by_role("dialog").get_by_role("button", name=label)
     button = drawer.first if drawer.count() else frame.get_by_role("button", name=label).first
@@ -98,6 +100,22 @@ def click(smoke: Smoke, frame: FrameLocator, label: str, where: str) -> bool:
     except Error:
         smoke.fail(f"{where}: no {label!r} button")
         return False
+    return True
+
+
+def click_card(smoke: Smoke, frame: FrameLocator, label: str, where: str) -> bool:
+    """The tour card's own button while the drawer is open over the page: the drawer must not
+    cover it or make it inert (step 2 opens the order at risk)."""
+    settle(smoke, frame)
+    if not frame.get_by_role("dialog").count():
+        smoke.fail(f"{where}: the drawer is not open")
+        return False
+    try:
+        frame.locator(".st-key-yp_tour").get_by_role("button", name=label).click(timeout=20_000)
+    except Error:
+        smoke.fail(f"{where}: the drawer covers the tour card's {label!r}")
+        return False
+    smoke.ok(f"{where}: the tour card's {label!r} works with the drawer open")
     return True
 
 
@@ -116,7 +134,8 @@ def tour(smoke: Smoke) -> None:
         ("Next: hand off", "step 4, Hand off", ("TOUR · 4 OF 4", "Finish tour")),
     ]
     for number, (label, where, texts) in enumerate(steps, start=2):
-        if not click(smoke, frame, label, where):
+        press = click_card if number == 3 else click  # step 2's drawer is open: the card
+        if not press(smoke, frame, label, where):
             smoke.shot(f"{number}_missing")
             return
         for text in texts:

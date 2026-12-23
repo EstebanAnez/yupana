@@ -35,8 +35,9 @@ def show() -> None:
     }[kind]
 
     def with_tour(*args) -> None:
-        tour.in_drawer(target)  # first, so the tour's Next is in view without scrolling
-        body(*args)
+        with st.container(key="yp_drawer"):  # the tour card's CSS keeps its buttons beside it
+            tour.in_drawer(target)  # first, so the tour's Next is in view without scrolling
+            body(*args)
 
     st.dialog(title, position="right", width=640)(with_tour)(*arguments)
 
