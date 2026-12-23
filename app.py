@@ -2,8 +2,19 @@
 
 import streamlit as st
 
-from ui import brand, data, jump, keys, queries, reset, text, tour
-from ui.data import ensure_data
+from ui import fresh
+
+
+@st.cache_resource(show_spinner=False)
+def _loaded() -> dict:
+    """One per server process: the code its modules were loaded from (ui/fresh.py)."""
+    return {}
+
+
+fresh.drop_stale(_loaded(), fresh.stamp(), fresh.started())  # before any other import of ours
+
+from ui import brand, data, jump, keys, queries, reset, text, tour  # noqa: E402
+from ui.data import ensure_data  # noqa: E402
 
 st.set_page_config(
     page_title="Yupana", page_icon=str(brand.ICON), layout="wide", initial_sidebar_state=248
