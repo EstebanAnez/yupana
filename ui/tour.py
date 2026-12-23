@@ -115,6 +115,13 @@ def _hand_off(f: dict) -> str:
     return f"{f['tabs']} tabs on live formulas, as an .xlsx with the same formulas."
 
 
+def _hand_off_head(f: dict) -> str:
+    """The title says what step 4 hands off: the workbook, or, with no Google account, a brief."""
+    if f["sheets_missing"] and f["lifnr"]:
+        return "Hand the work off in a brief where every number has its source."
+    return "Hand the work off in a workbook that checks itself."
+
+
 def steps(f: dict) -> list[Step]:
     hand_off_page = ("Analyst", "views/analyst.py")
     if f["sheets_missing"] and f["lifnr"]:
@@ -127,8 +134,7 @@ def steps(f: dict) -> list[Step]:
         Step("Explain", "Analyst", "views/analyst.py",
              "Ask why in plain English, and Python checks every number.", _explain(f),
              "Next: hand off"),
-        Step("Hand off", *hand_off_page,
-             "Hand the work off in a workbook that checks itself.", _hand_off(f), "Finish tour"),
+        Step("Hand off", *hand_off_page, _hand_off_head(f), _hand_off(f), "Finish tour"),
     ]  # fmt: skip
 
 

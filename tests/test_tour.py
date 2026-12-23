@@ -333,3 +333,12 @@ def test_every_tour_card_says_the_date_of_the_data(app, con):
         assert len(card) == 1 and f"Data as of <b>{day}</b> · synthetic" in card[0]
         if label:
             click(app, label)
+
+
+@pytest.mark.parametrize("missing", ["", NOT_SET_UP])
+def test_step_4_title_and_sentence_hand_off_the_same_thing(con, monkeypatch, missing):
+    """Judge round 2: the title said workbook while the sentence said brief."""
+    hand_off = tour.steps(facts(con, monkeypatch, missing)[0])[-1]
+    said = "brief" if missing else "workbook"
+    assert said in hand_off.headline
+    assert ("brief" in hand_off.body) == bool(missing)
