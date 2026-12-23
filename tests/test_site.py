@@ -123,6 +123,18 @@ def test_the_hand_off_says_what_the_live_demo_does_and_what_sheets_ran_against()
     assert "the same workbook as an .xlsx download" in TEXT
 
 
+def test_the_hand_off_links_the_real_workbook_view_only_as_the_readme_does():
+    """The same view-only Google Sheets link under step 4 here and under Hand off in the README."""
+    sheet = r"https://docs\.google\.com/spreadsheets/d/[A-Za-z0-9_-]{20,}[^\s\"'<>()]*"
+    step = HTML.split('<span class="step-number">4</span>')[1].split("</article>")[0]
+    here = re.findall(f'<a href="({sheet})">See the real workbook, view only</a>', step)
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    hand_off = readme.split("### 4. Hand off")[1].split("\n### ")[0]
+    there = re.findall(rf"\*\*\[See the real workbook, view only\]\(({sheet})\)\*\*", hand_off)
+    assert len(here) == 1 and len(there) == 1
+    assert here[0].replace("&amp;", "&") == there[0]
+
+
 def test_every_picture_has_alt_text_and_its_size():
     images = [attrs for tag, attrs in PAGE.tags if tag == "img"]
     assert len(images) >= 7

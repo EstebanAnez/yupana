@@ -83,6 +83,8 @@ How an answer is checked before it is shown: [Why you can trust an answer](#why-
 
 **Hand off to Sheets.** One click builds the workbook, then reads its Check tab back: every total in the Sheet is a live formula, and the gold Verified cell shows only when all of them equal the engine's. On a real Google account the Check tab read back 178 of 178 totals matching.
 
+**[See the real workbook, view only](https://docs.google.com/spreadsheets/d/1pcqlPS4qgkyTPpqulTeF2psz5MkPAGhJRU0FW6Bz-s8/edit?usp=sharing)**: that Sheet, with its live formulas and the Check tab. It opens without signing in to Google.
+
 ![Workbook ready: eleven tabs, live formulas, and the Check tab read back as 178 of 178 totals matching](docs/screenshots/sheets_dialog.png)
 
 The same workbook is also a **Download .xlsx** button, so the hand off works without a Google account. The live demo has no Google key, so there it offers the .xlsx.
