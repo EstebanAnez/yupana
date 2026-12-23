@@ -2,14 +2,19 @@
 
 import threading
 from collections.abc import Callable
+from pathlib import Path
 
 import streamlit as st
 
 from data import gen
-from engine import db
+from engine import config, db
 from ui import brand, queries
 
 _FIRST_START = threading.Lock()  # one per server process, shared by every visitor
+
+# The code a cached result comes from. A deploy reloads changed code in the same process, and a
+# result cached by the old code (a dict without a key the new page reads) must not be served.
+CODE = [Path(queries.__file__), *sorted(Path(db.__file__).parent.glob("*.py")), config.METRICS_FILE]
 
 
 def _ready() -> bool:
@@ -38,21 +43,26 @@ def version() -> int:
     return (gen.RAW_DIR / "_meta.parquet").stat().st_mtime_ns
 
 
+def code() -> int:
+    """Changes when the code behind the results changes, which also clears them."""
+    return sum(path.stat().st_mtime_ns for path in CODE if path.exists())
+
+
 @st.cache_resource(show_spinner=False)
-def _connection(version: int):
+def _connection(version: int, code: int):
     return db.connect(gen.RAW_DIR)
 
 
 def connection():
     """A cursor of the shared connection. Each run needs its own, since runs are threads."""
-    return _connection(version()).cursor()
+    return _connection(version(), code()).cursor()
 
 
 @st.cache_data(show_spinner="Counting…")
-def _run(name: str, version: int, args: tuple):
+def _run(name: str, version: int, code: int, args: tuple):
     return getattr(queries, name)(connection(), *args)
 
 
 def load(page_query: Callable, *args):
     """Run a function of ui.queries, or return its cached result."""
-    return _run(page_query.__name__, version(), args)
+    return _run(page_query.__name__, version(), code(), args)
