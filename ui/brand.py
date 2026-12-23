@@ -59,6 +59,10 @@ CSS = f"""
   letter-spacing: .09em; text-transform: uppercase; color: {NIGHT}}}
 .yp-steps i {{display: inline-block; width: 7px; height: 7px; border-radius: 50%;
   margin-right: 3px}}
+.yp-head {{display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 4px 16px}}
+.yp-asof {{font-size: 13px; color: #4A4D50}}
+.yp-asof b {{font-weight: 600; color: {NIGHT}; white-space: nowrap}}
 .yp-say {{display: flex; gap: 18px; align-items: flex-start; background: {CREAM};
   border-radius: 14px; padding: 18px 24px}}
 .yp-say img {{width: 34px; height: 34px; margin-top: 3px; flex: none}}
@@ -317,6 +321,24 @@ def steps(current: int, tour: bool = False) -> str:
         f'<div class="yp-steps"><span>{dots}</span>'
         f"<span>{words}{current} of {len(STEPS)} · {STEPS[current - 1]}</span></div>"
     )
+
+
+def as_of(day: str, then: str = "") -> str:
+    """ "Data as of Dec 20, 2026 · synthetic": on every page's header and in the tour card.
+
+    "Next 30 days", "in 5 days" and "last 12 months" all count from this date, not from today.
+    """
+    tip = f"Next 30 days, in 5 days and last 12 months count from {day}, the date of the data."
+    more = f" · {e(then)}" if then else ""
+    return (
+        f'<span class="yp-asof" title="{e(tip)}">'
+        f"Data as of <b>{e(day)}</b> · synthetic{more}</span>"
+    )
+
+
+def header(day: str, step: int = 0) -> str:
+    """The line above a page's title: the step eyebrow (pages 1 to 3) and the data date."""
+    return f'<div class="yp-head">{steps(step) if step else "<span></span>"}{as_of(day)}</div>'
 
 
 def tour_text(headline: str, body: str) -> str:

@@ -272,7 +272,8 @@ def card(page_title: str) -> None:
                 st.rerun()
         st.html(brand.tour_text(step.headline, step.body))
         with st.container(horizontal=True, vertical_alignment="center"):
-            st.caption(f"About {SECONDS} seconds in total", width="stretch")
+            day = text.day(data.load(queries.health_card)["as_of"])
+            st.html(brand.as_of(day, f"about {SECONDS} seconds in total"), width="stretch")
             if st.button("Back", key="tour_back", disabled=number == 1):
                 go(number - 1, f)
             if step.name == "Hand off" and not f["sheets_missing"]:

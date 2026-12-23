@@ -321,3 +321,15 @@ def test_the_saved_answer_shows_its_supplier_beside_the_order(app):
     saved = app.session_state["chat"][-1].rows
     assert list(saved)[-1] == "suppliers", "the rows keep the SQL's order"
     assert "Orisento" in table["suppliers"].iloc[1] and "Arneses" in table["suppliers"].iloc[1]
+
+
+def test_every_tour_card_says_the_date_of_the_data(app, con):
+    app.query_params["tour"] = "1"
+    app.run()
+    day = text.day(con.execute("SELECT as_of()").fetchall()[0][0])
+    seconds = f"about {tour.SECONDS} seconds"
+    for label in ["Next: what breaks", "Next: ask why", "Next: hand off", None]:
+        card = [h.proto.body for h in app.get("html") if seconds in h.proto.body]
+        assert len(card) == 1 and f"Data as of <b>{day}</b> · synthetic" in card[0]
+        if label:
+            click(app, label)

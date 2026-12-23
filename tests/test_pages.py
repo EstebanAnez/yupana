@@ -330,8 +330,10 @@ def test_data_health_has_no_period_box_and_says_what_each_number_covers(app):
     show(app)
     assert "period" not in [box.key for box in app.selectbox]
     showing = next(c.value for c in app.caption if c.value.startswith("Showing:"))
-    assert showing == ("Showing: All records · the filters choose the fix list. The checks cover "
-                       "all the data; the health score and flagged lines, the last 12 months")
+    assert showing == (
+        "Showing: All records · the filters choose the fix list. The checks cover "
+        "all the data; the health score and flagged lines, the last 12 months"
+    )
 
 
 def test_supplier_drawer_of_an_uninspected_supplier_has_no_nan(app, con):
@@ -561,3 +563,14 @@ def test_a_scenario_in_the_link_sets_the_controls(app, con):
     show(app, "supply_risk")
     assert app.slider(key=f"wi_delay_{vendor}").value == 12
     assert app.button(key="save_scenario").label == "Save scenario"
+
+
+@pytest.mark.parametrize("page", ["data_health", "supply_risk", "spend", "suppliers", "analyst"])
+def test_every_header_says_the_date_of_the_data_not_only_the_sidebar(app, con, page):
+    show(app, page)
+    day = text.day(con.execute("SELECT as_of()").fetchall()[0][0])
+    heads = [h.proto.body for h in app.get("html") if 'class="yp-head"' in h.proto.body]
+    assert len(heads) == 1, "one header line above the title"
+    assert f"Data as of <b>{day}</b> · synthetic" in heads[0]
+    assert "count from" in heads[0], "it says the relative dates count from this day"
+    assert ("Step " in heads[0]) == (page in ("data_health", "supply_risk", "analyst"))

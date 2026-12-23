@@ -42,10 +42,9 @@ def title_row(
 
     `actions` draws the buttons on the right: at most one primary button, the one that moves the
     demo flow forward. Returns the place of the buttons, for a page that knows them only later.
-    The data date and the "Synthetic demo data" tag sit in the sidebar card.
+    The data date sits above the title on every page, since the sidebar folds away on a phone.
     """
-    if step:
-        st.html(brand.steps(step))
+    st.html(brand.header(as_of(), step))
     left, right = st.columns([3, 2], vertical_alignment="center")
     with left:
         st.markdown(f"# {title}")
@@ -55,6 +54,11 @@ def title_row(
         with slot:
             actions()
     return slot
+
+
+def as_of() -> str:
+    """The date of the data, "Dec 20, 2026": every "next 30 days" counts from it."""
+    return text.day(data.load(queries.health_card)["as_of"])
 
 
 def say(sentence: str, sources: Sequence[str], badge: str = "") -> None:
