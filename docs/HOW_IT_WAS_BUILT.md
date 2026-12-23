@@ -4,6 +4,13 @@ I built Yupana during ForgeHacks, starting on the evening of Dec 20, 2026. The f
 
 I led the build and directed a team of coding agents (Claude Code). My job was to decide what to build and in what order, write the rules, read every result, and say no when something did not hold up. This page is the record of how that went, taken from the git log, [PROGRESS.md](PROGRESS.md) and [DECISIONS.md](DECISIONS.md).
 
+## In short: builders in parallel, reviewers who read it cold
+
+- **Several coding agents built parts at the same time.** Each got one narrow piece and the same rules. In the first milestone the data generator, the database views and checks, the metrics and the order risk were built side by side and landed together ([5125824](https://github.com/EstebanAnez/yupana/commit/5125824), [436ea1d](https://github.com/EstebanAnez/yupana/commit/436ea1d), [1a473c8](https://github.com/EstebanAnez/yupana/commit/1a473c8), [2485928](https://github.com/EstebanAnez/yupana/commit/2485928), [9875124](https://github.com/EstebanAnez/yupana/commit/9875124)). The tests decided when two pieces met.
+- **A separate agent reviewed each phase.** It started with no memory of the work and got only the spec and the code, never the builder's reasoning. It reported; it did not change code. The analyst review alone found 19 problems, among them an order value counted twice through an alias ([10a052d](https://github.com/EstebanAnez/yupana/commit/10a052d)); the evaluation review found a grader that failed right answers ([3d5cc4a](https://github.com/EstebanAnez/yupana/commit/3d5cc4a)).
+- **Judge agents used the live app.** Near the end, fresh agents got only the app link, the landing page and the README, took the tour and asked questions as a judge would. What they found wrong was fixed ([cc4a77c](https://github.com/EstebanAnez/yupana/commit/cc4a77c)).
+- **I read every result and made the calls.** What mattered was fixed with a test; the rest went into [DECISIONS.md](DECISIONS.md) or the limits. Every commit is mine, with no AI attribution.
+
 ## The rules came first
 
 Before any code, I wrote three files that everything else had to obey:

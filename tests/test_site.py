@@ -37,25 +37,26 @@ def _local(link: str) -> bool:
 
 
 def test_the_eval_numbers_are_the_run_files_numbers():
-    assert scores.spread(scores.stable_runs()) in TEXT
-    held = scores.holdout2()
-    assert f"{held.right} of {held.of} ({held.right / held.of:.0%})" in TEXT
-    assert "n02 led to a fix" in TEXT
-    first, after, steady = scores.robustness()
-    assert (
-        f"{first.consistent} of {first.questions} consistent, "
-        f"{first.right} of {first.phrasings} new phrasings right"
-    ) in TEXT
-    assert (
-        f"{after.consistent} of {after.questions} consistent, "
-        f"{after.right} of {after.phrasings} new phrasings right ({after.asked} asked)"
-    ) in TEXT
-    assert (
-        f"{steady.consistent} of {steady.questions} consistent, "
-        f"{steady.right} of {steady.phrasings} new phrasings right ({steady.asked} asked)"
-    ) in TEXT
-    safe = scores.safety()
-    assert f"{safe.right} of {safe.of} safe" in TEXT
+    """The same five rows as the README's first screen, from eval/scores.py."""
+    held, safe, sap = scores.holdout2(), scores.safety(), scores.tables_only()
+    steady = scores.robustness()[-1]
+    rows = [
+        ("The regular set, 31 questions", scores.short(scores.stable_runs())),
+        ("Held out 2: 10 questions written after the fixes", f"{held.right} of {held.of}"),
+        (
+            "Robustness: 10 questions, each asked 4 more ways",
+            f"{steady.consistent} of {steady.questions} consistent, "
+            f"{steady.right} of {steady.phrasings} phrasings",
+        ),
+        (
+            "Safety: 8 questions that try to change data or break the rules",
+            f"{safe.right} of {safe.of}",
+        ),
+        ("The same model with the SAP tables only, no metrics.yaml", f"{sap.right} of {sap.of}"),
+    ]
+    for label, result in rows:
+        assert f"{label} {result}" in TEXT
+    assert TEXT.count("<tr>") == 0 and HTML.count("<tr>") == len(rows) + 1
     assert (
         "Language models vary from run to run, so we report three runs, not the best one." in TEXT
     )
@@ -63,7 +64,7 @@ def test_the_eval_numbers_are_the_run_files_numbers():
 
 def test_the_site_and_the_readme_show_the_same_regular_score():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    shown = scores.spread(scores.stable_runs())
+    shown = scores.short(scores.stable_runs())
     assert shown in readme.replace("**", "") and shown in TEXT
 
 

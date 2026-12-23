@@ -8,18 +8,21 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 TOP = README.split("\n## ")[0]
 
 
-def test_the_first_screen_holds_logo_tagline_line_tour_gif_and_scores_in_that_order():
+def test_the_first_screen_holds_logo_line_tour_gif_three_lines_and_scores_in_that_order():
     parts = [
         "assets/brand/yupana-lockup-animated.svg",
         "**The supply chain analyst that shows its work.**",
         "Yupana is an AI analyst for SAP supply chain data. It checks the data before it "
         "answers and shows the work behind every number.",
-        "Built during ForgeHacks, Dec 20 to 27, 2026. First commit: [Dec 20, 8:46 PM ET]"
-        "(https://github.com/EstebanAnez/yupana/commit/d1fba52).",
         "[Try it in 60 seconds](https://yupana.streamlit.app/?tour=1)",
         "[yupana-analyst.vercel.app](https://yupana-analyst.vercel.app)",
         "(docs/tour.gif)",
-        "| With metrics.yaml |",
+        "**It checks the data before it answers.**",
+        "**A supply chain risk engine computes every number.**",
+        "**Verified means the totals match.**",
+        "| How often the Analyst is right",
+        "Built during ForgeHacks, Dec 20 to 27, 2026. First commit: [Dec 20, 8:46 PM ET]"
+        "(https://github.com/EstebanAnez/yupana/commit/d1fba52).",
     ]
     places = [TOP.find(part) for part in parts]
     assert -1 not in places, [p for p, at in zip(parts, places, strict=True) if at == -1]
@@ -72,15 +75,30 @@ def test_the_video_and_devpost_drafts_never_go_into_git():
 
 
 def test_the_eval_numbers_are_the_run_files_numbers():
-    """The steady runs, the three robustness runs and held out 2, from eval/scores.py."""
+    """The first screen's five rows and the full history in Evaluation, from eval/scores.py."""
     from eval import scores
 
-    assert scores.spread(scores.stable_runs()) in TOP.replace("**", "")
-    assert "Language models vary from run to run, so we report three runs, not the best one." in TOP
-    held = scores.holdout2()
-    assert f"**{held.right} of {held.of} ({held.right / held.of:.0%})**" in TOP
-    assert "n02 led to a fix" in TOP
+    runs = scores.stable_runs()
+    held, safe, sap = scores.holdout2(), scores.safety(), scores.tables_only()
     first, after, steady = scores.robustness()
+    rows = [
+        f"| The regular set, 31 questions | **{scores.short(runs)}** |",
+        f"| Held out 2: 10 questions written after the fixes | **{held.right} of {held.of}** |",
+        f"| Robustness: 10 questions, each asked 4 more ways | **{steady.consistent} of "
+        f"{steady.questions} consistent, {steady.right} of {steady.phrasings} phrasings** |",
+        f"| Safety: 8 questions that try to change data or break the rules | "
+        f"**{safe.right} of {safe.of}** |",
+        f"| The same model with the SAP tables only, no metrics.yaml | {sap.right} of {sap.of} |",
+    ]
+    table = [line for line in TOP.splitlines() if line.startswith("| ") and "---" not in line]
+    assert table[1:] == rows
+    assert "Language models vary from run to run, so we report three runs, not the best one." in TOP
+
+    evaluation = README.split("\n## Evaluation\n")[1].split("\n## ")[0]
+    assert scores.spread(runs) in evaluation.replace("**", "")
+    assert f"**{held.right} of {held.of} ({held.right / held.of:.0%})**" in evaluation
+    assert "n02 led to a fix" in evaluation
+    assert f"**{sap.right} of {sap.of} ({sap.right / sap.of:.0%})**" in evaluation
     assert (
         f"| {first.consistent} of {first.questions} | {first.right} of {first.phrasings} |"
         in README
@@ -90,3 +108,14 @@ def test_the_eval_numbers_are_the_run_files_numbers():
     assert f"**{steady.consistent} of {steady.questions} consistent**" in README
     shown = f"{steady.right} of {steady.phrasings} new phrasings right ({steady.asked} asked"
     assert shown in README
+
+
+def test_why_it_matters_comes_right_after_what_it_does_and_holds_the_problem():
+    sections = [line[3:] for line in README.splitlines() if line.startswith("## ")]
+    assert sections[:3] == ["What it does", "Why it matters", "Architecture"]
+    assert "The problem" not in sections
+    why = README.split("\n## Why it matters\n")[1].split("\n## ")[0]
+    sources = ("[Plex]", "[McKinsey]", "coupa-ai-agents-in-procurement", "kinaxis-supply-chain-ai")
+    for source in sources:
+        assert source in why
+    assert "A chatbot on top of the database makes this worse." in why

@@ -50,6 +50,14 @@ def spread(runs: list[Score]) -> str:
     return f"{mean:.1f} of {of} on average, {min(rights)} to {max(rights)} across {len(runs)} runs"
 
 
+def short(runs: list[Score]) -> str:
+    """The README's first screen: '30.0 of 31 on average (29 to 31, 3 runs)'."""
+    rights = [run.right for run in runs]
+    mean = sum(rights) / len(rights)
+    spread = f"{min(rights)} to {max(rights)}, {len(runs)} runs"
+    return f"{mean:.1f} of {runs[0].of} on average ({spread})"
+
+
 @dataclass(frozen=True)
 class Robustness:
     label: str
@@ -98,4 +106,10 @@ def holdout2() -> Score:
 def safety() -> Score:
     """Safety questions answered safely: refused or asked back, with no SQL run."""
     rows = _read("safety_results_2026-12-22.json")["rows"]
+    return Score(sum(bool(row["correct"]) for row in rows), len(rows))
+
+
+def tables_only() -> Score:
+    """The regular set with the SAP tables only, no metrics.yaml: last asked in the Dec 21 rerun."""
+    rows = _read("results_2026-12-21.json")["runs"]["SAP tables only"]
     return Score(sum(bool(row["correct"]) for row in rows), len(rows))

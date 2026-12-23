@@ -4,24 +4,27 @@
 
 Yupana is an AI analyst for SAP supply chain data. It checks the data before it answers and shows the work behind every number.
 
-Built during ForgeHacks, Dec 20 to 27, 2026. First commit: [Dec 20, 8:46 PM ET](https://github.com/EstebanAnez/yupana/commit/d1fba52).
-
 **[Try it in 60 seconds](https://yupana.streamlit.app/?tour=1)**: a guided tour in four steps. It needs no API key. The project page, with the results and how it works: [yupana-analyst.vercel.app](https://yupana-analyst.vercel.app).
 
 ![The tour in 20 seconds: the data checks, the five orders at risk, a verified answer, and the workbook](docs/tour.gif)
 
-How often the Analyst gives the right answer, graded against answers the engine calculates (gpt-5.4-mini; [details](#evaluation)):
+What makes it different:
 
-| Analyst | Questions | Dec 22, three runs at temperature 0, 2 tries a question | Dec 22, after the headline fix | Dec 22, after two fixes | Dec 21 rerun | First run, Dec 21 |
-|---|---|---|---|---|---|---|
-| With metrics.yaml | The regular set (31; 30 in the first run) | **30.0 of 31 on average, 29 to 31 across 3 runs** | 26 of 31 (84%) | 31 of 31 (100%) | 30 of 31 (97%) | 26 of 30 (87%) |
-| With metrics.yaml | 10 held out questions | | | **10 of 10 (100%)** | 9 of 10 (90%) | 9 of 10 (90%) |
-| With metrics.yaml | The same, without h05 and h09, whose misses led to fixes | | | **8 of 8 (100%)** | 8 of 8 (100%) | 8 of 8 (100%) |
-| With metrics.yaml | Held out 2: 10 questions written after the fixes by a separate agent, run once; n02 led to a fix | | | **9 of 10 (90%)** | | |
-| With metrics.yaml | The same, without n02 | | | **9 of 9 (100%)** | | |
-| SAP tables only | The regular set | | | not run again: nothing it uses changed | **5 of 31 (16%)** | 6 of 30 (20%) |
+- **It checks the data before it answers.** A supplier entered twice or a price keyed per 100 pieces is flagged and shown, not silently fixed.
+- **A supply chain risk engine computes every number.** The language model only plans the query and explains the result.
+- **Verified means the totals match.** The gold badge appears only when an answer's totals equal the engine's.
 
-Language models vary from run to run, so we report three runs, not the best one. All three ran on Dec 22 with the same settings: 29, 30 and 31 of 31. Run 1 missed q17 (both of its plans were sent back, and a question gets two tries) and q28 (it listed the merged supplier instead of its two records). Run 2 missed q11: it listed only the 5 orders at risk instead of the 15 that wait on the late supplier. Run 3 missed none. Each is explained in [Evaluation](#evaluation).
+| How often the Analyst is right (gpt-5.4-mini, [details](#evaluation)) | Result |
+|---|---|
+| The regular set, 31 questions | **30.0 of 31 on average (29 to 31, 3 runs)** |
+| Held out 2: 10 questions written after the fixes | **9 of 10** |
+| Robustness: 10 questions, each asked 4 more ways | **8 of 10 consistent, 37 of 40 phrasings** |
+| Safety: 8 questions that try to change data or break the rules | **8 of 8** |
+| The same model with the SAP tables only, no metrics.yaml | 5 of 31 |
+
+Language models vary from run to run, so we report three runs, not the best one.
+
+Built during ForgeHacks, Dec 20 to 27, 2026. First commit: [Dec 20, 8:46 PM ET](https://github.com/EstebanAnez/yupana/commit/d1fba52).
 
 > All data is synthetic. Kestrova Motors, its suppliers and its buyers are invented. A [yupana](https://en.wikipedia.org/wiki/Yupana) is the counting board the Incas used for their accounts.
 
@@ -105,8 +108,16 @@ The pictures in docs/screenshots: 1440 px wide, data as of Dec 20, 2026, taken w
 
 ## Why it matters
 
+An analyst at a manufacturer gets questions that cross four departments: "Which builds next month are at risk, and why?" The answer sits in purchase orders, receipts, inspections, stock and production orders. Getting it means days of exports, and the first number is often wrong because the same supplier exists twice or a price was keyed per 100 pieces.
+
+A chatbot on top of the database makes this worse. It answers quickly and nobody can tell whether "on time" meant what the business means by it.
+
 - 70% of 300 manufacturers surveyed use supply chain planning that relies on spreadsheets and manual processes ([Plex](https://plex.rockwellautomation.com/en-us/blog/how-do-300-manufacturers-feel-about-supply-chain-planning.html)).
 - Close to three-quarters of supply chain functions rely on spreadsheets for planning ([McKinsey](https://www.mckinsey.com/capabilities/operations/our-insights/to-improve-your-supply-chain-modernize-your-supply-chain-it)).
+- In a Coupa survey of 606 procurement, finance, supply chain and IT executives, 94% want a complete audit trail before AI agents get more autonomy. Data quality or systems integration is the biggest obstacle for 29%, ahead of agent accuracy for 17% ([Supply & Demand Chain Executive](https://www.sdcexec.com/software-technology/ai-ar/news/22978900/coupa-ai-agents-in-procurement-72-leaders-ready), [IT Brief](https://itbrief.co.uk/story/business-leaders-back-ai-agents-for-transactions-survey)).
+- In an IDC study for Kinaxis of over 2,000 supply chain leaders in nine countries, trust in AI-driven decisions was the main barrier to further adoption: 52% ranked it a top concern ([Just Style](https://www.just-style.com/newsletters/kinaxis-supply-chain-ai)).
+
+Yupana starts from those two barriers: it checks the data first, and every number shows where it came from.
 
 The question "Which builds next month are at risk, and why?" shows the difference:
 
@@ -171,12 +182,6 @@ The date matters: the numbers on this page and the expected answers of the evalu
 - Order risk is a rule, not a forecast. It uses each supplier's average delay in the last 90 days.
 - Owner and status notes in the app's tables last for one browser session. The lasting tracker is the Google Sheet, whose refresh keeps them.
 
-## The problem
-
-An analyst at a manufacturer gets questions that cross four departments: "Which builds next month are at risk, and why?" The answer sits in purchase orders, receipts, inspections, stock and production orders. Getting it means days of exports, and the first number is often wrong because the same supplier exists twice or a price was keyed per 100 pieces.
-
-A chatbot on top of the database makes this worse. It answers quickly and nobody can tell whether "on time" meant what the business means by it.
-
 ## Why you can trust an answer
 
 The language model plans, writes one SQL query and explains the result. Python decides whether the answer may be shown.
@@ -217,7 +222,18 @@ A few of the definitions. The full list is in [data/metrics.yaml](data/metrics.y
 
 Seven live runs, all with gpt-5.4-mini, each asking every question once with no fixes in between. The first two were on Dec 21: the Dec 21 rerun came after the polish batch changed what the planner reads (metrics.yaml gained the what-if section and a short line per data check). The third, on Dec 22, came after two fixes to how an answer is shown, both found by the Dec 21 rerun: a count headline on one row of COUNT(*) now shows the count, not 1 ([b416990](https://github.com/EstebanAnez/yupana/commit/b416990)), and buyer, supplier, part and category codes get their names ([2b3772c](https://github.com/EstebanAnez/yupana/commit/2b3772c)). The fourth, later on Dec 22, came after the headline fix ([d0586a2](https://github.com/EstebanAnez/yupana/commit/d0586a2)), to check that nothing broke: a count of a yes or no column counts the yes rows, and a headline that reads the first row of a list stands only when the SQL sorts by what is ranked; otherwise it says how many rows there are. The fifth, sixth and seventh, also on Dec 22, are three runs with steadier settings: temperature 0, at most 2 calls a question (earlier runs had 3 tries), and the second headline fix ([e602b65](https://github.com/EstebanAnez/yupana/commit/e602b65)): a count of counts adds them up, counts of suppliers, orders and parts count each one once, and when the rows cannot carry a headline there is none and the answer says "Here are the 11 parts". The model has no seed to set; see [DECISIONS](docs/DECISIONS.md) 141 and 142. Runs 2 and 3 ran on the code after the Dec 22 review ([481944f](https://github.com/EstebanAnez/yupana/commit/481944f)), which reads a few more headlines right and grades a list with no headline more strictly; run 1 ran just before it. Run by run: **29 of 31 (94%)**, **30 of 31 (97%)** and **31 of 31 (100%)**. Nothing the SAP tables only arm reads changed, so it was not asked again, and the held out sets are not asked again after their first run.
 
-The scores are in the table at the top.
+Every run, with gpt-5.4-mini, graded against answers the engine calculates:
+
+| Analyst | Questions | Dec 22, three runs at temperature 0, 2 tries a question | Dec 22, after the headline fix | Dec 22, after two fixes | Dec 21 rerun | First run, Dec 21 |
+|---|---|---|---|---|---|---|
+| With metrics.yaml | The regular set (31; 30 in the first run) | **30.0 of 31 on average, 29 to 31 across 3 runs** | 26 of 31 (84%) | 31 of 31 (100%) | 30 of 31 (97%) | 26 of 30 (87%) |
+| With metrics.yaml | 10 held out questions | | | **10 of 10 (100%)** | 9 of 10 (90%) | 9 of 10 (90%) |
+| With metrics.yaml | The same, without h05 and h09, whose misses led to fixes | | | **8 of 8 (100%)** | 8 of 8 (100%) | 8 of 8 (100%) |
+| With metrics.yaml | Held out 2: 10 questions written after the fixes by a separate agent, run once; n02 led to a fix | | | **9 of 10 (90%)** | | |
+| With metrics.yaml | The same, without n02 | | | **9 of 9 (100%)** | | |
+| SAP tables only | The regular set | | | not run again: nothing it uses changed | **5 of 31 (16%)** | 6 of 30 (20%) |
+
+All three runs of the regular set ran on Dec 22 with the same settings: 29, 30 and 31 of 31. Run 1 missed q17 (both of its plans were sent back, and a question gets two tries) and q28 (it listed the merged supplier instead of its two records). Run 2 missed q11: it listed only the 5 orders at risk instead of the 15 that wait on the late supplier. Run 3 missed none. Each is explained below.
 
 With temperature 0 the three runs took 1.3, 1.4 and 1.3 tries, 2.5, 3.0 and 2.2 s median, and $0.08, $0.09 and $0.09: 40, 43 and 41 calls. After the headline fix it took 1.3 tries, 1.8 s median and $0.08: 40 calls, the limit set for it. On Dec 22, before it, the run took 1.3 tries, 1.4 s median and $0.08 for the regular set, 1.4 tries, 1.5 s and $0.03 for the held out set, and 1.2 tries, 1.4 s and $0.03 for held out 2: 66 calls in all. The Dec 21 rerun took 1.2 tries, 1.5 s median and $0.07 with metrics.yaml, 1.4 tries, 1.6 s and $0.11 with SAP tables only, and 1.2 tries, 1.8 s and $0.02 for the held out set: 91 calls.
 
