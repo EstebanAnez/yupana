@@ -109,7 +109,7 @@ def _hand_off(f: dict) -> str:
         )
     if f["lifnr"]:
         return (
-            f"Sheets isn't set up here, so the hand-off is a brief: {f['brief_facts']} facts on "
+            f"No Google account here, so the hand-off is a brief: {f['brief_facts']} facts on "
             f"{text.short_name(f['main'])}, each with its source."
         )
     return f"{f['tabs']} tabs on live formulas, as an .xlsx with the same formulas."

@@ -956,6 +956,18 @@ def test_the_lead_names_the_first_row_or_the_only_one():
     assert agent.lead(answer) == "Top buyer savings this year: Mateus Quillfeather at $2.19M."
 
 
+def test_a_name_headline_is_said_once_with_one_period():
+    """Live, Dec 23: "...for inspections: Arneses at Arneses Punta Brava S.A. de C.V.." """
+    rows = pd.DataFrame({"LIFNR": ["100932"], "vendor_name": ["Arneses Punta Brava S.A. de C.V."],
+                         "rejected_share": [0.0056]})  # fmt: skip
+    planned = plan("SELECT 1", [("LIFNR", "text"), ("vendor_name", "text"),
+                                ("rejected_share", "percent")],
+                   Headline(label="Worst quality supplier", column="vendor_name", how="first"),
+                   period="last 6 months")  # fmt: skip
+    lead = agent.lead(agent.Answer("q", "answer", plan=planned, rows=rows))
+    assert lead == "Worst quality supplier in the last 6 months: Arneses Punta Brava S.A. de C.V."
+
+
 def test_the_lead_ranks_only_what_the_rows_show():
     rows = pd.DataFrame({"vendor_name": ["Orisento Sensing Co., Ltd.", "Halvorsen Castworks Inc.",
                                          "Arneses Punta Brava S.A. de C.V."],

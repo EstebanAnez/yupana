@@ -56,6 +56,14 @@ def _created() -> dict:
     return {}
 
 
+NO_GOOGLE = {
+    True: "This demo has no Google account connected, so the workbook comes as an .xlsx instead: "
+    "the same tabs and live formulas, Check tab included.",
+    False: "This demo has no Google account connected, so nothing goes to Google Sheets. "
+    "Download CSV has the same rows.",
+}
+
+
 def run(action: Callable, offer_xlsx: bool = False):
     """`action(client, spreadsheet_id, share_with)` writes and returns the workbook, or None.
 
@@ -64,7 +72,9 @@ def run(action: Callable, offer_xlsx: bool = False):
     try:
         client = sheets_client.connect()
     except sheets_client.NotSetUp as missing:
-        st.info(str(missing), icon=":material/cloud_off:")
+        # The live demo has no key on purpose: say so to a visitor, not how to set it up
+        st.info(NO_GOOGLE[offer_xlsx] if not sheets_client.has_key() else str(missing),
+                icon=":material/cloud_off:")  # fmt: skip
         if offer_xlsx:
             download("xlsx_not_set_up")
         return None

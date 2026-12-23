@@ -54,9 +54,14 @@ def _key_file() -> Path:
     return Path(config.get("GOOGLE_SERVICE_ACCOUNT_FILE") or DEFAULT_KEY_FILE)
 
 
+def has_key() -> bool:
+    """Is a service account key there, in Streamlit's secrets or a file? The live demo has none."""
+    return bool(config.table("gcp_service_account")) or _key_file().is_file()
+
+
 def missing() -> str:
     """What Google Sheets still needs, in plain words, or nothing. No network call."""
-    if not config.table("gcp_service_account") and not _key_file().is_file():
+    if not has_key():
         return f"Google Sheets is not set up yet: no service account key. {SETUP}"
     found = settings()
     if not (found.spreadsheet_id or found.share_email):

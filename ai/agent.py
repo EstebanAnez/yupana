@@ -716,8 +716,10 @@ def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
         if value:
             title = value.label.strip()
             amount = _amount(headline_value(value, rows), unit.get(value.column, "number"))
-            said = f"{name} at {amount}" if name else amount
-            return f"{title[:1].upper()}{title[1:]}{_period(plan.period, title)}: {said}."
+            # A headline that is itself the name ("Worst quality supplier") is said once
+            said = f"{name} at {amount}" if name and name.lower() not in amount.lower() else amount
+            sentence = f"{title[:1].upper()}{title[1:]}{_period(plan.period, title)}: {said}"
+            return sentence.rstrip(".") + "."  # "S.A. de C.V." ends the sentence with one period
         return f"{subject}{period}{': ' + name if name else ''}".rstrip(".") + "."
 
     words = f"{subject}{period}"

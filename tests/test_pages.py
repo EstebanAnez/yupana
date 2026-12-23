@@ -424,6 +424,7 @@ def test_send_to_sheets_without_credentials_says_what_to_do(app, monkeypatch):
         raise sheets_client.NotSetUp("Google Sheets is not set up yet. See docs/SHEETS_SETUP.md.")
 
     monkeypatch.setattr(sheets_client, "connect", missing)
+    monkeypatch.setattr(sheets_client, "has_key", lambda: True)  # a key, but not all the settings
     show(app)
     send = next(b for b in app.button if b.label == "Send fix list to Sheets")
     send.click().run()
@@ -524,9 +525,14 @@ def test_a_failed_read_back_of_the_check_tab_is_a_calm_warning(app, monkeypatch)
 
 
 def test_without_google_sheets_the_workbook_is_offered_as_xlsx(app):
+    from ui import sheets as ui_sheets
+
     show(app)
     next(b for b in app.button if b.label == "Send fix list to Sheets").click().run()
-    assert not app.exception and "not set up" in app.info[0].value
+    # The live demo has no key on purpose: a visitor reads that, not setup steps
+    assert not app.exception and app.info[0].value == ui_sheets.NO_GOOGLE[True]
+    assert "no Google account connected" in app.info[0].value
+    assert "SHEETS_SETUP" not in app.info[0].value
     assert "Download .xlsx" in [b.label for b in app.get("download_button")]
 
 
