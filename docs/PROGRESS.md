@@ -22,6 +22,26 @@ Fixes only, under the hard freeze.
 | Price errors | README, landing page, DEVPOST | 12 lines, $4.47M ($44.8K at normal prices) | Matches |
 | Tests | HOW_IT_WAS_BUILT's table, DEVPOST | 1,071 at 75d7c4a | The table stopped at 948; it now ends at 1,071. DEVPOST says 1,070 |
 
+- **4. Devpost assets.** In `video.local/devpost/`, not committed: six gallery pictures at 1800 × 1200 from the live app at 1440 px (the welcome card on Data health; the duplicate supplier merge with the check cards; the order drawer's reason chain; the Verified answer; the quality answer above Arneses' p chart; the real workbook's Check tab, signed out), `captions.txt` (one sentence each, all under 120 characters) and `builtwith.txt`. Each picture was looked at full size and recut where it was cut off or showed a sliver of the sidebar or title bar.
+- **5. Two fresh reviewers.** Neither had seen the work. Both reports are below, with what was fixed and what waits.
+
+### Reviewer A: a hackathon judge, 5 minutes, live app, landing page, README
+
+Scores: impact 8, technical implementation and AI use 9, innovation 7, execution 8, presentation 7. No live model calls.
+
+- **Broken, fixed:** two saved demo answers showed "Checks (2 of 3)" and "Needs review: some numbers in the sentence were not found in the rows": the on time drop ("−25 pts") and the duplicate supplier ("1 supplier entered twice"). The sentences were right; the check looked for 25 among rates of −0.25 and took "entered twice" for a comparison. Every saved answer now passes its checks, with a test over all seven.
+- Logged: the tour's Next shows on the card and in the drawer at step 2; after Finish the page's own stepper still says "Step 3 of 4 · Explain" (the Analyst is step 3 of the demo flow, not the tour); hard savings $4.53M this year (Analyst) beside $4.57M over 12 months (Spend, README, landing page), both right for their window; "All wait on Orisento" beside "Suppliers involved: 2"; the "category FAST" chip shows a code; the why sentence under the on time drop is vague; the README's eval sections are dense.
+- Not a bug: the landing page's hidden video link still holds its placeholder; it gets the real link once the video is up.
+
+### Reviewer B: a supply chain manager who had never heard of Yupana, only the plain link
+
+After 10 seconds: "It's an AI analyst that checks our SAP purchasing and supplier data for errors before answering plain-English questions about suppliers, spend and at-risk builds." Would use: Supply risk and the order drawer, the what-if (it checked $11.9M to $4.37M by hand), the negotiation brief, the duplicate supplier catch, Jump to anything, the workbook. Missing for real use: loading one's own data (the upload on Data health was not found), actions from a finding, alerts, stock by plant. Every sum it checked by hand matched.
+
+- **Broken, fixed:** asked a question first, then took the tour: step 3 rang and showed that older answer, with the Verified answer below the screen. During the tour the tour's answer is now drawn first, under the card, and only it is ringed. A browser test asks the quality question, starts the tour and checks step 3 at 1440 and 1280 px; it fails on the old code.
+- **Broken, fixed:** a brief's sources ran together ("F1F2", "F5F10F13") when the model wrote [F1][F2]; they now stand a space apart, with a test.
+- Logged, the model's plan: the quality answer lists one month (October) while Arneses' chart shows three: its SQL keeps the worst month (LIMIT 1); "next month" is the plan's label for the next 30 days, which takes in an order on Dec 30.
+- Logged: the check cards add up to $56.1M against $55.5M at stake (a line in two checks counts once, as the footnote says); Halvorsen's drawer shows on time and in full 91.7% over a chart titled 96% on time; metric keys under numbers (spend_at_stake, negotiation_priority, kraljic_quadrant); the what-if's expedite cost is filled in with no source; a what-if is gone after leaving the page; the supplier drawer's PO table cuts its due date and status columns; "Saved answer, no live call" can read as a recording; on the framed link Streamlit's own badge shows the owner's photo, outside the app; the first cold load took up to about 3 minutes.
+
 ## First-time question sweep, Dec 24
 
 25 questions a first-time visitor might type, asked on a laptop (not production) with the real model (gpt-5.4-mini), data as of Dec 20, 2026, each as a new visitor. 30 model calls in all, $0.064. To stay within 30 calls, each question got its plan call only (plus a retry where a check sent the plan back); the engine writes the lead sentence and every number either way. The one call left asked the why sentence for #7. Every number below was compared with the engine's own function (metrics, risk, quality).
@@ -284,6 +304,17 @@ What I would change but did not, because of the freeze or because it would tune 
 | Sweep #12: "1 drifting supplier in the last 3 months" doesn't name Arneses when its rows are three months of it | The rule names things only when each row is one of them; naming the one counted thing is a new rule |
 | Sweep #19 and #20: a question back can list metric keys (on_time, defect_ppm, negotiation_priority) | The model's words, passed through; rewriting them is new code on the model's text |
 | Sweep #7: the model's headline label "Most late supplier" sits over 30.0% | The label is the model's |
+| Reviewer A: after Finish, the Analyst's stepper still says "Step 3 of 4 · Explain", which reads as the tour | It is the demo flow's stepper; telling the two apart is new copy |
+| Reviewer A: hard savings $4.53M this year on the Analyst beside $4.57M over 12 months elsewhere | Both right for their window, each named; a note tying them is new copy |
+| Reviewers A and B: "All wait on Orisento" beside "Suppliers involved: 2" (Arneses is short on 2 of the 5 orders too) | The headline names who every order waits on; rewording it is copy |
+| Reviewer A: the "category FAST" chip shows the code | A display name per filter value is new code |
+| Reviewer B: the quality answer lists October alone while Arneses' chart shows October to December above its limit | The model's SQL keeps the worst month (LIMIT 1); the saved plan is the model's, and changing it would be tuning |
+| Reviewer B: the four check cards add up to $56.1M against $55.5M at stake | A line in two checks counts once, as the footnote says; a sum on screen is layout |
+| Reviewer B: Halvorsen's drawer shows on time and in full 91.7% (12 months) over a chart titled 96% on time (recent) | Two metrics over two windows, each named; a line tying them is copy |
+| Reviewer B: metric keys under numbers (spend_at_stake, negotiation_priority, kraljic_quadrant) look like debug output | A display label per metric is a new field |
+| Reviewer B: the what-if's expedite cost is filled in with no source, and a what-if is gone after leaving the page | Saying where the cost comes from and keeping the scenario are new features |
+| Reviewer B: the upload on Data health went unnoticed; "Saved answer, no live call" can read as a recording | Copy and layout on the first screen |
+| Reviewer B: on the framed link, Streamlit's own badge shows the owner's photo | Streamlit Community Cloud draws it outside the app, as noted on Dec 22 night; not ours to change |
 
 ## Stable eval, landing page, backup host, Dec 22 evening
 
