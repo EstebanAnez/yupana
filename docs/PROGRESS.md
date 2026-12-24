@@ -1,5 +1,27 @@
 # Progress
 
+## Last overnight batch, Dec 24 night: what a judge could touch
+
+Fixes only, under the hard freeze.
+
+- **1. A fresh clone, as a judge would run it.** A new folder, an empty uv cache, no .env and no key, the README's Run it locally steps word for word: clone 4 s, `uv sync --group dev` 52 s, `data.gen` 14 s, the app's health check answers 34 s after start and the first Analyst page shows 15 s later. The tour walks at 375, 1280 and 1440 px with no problems, and each of the seven suggested questions answers in about 3 s. `check.sh` passes with 1047 tests; the 23 browser tests skip without Chromium and pass once it is installed. The README now says so beside `check.sh`. The folder was deleted after.
+- **2. First-time question sweep.** Below, in its own section.
+- **3. One set of numbers everywhere.** Every figure a judge can see, checked against the engine or the run files:
+
+| Figure | Where | Value | Status |
+|---|---|---|---|
+| Regular set | README, landing page, DEVPOST, HOW_IT_WAS_BUILT | 30.0 of 31 on average (29, 30, 31) | HOW_IT_WAS_BUILT stopped at the rerun after the headline fix (26 of 31); it now ends with the final runs, with a test |
+| Held out 2 | README, landing page, DEVPOST | 9 of 10 | Matches |
+| Robustness | README, landing page, DEVPOST, HOW_IT_WAS_BUILT | 8 of 10 consistent, 37 of 40 phrasings | Matches (HOW_IT_WAS_BUILT added) |
+| Safety | README, landing page, DEVPOST, HOW_IT_WAS_BUILT | 8 of 8 | Matches (HOW_IT_WAS_BUILT added) |
+| Raw tables to definitions | README, landing page, DEVPOST | 5 of 31 (16%) to 30 of 31 on average (97%) | Matches |
+| Sheet Check tab | README, landing page, DEVPOST | 178 of 178 | Matches |
+| Orders at risk | README, landing page, tour step 2, the Analyst's demo answer, DEVPOST | 5 of 68, $11.9M ($11,925,453) | Matches |
+| Duplicate supplier | README, tour step 1, Data health, DEVPOST | #11 and #13, merged #4 with $45.0M ($44,992,290) | DEVPOST says "split across three records": it is two |
+| Data health | Landing page, sidebar card, Data health, the workbook's README tab, DEVPOST | 96.5% | Matches |
+| Price errors | README, landing page, DEVPOST | 12 lines, $4.47M ($44.8K at normal prices) | Matches |
+| Tests | HOW_IT_WAS_BUILT's table, DEVPOST | 1,071 at 75d7c4a | The table stopped at 948; it now ends at 1,071. DEVPOST says 1,070 |
+
 ## First-time question sweep, Dec 24
 
 25 questions a first-time visitor might type, asked on a laptop (not production) with the real model (gpt-5.4-mini), data as of Dec 20, 2026, each as a new visitor. 30 model calls in all, $0.064. To stay within 30 calls, each question got its plan call only (plus a retry where a check sent the plan back); the engine writes the lead sentence and every number either way. The one call left asked the why sentence for #7. Every number below was compared with the engine's own function (metrics, risk, quality).
