@@ -312,7 +312,7 @@ def _supplier(lifnr: str, tab: str = "Delivery") -> None:
             ("12 month spend", text.money(profile["spend"]) + rank),
             ("Contract", text.CONTRACTS[contract["contract_status"]] + ends),
             ("Price change, 12 months", _signed(profile["price_trend"])),
-            ("On time and in full", text.percent(profile["otif"])),
+            ("On time in full (OTIF), 12 months", text.percent(profile["otif"])),
             ("Defects per million", "Not inspected" if pd.isna(ppm) else f"{ppm:,.0f}"),
             ("Orders at risk", text.count(len(profile["at_risk_orders"]), "order")),
         ]
@@ -344,11 +344,14 @@ def lead_time_title(name: str, row) -> str:
 
 
 def on_time_title(name: str, row) -> str:
+    """The on_time metric over its own window, never read as OTIF: a reviewer saw "On time and in
+    full 91.7%" above "Halvorsen delivers 96% on time" and took them for one number."""
     before, now = row["on_time_before"], row["on_time_recent"]
+    days = int(param("on_time_trend", "recent_days"))
     if pd.isna(now):
-        return f"{name}: no deliveries in the last 90 days"
+        return f"{name}: no deliveries in the last {days} days"
     if pd.isna(before) or abs(now - before) < STEADY:
-        return f"{name} delivers {now:.0%} on time"
+        return f"{name} on time, last {days} days: {now:.0%}"
     return f"{name} on time {'rose' if now > before else 'fell'} from {before:.0%} to {now:.0%}"
 
 

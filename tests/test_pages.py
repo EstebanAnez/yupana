@@ -614,3 +614,21 @@ def test_two_sources_side_by_side_read_as_two(point):
     from ui.drawers import _cite
 
     assert _cite(point).endswith("[F1](#source-f1) [F2](#source-f2).")
+
+
+def test_the_supplier_drawer_names_otif_and_on_time_apart(app, con):
+    """A reviewer read "On time and in full 91.7%" above "Halvorsen delivers 96% on time" as one
+    number. Each now says its metric (otif, on_time in data/metrics.yaml) and its window."""
+    from ui.drawers import on_time_title
+
+    trend = metrics.on_time_trend(con)
+    row = trend[trend["vendor_name"].str.startswith("Halvorsen")].iloc[0]
+    title = on_time_title("Halvorsen", row)
+    assert title == f"Halvorsen on time, last 90 days: {row['on_time_recent']:.0%}"
+    show(app)
+    app.session_state["drawer"] = ("supplier", row["LIFNR"])
+    app.run()
+    assert not app.exception
+    words = " ".join(m.value for m in app.markdown)
+    assert ":gray[On time in full (OTIF), 12 months]" in words
+    assert "On time and in full" not in words and "in full" not in title
