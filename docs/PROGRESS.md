@@ -5,6 +5,7 @@
 Fixes and wording only, under the hard freeze.
 
 - **1. The live check doesn't time out.** Chromium is cached between runs (keyed on Playwright's version), Ubuntu's system packages are installed only if Chromium cannot start without them, and the job has 45 minutes. The run that timed out spent 20 minutes on system fonts from a slow mirror; the browser itself took 2 seconds.
+- **2. Tour and phone fixes.** No sidebar hover tip while the tour runs (one covered step 3's Next); a white phone header, so the logo never overlaps a title on scroll; a long Analyst headline wraps instead of "Orisento Sensi..."; step 2 says "In the panel" at every width. Browser tests for the first three fail on the old code.
 
 ## After the batch, Dec 23 night: fixes from a first-time walkthrough of production
 

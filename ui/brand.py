@@ -56,6 +56,13 @@ TOUR_OVER_DRAWER = f"""
 CSS = f"""
 .stMainBlockContainer {{padding: 3.1rem 1rem 3rem}}
 [data-testid="stHeader"] {{background: transparent}}
+/* Below 1000 px the sidebar folds away and its logo sits in the header, which stays while the
+   page scrolls under it: there the header is white, so the logo never overlaps a title, and the
+   page starts below its 56 px */
+@media (max-width: 999.98px) {{
+  [data-testid="stHeader"] {{background: #FFFFFF}}
+  .stMainBlockContainer {{padding-top: 3.75rem}}
+}}
 [data-testid="stMetricValue"] {{font-family: {HEADING}, sans-serif; font-weight: 600}}
 /* KPI cards in four columns, from 900 to 1440 pixels: a label wraps to a second line instead of
    "Health sc...", and the value gets smaller with its card instead of "$55..." */
@@ -65,6 +72,12 @@ CSS = f"""
   text-overflow: clip; height: auto}}
 [data-testid="stColumn"] [data-testid="stMetricValue"] {{font-size: min(2.25rem, 23cqi)}}
 [data-testid="stColumn"] [data-testid="stMetricValue"] * {{overflow: visible; text-overflow: clip}}
+/* An answer's headline is as wide as its words: a long one, such as a supplier's full name on a
+   phone, wraps to a second line instead of "Orisento Sensi..." */
+[data-testid="stChatMessage"] [data-testid="stMetric"] {{max-width: 100%; min-width: 0}}
+[data-testid="stChatMessage"] [data-testid="stMetricValue"],
+[data-testid="stChatMessage"] [data-testid="stMetricValue"] * {{white-space: normal;
+  overflow: visible; text-overflow: clip; overflow-wrap: break-word; height: auto}}
 .yp-mono {{font-family: {MONO}, monospace; font-size: 12px; color: #6A6D70;
   overflow-wrap: anywhere}}
 .yp-health {{border: 1px solid {INDIGO_100}; border-radius: 10px; padding: 12px 14px;

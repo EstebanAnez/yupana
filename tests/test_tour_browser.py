@@ -240,3 +240,72 @@ def test_with_sheets_finish_on_the_analyst_shows_your_turn(sheets_server, browse
     assert in_view(page, turn), f"Your turn is out of view at {width} px"
     assert in_view(page, page.locator('[data-testid="stButtonGroup"]').last)
     page.close()
+
+
+def test_no_sidebar_tip_covers_the_tour_card(server, browser):
+    """After Next on step 2 the mouse rested on "Spend and savings", and its hover tip "Where does
+    the money go?" covered step 3's Next. While the tour runs the sidebar links have no tip; off
+    the tour they keep it."""
+    tip = "Where does the money go?"
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    page.goto(f"{server}/?tour=1")
+    at_step(page, 1)
+    for number in (2, 3):
+        page.wait_for_timeout(1500)
+        card_button(page, "tour_next").click(timeout=WAIT)
+        at_step(page, number)
+    page.wait_for_timeout(1500)
+    page.get_by_role("link", name="Spend and savings").hover()
+    page.wait_for_timeout(1500)
+    assert not page.get_by_text(tip, exact=True).filter(visible=True).count()
+    card_button(page, "tour_next").click(timeout=10_000)  # nothing covers it
+    at_step(page, 4)
+    page.locator(".st-key-yp_tour").get_by_role("button", name="Skip tour").click(timeout=WAIT)
+    page.wait_for_timeout(2500)
+    page.get_by_role("link", name="Spend and savings").hover()
+    page.get_by_text(tip, exact=True).filter(visible=True).first.wait_for(timeout=10_000)
+    page.close()
+
+
+def test_on_a_phone_the_header_hides_what_scrolls_under_it(server, browser):
+    """At 375 px the header's logo overlapped the page title once the page scrolled: below
+    1000 px the header is white and the page starts below it."""
+    page = browser.new_page(viewport={"width": 375, "height": 812})
+    page.goto(f"{server}/analyst")
+    page.get_by_text("Hi. I check the data before I answer.").wait_for(timeout=WAIT)
+    header = page.locator('[data-testid="stHeader"]')
+    color = header.evaluate("h => getComputedStyle(h).backgroundColor")
+    assert color == "rgb(255, 255, 255)", color
+    title = page.get_by_role("heading", name="Analyst").first.bounding_box()
+    assert title["y"] >= header.bounding_box()["height"], "the title starts below the header"
+    page.close()
+    wide = browser.new_page(viewport={"width": 1280, "height": 800})
+    wide.goto(f"{server}/analyst")
+    wide.get_by_text("Hi. I check the data before I answer.").wait_for(timeout=WAIT)
+    color = wide.locator('[data-testid="stHeader"]').evaluate(
+        "h => getComputedStyle(h).backgroundColor"
+    )
+    assert color == "rgba(0, 0, 0, 0)", "on a wide screen the tour card may sit under it"
+    wide.close()
+
+
+@pytest.mark.parametrize("width", [375, 1280])
+def test_a_long_headline_wraps_instead_of_being_cut(sheets_server, browser, width):
+    """At 375 px "First to talk to" read "Orisento Sensi...": an answer's headline wraps."""
+    page = browser.new_page(viewport={"width": width, "height": 812})
+    page.goto(f"{sheets_server}/analyst")
+    box = page.locator('[data-testid="stChatInputTextArea"]')
+    box.wait_for(timeout=WAIT)
+    box.fill("Which suppliers should we renegotiate first?")
+    box.press("Enter")
+    value = page.locator('[data-testid="stMetricValue"]').filter(has_text="Orisento").first
+    value.wait_for(timeout=WAIT)
+    page.wait_for_timeout(1500)
+    shown = value.evaluate(
+        "v => [...v.querySelectorAll('*'), v].every(e => e.scrollWidth <= e.clientWidth + 1)"
+    )
+    assert shown, f"the supplier's name is cut at {width} px"
+    assert value.inner_text().strip() == "Orisento Sensing Co., Ltd."
+    box_ = value.bounding_box()
+    assert box_["x"] + box_["width"] <= width + 1
+    page.close()

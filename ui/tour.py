@@ -102,7 +102,7 @@ def _find(f: dict) -> str:
 
 def _drawer_note(f: dict) -> str:
     """Step 2 opens the first order at risk in the drawer: say what it shows."""
-    return " On the right: one order, and exactly why it's short." if f["first_order"] else ""
+    return " In the panel: one order, and exactly why it's short." if f["first_order"] else ""
 
 
 def _explain(f: dict) -> str:

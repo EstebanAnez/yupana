@@ -50,7 +50,7 @@ def test_the_sentences_quote_the_engine(con, monkeypatch):
     orders, value = len(risk["orders"]), text.money3(risk["value_at_risk"])
     assert find.startswith(f"{orders} of {risk['orders_in_horizon']} orders")
     assert value in find and "Orisento" in find
-    assert find.endswith(". On the right: one order, and exactly why it's short.")
+    assert find.endswith(". In the panel: one order, and exactly why it's short.")
     assert explain == (
         "The AI only plans the query. The numbers come from the data, and the gold Verified "
         "badge appears only when they match the risk page."

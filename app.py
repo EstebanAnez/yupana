@@ -38,8 +38,12 @@ MORE_ICONS = {"Spend and savings": ":material/payments:", "Suppliers": ":materia
 
 
 def _page(number: int, path: str, title: str, url: str, purpose: str) -> st.Page:
+    """A sidebar link, with its purpose as a hover tip. While the tour runs the links have none:
+    a tip draws above everything, and after Next on step 2 the mouse rests on "Spend and savings",
+    whose tip covered step 3's Next."""
     icon = f":material/counter_{number}:" if number <= STEP_PAGES else MORE_ICONS[title]
-    return st.Page(path, title=title, icon=icon, url_path=url or None, help=purpose,
+    tip = None if "tour" in st.session_state else purpose
+    return st.Page(path, title=title, icon=icon, url_path=url or None, help=tip,
                    default=number == 1)  # fmt: skip
 
 
