@@ -190,3 +190,53 @@ def test_step_3_arrives_showing_the_card_the_question_and_the_verified_badge(
     )
     assert on_top, f"something covers the Verified badge at {width} px"
     page.close()
+
+
+@pytest.fixture(scope="module")
+def sheets_server(tmp_path_factory):
+    """The app with Google Sheets and a model, as scripts/screenshots.py serves it: step 4 is the
+    Analyst too, so Finish stays on the page."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    folder = tmp_path_factory.mktemp("sheets_data")
+    command = [sys.executable, "scripts/screenshots.py", "--serve", str(folder), str(port)]
+    app = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    url = f"http://localhost:{port}"
+    try:
+        for _ in range(240):
+            try:
+                if urllib.request.urlopen(f"{url}/_stcore/health", timeout=2).read() == b"ok":
+                    break
+            except OSError:
+                time.sleep(0.5)
+        else:
+            pytest.fail("the app with Sheets did not start")
+        yield url
+    finally:
+        app.terminate()
+        app.wait(timeout=30)
+
+
+@pytest.mark.parametrize("width", [1440, 1280, 375])
+def test_with_sheets_finish_on_the_analyst_shows_your_turn(sheets_server, browser, width):
+    """With a Google key, step 4 is the Analyst, where step 3 had shown the top of the answer. The
+    card's Finish stayed there, with "Your turn" and its chips below the screen; Finish now shows
+    the end of the chat, as before step 3 showed the top."""
+    height = {1440: 900, 1280: 800, 375: 812}[width]
+    page = browser.new_page(viewport={"width": width, "height": height})
+    page.goto(f"{sheets_server}/?tour=1")
+    at_step(page, 1)
+    for number in (2, 3, 4):
+        page.wait_for_timeout(1500)  # a drawer's slide in
+        card_button(page, "tour_next").click(timeout=WAIT)
+        at_step(page, number)
+    page.locator(".yp-verified").first.wait_for(timeout=WAIT)
+    page.wait_for_timeout(2500)
+    card_button(page, "tour_next").click(timeout=WAIT)  # Finish tour
+    turn = page.locator(".yp-your-turn")
+    turn.wait_for(timeout=WAIT)
+    page.wait_for_timeout(2500)
+    assert in_view(page, turn), f"Your turn is out of view at {width} px"
+    assert in_view(page, page.locator('[data-testid="stButtonGroup"]').last)
+    page.close()

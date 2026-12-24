@@ -203,6 +203,8 @@ def finish() -> None:
     end()
     st.session_state[YOUR_TURN] = True
     st.session_state[DONE] = True
+    arrivals = st.session_state.get(ARRIVALS, 0) + 1  # the chat's end, shown once per finish
+    st.session_state[ARRIVALS] = st.session_state[END] = arrivals
     st.switch_page("views/analyst.py")
 
 
@@ -347,6 +349,53 @@ def show_top() -> None:
     arrival = st.session_state.pop(TOP, None)
     if arrival and current() and steps(facts())[current() - 1].name == "Explain":
         st.sidebar.html(TOP_SCRIPT.replace("ARRIVAL", str(int(arrival))),
+                        unsafe_allow_javascript=True)  # fmt: skip
+
+
+# With Google Sheets, step 4 is the Analyst too, so Finish keeps the page where step 3 put it:
+# at the top, with "Your turn" and its chips below the screen. Once per finish, this moves the
+# chat to its end, where they are, as it was before step 3 showed the top. It stops as soon as
+# the visitor scrolls, presses a key or touches the screen.
+END = "yp_tour_end"  # a finish waiting for the Analyst page
+END_SCRIPT = """<script>
+(() => {
+  const arrival = ARRIVAL;
+  if (window.ypTourEnd === arrival) return;
+  window.ypTourEnd = arrival;
+  let moved = false;
+  const stop = () => { moved = true; };
+  for (const type of ["wheel", "touchstart", "keydown"]) {
+    window.addEventListener(type, stop, {once: true});
+  }
+  const place = () => {
+    const turn = document.querySelector(".yp-your-turn");
+    if (!turn) return false;
+    if (moved) return true;
+    for (let p = turn.parentElement; p; p = p.parentElement) {
+      const y = getComputedStyle(p).overflowY;
+      if ((y === "auto" || y === "scroll") && p.scrollHeight > p.clientHeight) {
+        p.scrollTop = p.scrollHeight;
+        return true;
+      }
+    }
+    turn.scrollIntoView({block: "center"});
+    return true;
+  };
+  const start = Date.now();
+  const wait = () => {
+    if (place()) { for (const ms of [150, 400, 900, 1600]) setTimeout(place, ms); return; }
+    if (Date.now() - start < 20000) setTimeout(wait, 100);
+  };
+  wait();
+})();
+</script>"""
+
+
+def show_end() -> None:
+    """On the Analyst page, once per finish: the script above."""
+    finished = st.session_state.pop(END, None)
+    if finished and st.session_state.get(YOUR_TURN):
+        st.sidebar.html(END_SCRIPT.replace("ARRIVAL", str(int(finished))),
                         unsafe_allow_javascript=True)  # fmt: skip
 
 

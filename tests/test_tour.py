@@ -509,6 +509,27 @@ def test_arriving_at_step_3_shows_the_top_once_per_arrival(app, via):
     assert not top_scripts(app), "the chat off the tour keeps its own scroll"
 
 
+def end_scripts(app) -> list[str]:
+    return [h.proto.body for h in app.get("html") if "window.ypTourEnd" in h.proto.body]
+
+
+@pytest.mark.parametrize("missing", ["", NOT_SET_UP])
+def test_finish_shows_the_end_of_the_chat_once(app, monkeypatch, missing):
+    """With Sheets, step 4 is the Analyst, scrolled to the top by step 3: Finish sends the script
+    that shows "Your turn" and its chips at the end of the chat, once, with or without a key."""
+    monkeypatch.setattr(sheets_client, "missing", lambda: missing)
+    app.query_params["tour"] = "1"
+    app.run()
+    for label in ("Next: what breaks", "Next: ask why", "Next: hand off"):
+        click(app, label)
+    assert not end_scripts(app)
+    click(app, "Finish tour")
+    sent = end_scripts(app)
+    assert not app.exception and len(sent) == 1 and "const arrival = 2;" in sent[0]
+    app.run()  # the visitor stays: the chat keeps their scroll
+    assert not end_scripts(app)
+
+
 def real_workbook_links(app) -> list[tuple[str, str]]:
     return [(b.proto.label, b.proto.url) for b in app.get("link_button")
             if "real workbook" in b.proto.label]  # fmt: skip

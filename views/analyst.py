@@ -484,6 +484,7 @@ def page() -> None:
         tour.under_answer()
         tour.show_top()
         _next(chat, model)
+    tour.show_end()
     drawers.show()
 
 
