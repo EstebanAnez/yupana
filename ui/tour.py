@@ -163,6 +163,24 @@ def _asked(question: str) -> bool:
     return any(getattr(a, "question", "") == question for a in st.session_state.get("chat", []))
 
 
+def answer_index(chat: list) -> int | None:
+    """Where the tour's answer is in the chat, on a tour step on the Analyst page."""
+    number = current()
+    if not number or steps(facts())[number - 1].page != "Analyst":
+        return None
+    found = [i for i, answer in enumerate(chat) if getattr(answer, "question", "") == ASK]
+    return found[-1] if found else None
+
+
+def drawing_order(chat: list) -> list[int]:
+    """The chat in the order it is drawn. On a tour step on the Analyst, the tour's answer comes
+    first, under the card: a visitor who asked something before the tour saw step 3 land on that
+    older answer, with the Verified answer below the screen."""
+    first = answer_index(chat)
+    rest = [i for i in range(len(chat)) if i != first]
+    return rest if first is None else [first, *rest]
+
+
 def go(number: int, f: dict | None = None) -> None:
     """Open step `number`: set what its page shows first, then switch to that page."""
     f = f or facts()
@@ -226,7 +244,8 @@ def in_drawer(target: tuple) -> None:
 def under_answer() -> None:
     """The step's buttons again under the tour's answer, at every step on the Analyst page
     (Explain, and Hand off when Sheets is set up). The page scrolls to the answer, below the
-    card, so at 1440 px and on a phone the card's buttons are out of view there."""
+    card, so at 1440 px and on a phone the card's buttons are out of view there. Called right
+    after the tour's answer, which is drawn first."""
     number = current()
     if not number or steps(facts())[number - 1].page != "Analyst" or not _asked(ASK):
         return
@@ -328,7 +347,7 @@ TOP_SCRIPT = """<script>
     if (!badge || !card || !bubbles.length) return false;
     if (moved) return true;
     const wide = window.innerWidth >= 1000;
-    const target = wide ? card : bubbles[bubbles.length - 1];
+    const target = wide ? card : bubbles[0];  // the tour's answer is drawn first
     const box = scroller(target);
     const top = box === document.scrollingElement ? 0 : box.getBoundingClientRect().top;
     box.scrollTop += target.getBoundingClientRect().top - top - (wide ? 8 : 60);  // phone header
@@ -476,7 +495,7 @@ def card(page_title: str) -> None:
         # Until then the same drawer opened from here is the visitor's own, with no tour step.
         st.session_state.pop(DRAWER, None)
         return
-    st.html(brand.TOUR_RING)
+    st.html(brand.tour_ring(answer_index(st.session_state.get("chat", []))))
     with st.container(key="yp_tour", gap="small"):
         with st.container(horizontal=True, vertical_alignment="center"):
             st.html(brand.steps(number, tour=True), width="stretch")

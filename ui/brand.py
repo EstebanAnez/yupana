@@ -212,12 +212,16 @@ CSS = f"""
 .st-key-tour_start button p {{white-space: nowrap; font-size: 13px; font-weight: 600}}
 """
 
+
 # The tour's ring on the page's analyst sentence (POLISH.md section 4), only while a step shows.
-TOUR_RING = (
-    f'<style>[class*="st-key-yp_say"] {{box-shadow: 0 0 0 4px {INDIGO_200}; '
-    'border-radius: 16px} [class*="st-key-yp_say_"] {padding: 8px 12px; border-radius: 10px}'
-    "</style>"
-)
+def tour_ring(answer: int | None = None) -> str:
+    """The ring on the page's analyst sentence; on the Analyst, on the tour's answer alone, not on
+    a question the visitor asked before the tour."""
+    ring = f"box-shadow: 0 0 0 4px {INDIGO_200}; border-radius: 16px"
+    css = f".st-key-yp_say {{{ring}}}"
+    if answer is not None:
+        css += f" .st-key-yp_say_{answer} {{{ring}; padding: 8px 12px; border-radius: 10px}}"
+    return f"<style>{css}</style>"
 
 
 def style() -> str:

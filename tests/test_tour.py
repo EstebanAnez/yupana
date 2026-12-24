@@ -201,10 +201,13 @@ def test_with_sheets_set_up_the_hand_off_offers_send_to_sheets(app, monkeypatch)
     assert any(b.label == "Send to Sheets" and b.key == "tour_send" for b in app.button)
 
 
-def test_the_ring_css_is_well_formed():
-    css = brand.TOUR_RING.removeprefix("<style>").removesuffix("</style>")
+@pytest.mark.parametrize("answer", [None, 0, 3])
+def test_the_ring_css_is_well_formed(answer):
+    css = brand.tour_ring(answer).removeprefix("<style>").removesuffix("</style>")
     assert css.count("{") == css.count("}") and "<" not in css  # st.html drops a broken style
-    assert brand.INDIGO_200 in css and "st-key-yp_say" in css
+    assert brand.INDIGO_200 in css and ".st-key-yp_say " in css
+    assert "*=" not in css, "yp_say_1 must not ring yp_say_12, nor every answer in the chat"
+    assert (f".st-key-yp_say_{answer} " in css) == (answer is not None)
 
 
 def test_away_from_the_step_page_the_sidebar_resumes_the_tour(app):

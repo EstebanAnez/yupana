@@ -192,6 +192,39 @@ def test_step_3_arrives_showing_the_card_the_question_and_the_verified_badge(
     page.close()
 
 
+@pytest.mark.parametrize("width", [1440, 1280])
+def test_step_3_lands_on_the_tours_answer_after_a_question_of_ones_own(server, browser, width):
+    """A reviewer asked the quality question, then took the tour: step 3 rang and showed that
+    older answer, with the Verified answer below the screen. The tour's answer now comes first,
+    under the card, and only it is ringed."""
+    from ui.tour import ASK
+
+    page = browser.new_page(viewport={"width": width, "height": {1440: 900, 1280: 800}[width]})
+    page.goto(f"{server}/analyst")
+    chips = page.locator('[data-testid="stButtonGroup"]').first.locator("button")
+    chips.first.wait_for(timeout=WAIT)
+    chips.filter(has_text="quality problem right now").click()
+    page.locator(".st-key-yp_say_0").wait_for(timeout=WAIT)
+    page.locator(".st-key-tour_start button").click(timeout=WAIT)
+    at_step(page, 1)
+    card_button(page, "tour_next").click(timeout=WAIT)
+    at_step(page, 2)
+    page.locator('[data-testid="stDialog"] .st-key-yp_drawer').wait_for(timeout=WAIT)
+    page.wait_for_timeout(1500)
+    card_button(page, "tour_next").click(timeout=WAIT)
+    at_step(page, 3)
+    page.locator(".st-key-yp_say_1").wait_for(timeout=WAIT)
+    page.wait_for_timeout(2500)  # the answer draws, and the arrival sets its scroll
+    first = page.locator(".yp-bubble").first
+    assert first.inner_text() == ASK
+    for part in (first, page.locator(".yp-verified").first, page.locator(".st-key-yp_tour")):
+        assert in_view(page, part), f"{part} is off screen on arrival at {width} px"
+    ring = "e => getComputedStyle(e).boxShadow"
+    assert page.locator(".st-key-yp_say_0").evaluate(ring) == "none", "the older answer is ringed"
+    assert page.locator(".st-key-yp_say_1").evaluate(ring) != "none", "the tour's answer is not"
+    page.close()
+
+
 @pytest.fixture(scope="module")
 def sheets_server(tmp_path_factory):
     """The app with Google Sheets and a model, as scripts/screenshots.py serves it: step 4 is the

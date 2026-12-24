@@ -471,17 +471,18 @@ def page() -> None:
         st.pills("Try one of these", SUGGESTED, key="suggested", on_change=_pick,
                  args=("suggested",))  # fmt: skip
 
-    for index, answer in enumerate(chat):
-        st.html(brand.bubble(answer.question))
+    for index in tour.drawing_order(chat):
+        st.html(brand.bubble(chat[index].question))
         with st.chat_message("assistant", avatar=str(brand.MARK)):
-            _show(answer, index)
+            _show(chat[index], index)
+        if index == tour.answer_index(chat):
+            tour.under_answer()
     if question:
         st.html(brand.bubble(question))
         with st.chat_message("assistant", avatar=str(brand.MARK)):
             chat.append(_reply(question, model))
         st.rerun()
     if chat:
-        tour.under_answer()
         tour.show_top()
         _next(chat, model)
     tour.show_end()
