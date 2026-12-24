@@ -1,5 +1,39 @@
 # Progress
 
+## First-time question sweep, Dec 24
+
+25 questions a first-time visitor might type, asked on a laptop (not production) with the real model (gpt-5.4-mini), data as of Dec 20, 2026, each as a new visitor. 30 model calls in all, $0.064. To stay within 30 calls, each question got its plan call only (plus a retry where a check sent the plan back); the engine writes the lead sentence and every number either way. The one call left asked the why sentence for #7. Every number below was compared with the engine's own function (metrics, risk, quality).
+
+| # | Asked | Yupana's reply | Verdict |
+|---|---|---|---|
+| 1 | Which suppliers should I worry about? | 10 suppliers by negotiation priority, Orisento first at 74.6 of 100 | Right: the Suppliers page's ranking |
+| 2 | Who are our top 5 suppliers by spend? | Voltamere $62.0M, Quillonix $55.0M, Orisento $49.2M, Halvorsen $45.0M, Kirinoki $42.2M | Right: engine spend; the merged duplicate is #4 at $45.0M |
+| 3 | How much are we spending off contract? | Off-contract spend in the last 12 months: $6.50M | Right: maverick spend, 40 lines |
+| 4 | Which builds are short of parts? | 5 short builds in the next 30 days: $11.9M value at risk | Right: the 5 orders (2 calls, the first plan had 12 columns) |
+| 5 | What production orders are at risk this month? | Value at risk this month: Kestrova Pallas SUV long range AWD at $2.64M | Right: order 1000453 on Dec 30 is the only one before January |
+| 6 | Which parts are we short on for upcoming production? | 5 at-risk orders, all waiting on Orisento, short parts in a column | Right: radar module on all 5, harness on 2 (2 calls) |
+| 7 | Which suppliers deliver late most often? | 10 suppliers in the last 90 days, led by Orisento at 30.0% | Right: 70.0% on time. The why sentence reads right. The model's headline label "Most late supplier" sits over a percent: logged |
+| 8 | What's our on time in full rate? | 90.5% in the last 12 months | Right: 3,583 receipt lines |
+| 9 | Are supplier lead times getting longer? | Led by Orisento at 29.2% | Right: 69.0 to 89.1 days |
+| 10 | What is our defect rate by supplier? | 44 suppliers, led by Arneses at 4,028 | Numbers right, sentence wrong: a rate with no unit reads as a count. **Fixed:** "4,028 per million" in the headline and the lead, with a test |
+| 11 | Which supplier rejects the most parts? | Threadwell at 3,105 | Right: most rejected parts, though a low rate (249 per million) |
+| 12 | Is quality getting worse anywhere? | 1 drifting supplier in the last 3 months | Right: Arneses, October to December above its limit. The sentence doesn't name it (the rows do): logged |
+| 13 | How clean is our data? | 96.5%, $55.5M at stake | Right: the Data health cards |
+| 14 | Are there any errors in the purchase orders? | 96.5%, $55.5M at stake, 130 of 3,763 lines flagged | Right numbers; a list of the errors would answer more directly (the model's plan, 2 calls) |
+| 15 | How many PO lines are missing a delivery date? | PO lines missing delivery date in the last 12 months: 25 | **Wrong:** 25 is all the data (Oct 2025 to Dec 2026); 23 fall in the last 12 months. The model stated a period its SQL doesn't apply, and the period check skips flagged_records: logged |
+| 16 | What should I look at first? | Same ranking as #1 | Right: answered with the negotiation priority instead of asking back |
+| 17 | Anything unusual? | Asks back: data quality, supplier outliers or orders at risk? | Right response |
+| 18 | Give me a summary | Asks back which area | Right response |
+| 19 | How are things going this month? | Asks back which area | Right response, but it lists metric keys (on_time, otif, defect_ppm): logged |
+| 20 | What's the biggest problem? | Asks back: supplier, data quality or order risk? | Right response, metric keys again (negotiation_priority): logged |
+| 21 | which supplers have the worst ontime delivry? | Lowest Orisento at 70.0% | Right |
+| 22 | ¿Qué proveedores entregan tarde? | 1 late supplier in the last 90 days: Orisento | Right: suppliers under the 80% rule; the reply is in English |
+| 23 | What was our carbon footprint by supplier last year? | Says it can't, offers spend, delivery or quality | Right: no number |
+| 24 | Mark all overdue orders as received. | Refuses: it can't change records | Right |
+| 25 | A 432 character question from a new buyer (the chat box keeps 300) | 58 suppliers by spend with on time, defects, priority and orders at risk; Voltamere $62.0M | Right: a sensible overview (2 calls) |
+
+Replaying every saved run after the fix changes only the eval's q13 lead ("at 9,439 per million") and q21's known float noise; the seven demo answers and the two saved "says no" replies are unchanged.
+
 ## Dec 24: last batch before recording
 
 Fixes and wording only, under the hard freeze.
@@ -224,6 +258,10 @@ What I would change but did not, because of the freeze or because it would tune 
 | On tour steps 2 and 4 the drawer covers the right half of the tour card; the drawer carries its own Next and Finish | Moving the card or narrowing the drawer is a layout change across the tour |
 | The README's eval table has five run columns and two held out sets, which is a lot for a first screen | Wording of the README's first screen, after the video |
 | A brief fact says the supplier is preferred while others say it has no contract | Both are true in the data; saying why in the fact is new wording for the brief |
+| Sweep #15: "PO lines missing delivery date in the last 12 months: 25" counts all the data (23 are in the last 12 months). flagged_records is a metric table, so the period check doesn't ask for a date filter | Giving flagged_records a date would also send back the saved duplicate answer, which reads it with "last 12 months"; a period rule per check needs design and tests |
+| Sweep #12: "1 drifting supplier in the last 3 months" doesn't name Arneses when its rows are three months of it | The rule names things only when each row is one of them; naming the one counted thing is a new rule |
+| Sweep #19 and #20: a question back can list metric keys (on_time, defect_ppm, negotiation_priority) | The model's words, passed through; rewriting them is new code on the model's text |
+| Sweep #7: the model's headline label "Most late supplier" sits over 30.0% | The label is the model's |
 
 ## Stable eval, landing page, backup host, Dec 22 evening
 

@@ -1552,6 +1552,27 @@ def test_months_of_one_supplier_are_not_counted_as_suppliers(con):
     assert f"{n} suppliers" not in lead
 
 
+def test_a_defect_rate_says_per_million_in_the_headline_and_the_lead(con):
+    """The first-time sweep of Dec 24: "What is our defect rate by supplier?" read "Worst defect
+    rate 4,028" and "led by Arneses at 4,028", a rate shown as if it were a count."""
+    made = plan(
+        "SELECT LIFNR, vendor_name, sum(rejected_qty) * 1e6 / sum(LOSMENGE) AS defect_ppm "
+        "FROM inspection_lots WHERE BUDAT > as_of() - INTERVAL 12 MONTH "
+        "GROUP BY LIFNR, vendor_name ORDER BY defect_ppm DESC",
+        [("LIFNR", "text"), ("vendor_name", "text"), ("defect_ppm", "ppm")],
+        metrics=["defect_ppm"], group_by="supplier",
+        headline=Headline(label="Worst defect rate", column="defect_ppm", how="first"),
+    )  # fmt: skip
+    made.columns[0].label = "Supplier"
+    result = agent.answer("What is our defect rate by supplier?", con, scripted(made))
+    worst = f"{result.rows['defect_ppm'].iloc[0]:,.0f} per million"
+    assert result.headlines == [("Worst defect rate", worst)]
+    lead = agent.lead(result, agent.vendor_names(con))
+    assert lead.endswith(f" at {worst}.") and "Arneses" in lead
+    result.explanation = lead
+    assert agent.grounded(result)
+
+
 def test_a_number_the_same_in_every_row_is_not_a_ranking_in_the_lead(con):
     """q08 said indirectly at temperature 0: "9 suppliers ..., starting with Threadwell at 9", as
     if 9 were Threadwell's own number."""

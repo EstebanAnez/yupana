@@ -376,7 +376,9 @@ def show(value, unit: str) -> str:
         return text.points(value)
     if unit == "of 100":  # a 0 to 100 score says its scale
         return f"{value:,.1f} of 100"
-    if unit in ("ppm", "count"):
+    if unit == "ppm":  # a rate: "Worst defect rate 4,028" alone reads as a count
+        return f"{value:,.0f} per million"
+    if unit == "count":
         return f"{value:,.0f}"
     return f"{value:,.1f}{' days' if unit == 'days' else ''}"
 
