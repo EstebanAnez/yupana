@@ -792,8 +792,14 @@ def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
 def _allowed(result: Answer) -> tuple[set, set]:
     """The numbers a sentence about this result may use: its rows, totals and question."""
     values, plain = grounding.allowed_from(result.rows.head(ROWS_TO_EXPLAIN))
-    totals = [headline_value(h, result.rows) for h in result.plan.headlines[:2]]
-    values |= {float(v) for v in totals if isinstance(v, (int, float, np.number)) and v == v}
+    totals = [(h.column, headline_value(h, result.rows)) for h in result.plan.headlines[:2]]
+    totals = [(c, float(v)) for c, v in totals if isinstance(v, (int, float, np.number)) and v == v]
+    values |= {v for _, v in totals}
+    points = point_changes(result.plan)  # a change of -0.25 between two rates reads "-25 pts"
+    for column in points & set(result.rows.columns):
+        shown = pd.to_numeric(result.rows[column].head(ROWS_TO_EXPLAIN), errors="coerce")
+        values |= {float(v) * 100 for v in shown.dropna()}
+    values |= {v * 100 for c, v in totals if c in points}
     plain |= grounding.digits(f"{result.question} {result.plan.period} {len(result.rows)}")
     return values, plain
 

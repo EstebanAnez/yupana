@@ -7,7 +7,7 @@ import importlib
 import pandas as pd
 import pytest
 
-from ai import agent, checks, guard, saved
+from ai import agent, checks, grounding, guard, saved
 from ai.plan import Column, Headline, Plan
 from data import gen
 from ui import text
@@ -117,6 +117,21 @@ def test_duplicate_records_are_not_counted_as_suppliers(one_world, entries):
     assert lead.startswith("1 supplier entered twice (2 records): Halvorsen Castworks Inc. and ")
     assert "months" not in lead, "the vendor master has no period"
     assert agent.headline_value(result.plan.headlines[0], result.rows) == 2, "graded as before"
+
+
+@pytest.mark.parametrize("question", saved.QUESTIONS)
+def test_every_saved_answer_passes_its_own_checks(one_world, entries, question):
+    """A judge opened Checks on the on time drop and the duplicate supplier answers and read
+    "Needs review": "-25 pts" was looked for as 25 among rates of -0.25, and "entered twice" was
+    taken for a comparison."""
+    result = saved.replay(entries[question], one_world.con)
+    wrong = grounding.unsupported(result.explanation, *agent._allowed(result))
+    assert agent.grounded(result), wrong
+
+
+def test_twice_as_much_is_still_a_comparison_to_check():
+    assert grounding.unsupported("1 supplier entered twice (2 records)", plain=[1, 2]) == []
+    assert grounding.unsupported("Orisento is twice as late", plain=[]) == ["twice"]
 
 
 def test_a_count_of_different_suppliers_keeps_its_words(one_world):

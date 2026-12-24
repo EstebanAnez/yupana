@@ -28,7 +28,8 @@ NUMBER = re.compile(
 )
 WORD = re.compile(rf"\b({'|'.join(w for w in WORDS if w != 'one')})\b", re.IGNORECASE)
 COMPARISON = re.compile(
-    r"\b((?<!first )(?<!second )half|halved|doubled|twice|tripled|triple|(?:third|quarter)s? of)\b",
+    r"\b((?<!first )(?<!second )half|halved|doubled|(?<!entered )twice|tripled|triple"
+    r"|(?:third|quarter)s? of)\b",
     re.IGNORECASE,
 )
 
