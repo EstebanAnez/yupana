@@ -410,6 +410,19 @@ def test_a_link_brings_the_weights_along(app):
     assert any("own weights" in c.value for c in app.caption)
 
 
+@pytest.mark.parametrize("page", ["data_health", "supply_risk", "spend", "suppliers"])
+def test_the_column_of_open_buttons_is_headed_details(app, page):
+    """The first column of a table was unlabeled, with "Open" in every row: it is "Details", with
+    a tooltip, on every table that opens a row in the side panel."""
+    show(app, page)
+    headed = [json.loads(d.proto.columns).get("open") for d in app.dataframe]
+    headed = [h for h in headed if h]
+    assert headed, "this page has a table with Open buttons"
+    for header in headed:
+        assert header["label"] == "Details"
+        assert header["help"] == "Open this row in the side panel"
+
+
 def test_the_suppliers_page_says_what_the_score_is_out_of(app, con):
     """The score is 0 to 100 (data/metrics.yaml): the card reads "74.6 of 100", not "74.6
     points", and the table's header says the scale."""

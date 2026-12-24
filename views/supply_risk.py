@@ -143,7 +143,7 @@ def _orders_table(risk: dict, days: int) -> None:
     parts.table(
         shown,
         {
-            "AUFNR": st.column_config.TextColumn("Order", help="AFKO.AUFNR", width=72),
+            "AUFNR": st.column_config.TextColumn("Order", help="AFKO.AUFNR", width=66),
             "GSTRP": parts.date_column("Starts", help="AFKO.GSTRP", width=96),
             "product": st.column_config.TextColumn(
                 "Product", help="MARA.MAKTX. Full name in the drawer", width=78

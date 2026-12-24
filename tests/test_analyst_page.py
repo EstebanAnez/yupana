@@ -147,6 +147,8 @@ def test_rows_open_drawers_and_show_their_total(app, one_world):
     total = text.md(f"**Total** · Value at risk {text.money(orders['value_at_risk'].sum())}")
     assert total in words(app)
     assert set(app.dataframe[0].value["open"]) == {"Open"} and len(rows) == len(orders)
+    header = json.loads(app.dataframe[0].proto.columns)["open"]
+    assert header["label"] == "Details" and header["help"] == "Open this row in the side panel"
 
 
 def test_a_row_opens_the_same_drawer_as_the_other_pages(app):

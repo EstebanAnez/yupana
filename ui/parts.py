@@ -11,6 +11,7 @@ from engine.config import definitions
 from ui import brand, data, motion, queries, sheets, text
 
 ROW_HEIGHT = 32
+OPEN_WIDTH = 64  # the "Details" column of Open buttons: its header shows whole
 OWNER_WIDTH = {False: 75, True: 115}  # wider when it starts with a buyer's name
 STATUSES = ["Open", "In progress", "Done"]
 
@@ -246,8 +247,8 @@ def table(
     if targets is not None:
         shown.insert(0, "open", "Open")
         config["open"] = st.column_config.ButtonColumn(
-            "", width=50, type="tertiary", key=f"{key}_open", on_click=_open,
-            args=(f"{key}_open", targets),
+            "Details", width=OPEN_WIDTH, help="Open this row in the side panel", type="tertiary",
+            key=f"{key}_open", on_click=_open, args=(f"{key}_open", targets),
         )  # fmt: skip
     height = "content" if len(shown) <= rows else row_height * rows + ROW_HEIGHT + 3
     settings = {

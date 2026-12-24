@@ -21,7 +21,7 @@ WRAP_ROW = 76  # four lines of text or two of chips: Streamlit wraps a cell only
 LETTER, CODE_LETTER, HEADER_LETTER, PADDING = 6.2, 7.4, 6, 22
 REASONS = {*text.REASONS, ""}
 CHIPS_WIDTH = 440  # four reasons side by side, the most a row has
-OPEN_WIDTH = 50  # the Open button column
+OPEN_WIDTH = parts.OPEN_WIDTH  # the Details column of Open buttons
 SCORE_HELP = parts.definition("negotiation_priority")
 # Short headers for the columns answers use most, so a table fits the card without scrolling.
 SHORT = {"AUFNR": "Order", "GSTRP": "Starts", "short_components": "Component",
