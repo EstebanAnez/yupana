@@ -659,6 +659,19 @@ def _row_names(result: Answer, short: bool = True) -> pd.Series:
     return pd.Series([""] * len(rows))
 
 
+def _per(result: Answer, key: str) -> str:
+    """What tells apart rows that share `key`: a one word date column ("month") that is
+    different in each row of one key, so the rows are months of a supplier. "" if none is."""
+    rows = result.rows
+    for column in result.plan.columns:
+        word = column.label.strip().lower()
+        if column.unit != "date" or column.name not in rows or not word.isalpha():
+            continue
+        if not rows.duplicated([key, column.name]).any():
+            return word
+    return ""
+
+
 def _main_supplier(result: Answer, vendors: list[str]) -> tuple[str, int]:
     """The supplier named in the most rows, and in how many, when rows are not suppliers."""
     columns = [c.name for c in result.plan.columns if c.unit == "text" and c.name in result.rows
@@ -720,12 +733,19 @@ def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
         thing = _entity(first.name, first.label)
         if plan._rows_are and first.name.lower() == plan.group_by.strip().lower():
             thing = plan._rows_are  # "Supplier region" grouped by region: 2 regions
+        repeated = ""
         if first.name in rows and rows[first.name].nunique() < n:
-            thing = "row"  # it repeats, so a row is not one of it: PO lines of 2 orders
+            repeated = thing  # it repeats, so a row is not one of it: PO lines of 2 orders
+            thing = "row"
         if thing == "row":  # the column does not say: the grouping or the table does, or nothing
             lines = {"ebeln", "ebelp"} <= {str(c).lower() for c in rows.columns}
-            thing = plan._rows_are or ("PO line" if lines else "result")
+            said = plan._rows_are if plan._rows_are != repeated else ""  # q12: 3 months, 1 supplier
+            thing = said or ("PO line" if lines else "result")
         subject = f"{n} {_plural(thing, n)}"
+        per = _per(result, first.name) if repeated and repeated != "row" else ""
+        if per:  # each row is one month of one supplier: say both, never "3 suppliers"
+            k = rows[first.name].nunique()
+            subject = f"{n} {_plural(per, n)} of {k} {_plural(repeated, k)}"
         if not plan.headlines:  # no number the rows support: say what is shown, not a total
             subject = f"Here are the {subject}"
     period = _period(plan.period, subject)

@@ -72,11 +72,24 @@ def open_value_at_risk_how(page: Page) -> None:
     page.get_by_text("Value at risk · how it's calculated").wait_for()
 
 
+def open_harness_quality(page: Page) -> None:
+    """The harness supplier in drift, found with Jump to anything as a visitor would, on its
+    Quality tab: the monthly p chart with its control limits."""
+    page.locator("[data-testid=stSidebar] [data-testid=stSelectbox]").first.click()
+    page.keyboard.type("Supplier Arneses")  # its label; the search matches loosely
+    page.keyboard.press("Enter")
+    page.get_by_role("dialog").wait_for()
+    page.get_by_role("dialog").get_by_role("tab", name="Quality").click()
+    page.get_by_text("Defects went over the limit").wait_for()
+    page.wait_for_timeout(1500)  # the chart draws its lines a moment after it arrives
+
+
 # Picture -> (address, what to do before taking it).
 PICTURES: dict[str, tuple[str, Callable[[Page], None] | None]] = {
     "data_health": ("/", None),
     "supply_risk": ("/supply-risk", None),
     "supply_risk_drawer": ("/supply-risk", open_first_order),
+    "supplier_quality": ("/supply-risk", open_harness_quality),
     # The radar supplier ships 10 days later and its first open PO is expedited to Dec 29, at the
     # prefilled quote. The app computes everything else.
     "what_if": ("/supply-risk?scenario=d100633.10~e4500002911.10.20261229.12800", None),

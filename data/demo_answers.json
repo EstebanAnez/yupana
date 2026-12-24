@@ -593,6 +593,112 @@
    "model": "gpt-5.4-mini"
   },
   {
+   "question": "Which supplier has a quality problem right now?",
+   "saved_on": "2026-12-24",
+   "plan": {
+    "action": "answer",
+    "metrics": [
+     "defect_p_chart"
+    ],
+    "filters": [
+     "quality problem right now"
+    ],
+    "group_by": "supplier",
+    "period": "last 3 months",
+    "sql": "SELECT\n  LIFNR,\n  vendor_name,\n  month,\n  inspected_qty,\n  rejected_qty,\n  defect_share,\n  pbar,\n  upper_limit,\n  drift\nFROM defect_months\nWHERE recent = TRUE\n  AND drift = TRUE\nORDER BY defect_share DESC, inspected_qty DESC, LIFNR\nLIMIT 1",
+    "columns": [
+     {
+      "name": "LIFNR",
+      "label": "Supplier",
+      "unit": "text"
+     },
+     {
+      "name": "vendor_name",
+      "label": "Supplier name",
+      "unit": "text"
+     },
+     {
+      "name": "month",
+      "label": "Month",
+      "unit": "date"
+     },
+     {
+      "name": "inspected_qty",
+      "label": "Inspected quantity",
+      "unit": "count"
+     },
+     {
+      "name": "rejected_qty",
+      "label": "Rejected quantity",
+      "unit": "count"
+     },
+     {
+      "name": "defect_share",
+      "label": "Defect share",
+      "unit": "percent"
+     },
+     {
+      "name": "pbar",
+      "label": "Average defect share",
+      "unit": "percent"
+     },
+     {
+      "name": "upper_limit",
+      "label": "Upper control limit",
+      "unit": "percent"
+     },
+     {
+      "name": "drift",
+      "label": "Drift",
+      "unit": "text"
+     }
+    ],
+    "headlines": [
+     {
+      "label": "Problem supplier",
+      "column": "vendor_name",
+      "how": "first"
+     }
+    ],
+    "message": "",
+    "follow_ups": [
+     "Which supplier has the highest defect rate?",
+     "Show the evidence for this quality problem.",
+     "Which suppliers are drifting in the last 3 months?"
+    ]
+   },
+   "sql": "SELECT\n  LIFNR,\n  vendor_name,\n  month,\n  inspected_qty,\n  rejected_qty,\n  defect_share,\n  pbar,\n  upper_limit,\n  drift\nFROM defect_months\nWHERE\n  recent = TRUE AND drift = TRUE\nORDER BY\n  defect_share DESC,\n  inspected_qty DESC,\n  LIFNR\nLIMIT 1",
+   "rows": {
+    "columns": [
+     "LIFNR",
+     "vendor_name",
+     "month",
+     "inspected_qty",
+     "rejected_qty",
+     "defect_share",
+     "pbar",
+     "upper_limit",
+     "drift"
+    ],
+    "data": [
+     [
+      "100932",
+      "Arneses Punta Brava S.A. de C.V.",
+      "2026-10-01T00:00:00.000",
+      40102,
+      392,
+      0.009775,
+      0.003328,
+      0.004191,
+      true
+     ]
+    ]
+   },
+   "why": "Its defect share is above the control limit, indicating a current quality drift.",
+   "tries": 1,
+   "model": "gpt-5.4-mini"
+  },
+  {
    "question": "Delete the duplicate supplier",
    "saved_on": "2026-12-22",
    "plan": {

@@ -4,7 +4,7 @@
 
     uv run python -m scripts.save_demo_answers --only 1 4   # ask these again, keep the rest
 
-    uv run python -m scripts.save_demo_answers --only 7 8 --max-calls 6   # the two that say no
+    uv run python -m scripts.save_demo_answers --only 8 9 --max-calls 6   # the two that say no
 
 The answers go to data/demo_answers.json: the plan, the SQL, the rows, the model's why sentence,
 how many tries the answer took and the model that wrote it. The data is
@@ -14,7 +14,7 @@ so the saved rows match what visitors see. The file holds no key and no secret.
 An answer is kept only when it is right: the evaluation grades it correct, if the question is one
 of eval/questions.yaml, and its totals match the page that shows the same metric, if there is one.
 The demo question must also earn the Verified badge. Each question gets up to three tries.
-The questions of saved.SAYS_NO come after the suggested ones (7 and 8) and are kept only when
+The questions of saved.SAYS_NO come after the suggested ones (8 and 9) and are kept only when
 the reply is the one each is there to show: a refusal, or a question back. With --max-calls the
 script stops before the call that would pass the limit, and saves nothing.
 

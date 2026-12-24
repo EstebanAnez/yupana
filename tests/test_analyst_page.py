@@ -69,7 +69,7 @@ def words(app) -> str:
 
 def test_a_suggested_question_gives_a_full_answer_from_its_saved_plan(app, model, one_world):
     chips = app.get("button_group")[0]
-    assert len(chips.options) == 6 and chips.options[0] == AT_RISK
+    assert len(chips.options) == 7 and chips.options[0] == AT_RISK
     chips.set_value(AT_RISK).run()
     assert not app.exception
     orders = risk.risk_summary(one_world.con).query("at_risk")
@@ -233,7 +233,7 @@ def test_without_a_key_suggested_questions_work_and_typed_ones_explain(app, monk
     ask(app, "What was our total spend in the last 12 months?")
     assert app.info[0].value == limits.NO_KEY and "Live questions are off" in limits.NO_KEY
     offered = app.get("button_group")[-1]
-    assert AT_RISK not in offered.options and len(offered.options) == 5
+    assert AT_RISK not in offered.options and len(offered.options) == len(SUGGESTED) - 1
 
 
 def test_an_answer_that_cannot_be_given_says_so(app, monkeypatch):

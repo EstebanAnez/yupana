@@ -106,7 +106,7 @@ Supply risk
 
 Analyst
 - Chat layout: st.chat_input at the bottom, conversation above.
-- Before the first question, show 4 to 6 suggested questions as clickable chips (st.pills), starting with "Which production orders next month are at risk, and why?".
+- Before the first question, show 4 to 7 suggested questions as clickable chips (st.pills), starting with "Which production orders next month are at risk, and why?".
 - Each answer is a card: the headline number large, a two sentence explanation, then tabs: Rows | SQL | Definitions used. Buttons: Export to Sheets, Copy SQL.
 - When the AI asks a clarifying question or refuses, show it as a calm info message, not an error.
 - Show a short step indicator while it works ("Reading definitions → Writing SQL → Checking → Running").

@@ -13,7 +13,7 @@ Do not switch for a sleeping app: its wake up button brings it back, usually in 
 
 1. Open [dashboard.render.com](https://dashboard.render.com) and sign in with GitHub.
 2. **New** > **Blueprint**. Connect `EstebanAnez/yupana`, branch `main`. Render reads `render.yaml` from the repo.
-3. It asks for `OPENAI_API_KEY`: paste your key. Every other setting is in `render.yaml` (the data date 2026-12-20, gpt-5.4-mini, the caps of 15 a session and 300 a day). Leave the key out to run with no live questions; the tour and the six suggested questions still work.
+3. It asks for `OPENAI_API_KEY`: paste your key. Every other setting is in `render.yaml` (the data date 2026-12-20, gpt-5.4-mini, the caps of 15 a session and 300 a day). Leave the key out to run with no live questions; the tour and the seven suggested questions still work.
 4. Press **Apply**. The first build installs from `uv.lock` with uv (`uv sync --locked --no-dev`) and takes a few minutes. Then the app starts with `streamlit run app.py --server.port $PORT --server.address 0.0.0.0` and builds its data, about 10 seconds.
 5. Open the address Render gives, such as `https://yupana.onrender.com`, with `?tour=1` at the end, and run the checks in [DEPLOY.md](DEPLOY.md), step 4. The score is 96.5% and 5 of 68 orders are at risk, as on Community Cloud.
 6. Google Sheets is not set up there: "Send to Sheets" offers the .xlsx download instead. The service account key is never put in `render.yaml`.

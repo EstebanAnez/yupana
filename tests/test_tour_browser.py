@@ -309,3 +309,37 @@ def test_a_long_headline_wraps_instead_of_being_cut(sheets_server, browser, widt
     box_ = value.bounding_box()
     assert box_["x"] + box_["width"] <= width + 1
     page.close()
+
+
+@pytest.mark.parametrize("width", [375, 1280, 1440])
+def test_the_seven_suggested_questions_lay_out_cleanly(server, browser, width):
+    """Seven chips, none over another or past the page; the quality question is one of them and
+    answers with no key. On a phone Streamlit's pills end long questions in "..." (a tap still
+    asks the whole question), so only the new, shorter one must show whole there."""
+    from ai.saved import QUESTIONS
+
+    page = browser.new_page(viewport={"width": width, "height": 812})
+    page.goto(f"{server}/analyst")
+    group = page.locator('[data-testid="stButtonGroup"]').first
+    group.locator("button").first.wait_for(timeout=WAIT)
+    page.wait_for_timeout(1000)
+    chips = group.locator("button")
+    assert chips.count() == len(QUESTIONS) == 7
+    boxes = [chips.nth(i).bounding_box() for i in range(7)]
+    for i, a in enumerate(boxes):
+        assert a["x"] >= 0 and a["x"] + a["width"] <= width, f"chip {i + 1} is past the page"
+        for b in boxes[:i]:
+            side = a["x"] >= b["x"] + b["width"] - 1 or b["x"] >= a["x"] + a["width"] - 1
+            above = a["y"] >= b["y"] + b["height"] - 1 or b["y"] >= a["y"] + a["height"] - 1
+            apart = side or above
+            assert apart, f"chip {i + 1} lies over another at {width} px"
+    quality = chips.filter(has_text="quality problem right now")
+    whole = quality.evaluate("c => [...c.querySelectorAll('*'), c].every("
+                             "e => e.scrollWidth <= e.clientWidth + 1)")  # fmt: skip
+    assert whole, f"the quality question is cut at {width} px"
+    if width == 1280:
+        quality.click()
+        page.get_by_text("Saved answer, no live call").wait_for(timeout=WAIT)
+        answer = page.locator('[data-testid="stChatMessage"]').last.inner_text()
+        assert "Arneses Punta Brava S.A. de C.V." in answer
+    page.close()

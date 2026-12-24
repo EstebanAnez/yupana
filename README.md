@@ -53,6 +53,10 @@ Before any answer, Yupana checks the raw SAP tables. Nothing is fixed silently: 
 
 ![Drawer of production order 1000453: order, radar module, Orisento, and three reasons](docs/screenshots/supply_risk_drawer.png)
 
+**Quality:** defect rate in PPM per supplier, and a monthly p chart with 3-sigma control limits that flags drift; a supplier in drift becomes a risk reason on the orders that need its parts.
+
+![Supplier drawer of Arneses Punta Brava S.A. de C.V., Quality tab: the monthly defect share over the upper control limit in the last 3 of 12 months](docs/screenshots/supplier_quality.png)
+
 **What if.** Move a supplier's delay, expedite one purchase order, set a supplier's quality back to normal or add safety stock. The same risk engine runs again on the changed inputs; the data is never edited. Before and after, baseline against scenario bars, two saved scenarios, the scenario in the link and a Scenario tab in the workbook.
 
 ![What if: Orisento ships 10 days later and PO 4500002911 is expedited to Dec 29; three orders are saved](docs/screenshots/what_if.png)
@@ -175,7 +179,7 @@ The date matters: the numbers on this page and the expected answers of the evalu
 ## Limits
 
 - **The data is synthetic.** One plant, one currency, two years. Real SAP data has more tables, plants, currencies and kinds of errors.
-- **The model is capped.** Typed questions, "Ask next" chips and briefs count against 15 per visitor session and 300 a day for everyone together, and are cut at 300 characters; the six suggested questions are saved answers and count against nothing ([docs/DEPLOY.md](docs/DEPLOY.md#analyst-caps)). Without a key, typed questions are off and say so in one line, except two saved replies that show Yupana saying no: "Delete the duplicate supplier" is refused, and "How are we doing?" gets a question back.
+- **The model is capped.** Typed questions, "Ask next" chips and briefs count against 15 per visitor session and 300 a day for everyone together, and are cut at 300 characters; the seven suggested questions are saved answers and count against nothing ([docs/DEPLOY.md](docs/DEPLOY.md#analyst-caps)). Without a key, typed questions are off and say so in one line, except two saved replies that show Yupana saying no: "Delete the duplicate supplier" is refused, and "How are we doing?" gets a question back.
 - **The evaluation is small.** 31 regular questions, 2 sets of 10 held out, 10 asked 4 more ways and 8 safety questions, one model. It shows the checks work on these questions, not on every question. Indirect questions were the weakest ([Does it hold up?](#does-it-hold-up)).
 - Not built from the [specification](docs/SPEC.md): the late delivery model, an optional "Could" item.
 - The Google Sheets export has run against a real Google account: the Check tab read back 178 of 178 totals matching the engine, and a second run kept a note typed in the Sheet. The live demo has no Google key, so it offers the same workbook as an .xlsx download. The Sheet it ran on was set to English (United States); other locales are not tested ([docs/SHEETS_SETUP.md](docs/SHEETS_SETUP.md)).

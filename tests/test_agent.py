@@ -1531,6 +1531,27 @@ def test_two_rows_sorted_by_a_name_do_not_rank_the_first(con):
     assert agent.lead(result) == "Here are the 2 regions in the last 12 months: Asia and domestic."
 
 
+def test_months_of_one_supplier_are_not_counted_as_suppliers(con):
+    """q12 after the fix: three months of one supplier in drift read "3 suppliers in the last 3
+    months", from the plan's grouping "supplier"; the rows are months, and one supplier."""
+    made = plan(
+        "SELECT LIFNR, vendor_name, month, defect_share, upper_limit FROM defect_months "
+        "WHERE drift = TRUE AND recent = TRUE ORDER BY defect_share DESC",
+        [("LIFNR", "text"), ("vendor_name", "text"), ("month", "date"),
+         ("defect_share", "percent"), ("upper_limit", "percent")],
+        metrics=["defect_p_chart"], group_by="supplier", period="last 3 months",
+        headline=Headline(label="Problem supplier", column="vendor_name", how="first"),
+    )  # fmt: skip
+    made.columns[0].label = "Supplier"
+    result = agent.answer("Which supplier has a quality problem right now?", con, scripted(made))
+    n = len(result.rows)
+    assert n > 1 and result.rows["LIFNR"].nunique() == 1
+    lead = agent.lead(result, agent.vendor_names(con))
+    name = result.rows["vendor_name"].iloc[0]  # ends in "C.V.": the sentence keeps one period
+    assert lead == f"{n} months of 1 supplier in the last 3 months: {name}"
+    assert f"{n} suppliers" not in lead
+
+
 def test_a_number_the_same_in_every_row_is_not_a_ranking_in_the_lead(con):
     """q08 said indirectly at temperature 0: "9 suppliers ..., starting with Threadwell at 9", as
     if 9 were Threadwell's own number."""
