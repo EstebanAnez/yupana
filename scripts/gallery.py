@@ -46,6 +46,7 @@ def supply_risk(page: Page, address: str) -> None:
     shots.settle(page)
     shots.open_first_order(page)
     shots.settle(page)
+    page.wait_for_timeout(2500)  # the diagram draws its reasons in after the drawer settles
 
 
 def analyst(page: Page, address: str) -> None:
