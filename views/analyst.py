@@ -476,6 +476,7 @@ def page() -> None:
         st.rerun()
     if chat:
         tour.under_answer()
+        tour.show_top()
         _next(chat, model)
     drawers.show()
 

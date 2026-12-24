@@ -151,3 +151,42 @@ def test_the_cards_finish_ends_the_tour_on_the_analyst_with_your_turn_in_view(
     assert in_view(page, turn), f"Your turn is out of view at {width} px"
     assert in_view(page, page.locator('[data-testid="stButtonGroup"]').last)
     page.close()
+
+
+@pytest.mark.parametrize("via", ["card", "drawer"])
+@pytest.mark.parametrize("width", [1440, 1280, 375])
+def test_step_3_arrives_showing_the_card_the_question_and_the_verified_badge(
+    server, browser, width, via
+):
+    """Production, Dec 23: step 3 landed at the bottom of the answer table, with the card, the
+    question and the Verified badge above the screen. Arrival now shows the top: from 1000 px up
+    the card, the question and the badge; on a phone the question and the badge."""
+    height = {1440: 900, 1280: 800, 375: 812}[width]
+    page = browser.new_page(viewport={"width": width, "height": height})
+    page.goto(f"{server}/?tour=1")
+    at_step(page, 1)
+    card_button(page, "tour_next").click(timeout=WAIT)
+    at_step(page, 2)
+    page.locator('[data-testid="stDialog"] .st-key-yp_drawer').wait_for(timeout=WAIT)
+    page.wait_for_timeout(1500)
+    nxt = (
+        card_button(page, "tour_next")
+        if via == "card"
+        else page.locator(".st-key-yp_tour_drawer button")
+    )
+    nxt.click(timeout=WAIT)
+    badge = page.locator(".yp-verified").first
+    badge.wait_for(timeout=WAIT)
+    page.wait_for_timeout(2500)  # the answer draws, and the arrival sets its scroll
+    shown = [page.locator(".yp-bubble").last, badge]
+    if width >= 1000:
+        shown.append(page.locator(".st-key-yp_tour"))
+    for part in shown:
+        assert in_view(page, part), f"{part} is off screen on arrival at {width} px via the {via}"
+    box = badge.bounding_box()
+    on_top = page.evaluate(
+        "([x, y]) => document.elementFromPoint(x, y).closest('.yp-verified') !== null",
+        [box["x"] + 12, box["y"] + box["height"] / 2],
+    )
+    assert on_top, f"something covers the Verified badge at {width} px"
+    page.close()

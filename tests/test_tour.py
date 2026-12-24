@@ -460,3 +460,29 @@ def test_step_4_title_and_sentence_hand_off_the_same_thing(con, monkeypatch, mis
     said = "brief" if missing else "workbook"
     assert said in hand_off.headline
     assert ("brief" in hand_off.body) == bool(missing)
+
+
+def top_scripts(app) -> list[str]:
+    return [h.proto.body for h in app.get("html") if "window.ypTourTop" in h.proto.body]
+
+
+@pytest.mark.parametrize("via", ["tour_next", "tour_drawer_next"])
+def test_arriving_at_step_3_shows_the_top_once_per_arrival(app, via):
+    """The chat would land at the end of the tour's answer: arrival at step 3, from the card or
+    from step 2's drawer, sends the script that shows the card, the question and the badge."""
+    app.query_params["tour"] = "1"
+    app.run()
+    click(app, "Next: what breaks")
+    assert not top_scripts(app)
+    next(b for b in app.button if b.key == via).click().run()
+    assert not app.exception and app.session_state["tour"] == 3
+    sent = top_scripts(app)
+    assert len(sent) == 1 and "const arrival = 1;" in sent[0]
+    app.run()  # the visitor stays: no new arrival, no new scroll
+    assert not top_scripts(app)
+    click(app, "Next: hand off")
+    click(app, "Back")  # back at step 3: a second arrival
+    assert "const arrival = 2;" in top_scripts(app)[0]
+    click(app, "Skip tour")
+    app.switch_page("views/analyst.py").run()
+    assert not top_scripts(app), "the chat off the tour keeps its own scroll"

@@ -159,8 +159,11 @@ def go(number: int, f: dict | None = None) -> None:
     st.session_state.pop(DRAWER, None)
     if step.name == "Find" and f["first_order"]:
         st.session_state["drawer"] = ("order", f["first_order"])
-    if step.name == "Explain" and not _asked(ASK):
-        st.session_state["ask"] = ASK
+    if step.name == "Explain":
+        arrivals = st.session_state.get(ARRIVALS, 0) + 1  # each arrival shows the top once
+        st.session_state[ARRIVALS] = st.session_state[TOP] = arrivals
+        if not _asked(ASK):
+            st.session_state["ask"] = ASK
     if step.name == "Hand off" and step.page == "Suppliers":
         st.session_state["drawer"] = ("brief", f["lifnr"])  # facts only: it asks no model
     if "drawer" in st.session_state:
@@ -265,6 +268,63 @@ LIFT_SCRIPT = """<script>
 
 def install() -> None:
     st.sidebar.html(LIFT_SCRIPT, unsafe_allow_javascript=True)
+
+
+# Step 3's answer is the newest message of a chat, so the page lands scrolled to its end, the bottom
+# of the table, with the card, the question and the Verified badge above the screen. On arrival at
+# step 3 this shows the top instead: from 1000 px up the card, and with it the question and the
+# answer's header; on a narrower screen the question, so the header and its badge are in view. It
+# waits for the badge, sets the scroll a few times over 1.6 s as late parts of the answer draw,
+# and stops as soon as the visitor scrolls, presses a key or touches the screen. A fixed script
+# with a counter in it, so a new arrival runs it again; nothing typed by a visitor goes in.
+TOP = "yp_tour_top"  # an arrival at step 3 waiting for its page
+ARRIVALS = "yp_tour_arrivals"  # only grows, so the browser tells one arrival from the next
+TOP_SCRIPT = """<script>
+(() => {
+  const arrival = ARRIVAL;
+  if (window.ypTourTop === arrival) return;
+  window.ypTourTop = arrival;
+  let moved = false;
+  const stop = () => { moved = true; };
+  for (const type of ["wheel", "touchstart", "keydown"]) {
+    window.addEventListener(type, stop, {once: true});
+  }
+  const scroller = (el) => {
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const y = getComputedStyle(p).overflowY;
+      if ((y === "auto" || y === "scroll") && p.scrollHeight > p.clientHeight) return p;
+    }
+    return document.scrollingElement;
+  };
+  const place = () => {
+    const badge = document.querySelector(".yp-verified");
+    const card = document.querySelector(".st-key-yp_tour");
+    const bubbles = document.querySelectorAll(".yp-bubble");
+    if (!badge || !card || !bubbles.length) return false;
+    if (moved) return true;
+    const wide = window.innerWidth >= 1000;
+    const target = wide ? card : bubbles[bubbles.length - 1];
+    const box = scroller(target);
+    const top = box === document.scrollingElement ? 0 : box.getBoundingClientRect().top;
+    box.scrollTop += target.getBoundingClientRect().top - top - (wide ? 8 : 60);  // phone header
+    return true;
+  };
+  const start = Date.now();
+  const wait = () => {
+    if (place()) { for (const ms of [150, 400, 900, 1600]) setTimeout(place, ms); return; }
+    if (Date.now() - start < 20000) setTimeout(wait, 100);
+  };
+  wait();
+})();
+</script>"""
+
+
+def show_top() -> None:
+    """On the Analyst page, once per arrival at step 3: the script above."""
+    arrival = st.session_state.pop(TOP, None)
+    if arrival and current() and steps(facts())[current() - 1].name == "Explain":
+        st.sidebar.html(TOP_SCRIPT.replace("ARRIVAL", str(int(arrival))),
+                        unsafe_allow_javascript=True)  # fmt: skip
 
 
 WHAT = "Yupana is an AI analyst for purchasing and supplier data."
