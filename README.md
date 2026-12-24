@@ -166,7 +166,7 @@ uv run streamlit run app.py
 The generate step is optional: the app generates its data on first start if there is none. Everything except the Analyst and the brief works without a key. For those two, copy `.env.example` to `.env` and fill in the provider, two model names and the key.
 
 ```bash
-bash scripts/check.sh                 # lint and all tests, no network needed
+bash scripts/check.sh                 # lint and all tests, no network needed; the browser tests skip until Chromium is installed (last line)
 uv run python -m eval.run             # checks the evaluation itself, no key needed
 uv run python -m eval.run --live --dated --max-calls 110   # real model, about 80 to 110 calls, about $0.20 with gpt-5.4-mini; a new dated file
 uv run python -m sheets.export        # Google Sheets workbook (setup: docs/SHEETS_SETUP.md)
