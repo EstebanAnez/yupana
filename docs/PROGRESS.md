@@ -1,5 +1,11 @@
 # Progress
 
+## After the batch, Dec 23: first-time visitors, from a real tester
+
+A supply chain professional opened the plain link and did not fully understand what Yupana is; she loved the Analyst chat. Four fixes to how a first-time visitor learns what it is and reaches the chat. No new pages, no change to numbers, the engine or the Analyst's logic.
+
+- **1. Welcome card.** The slim banner on Data health is now a card in the same spot: "Yupana is an AI analyst for purchasing and supplier data.", one line on how it works, "Demo company · synthetic SAP data · as of Dec 20, 2026", the primary "Take the 60 second tour", the secondary "Ask a question" (the Analyst, its question chips in view) and a quiet Hide. Once per session, only on a first link without `?tour=`, never during a tour. In Chromium it is 188 px of 800 at 1280 (23%), 166 of 900 at 1440, and it wraps to two button rows at 390 px, with nothing cut off and no sideways scroll. The README's Data health picture is retaken.
+
 ## After the batch, Dec 23: the fixes Esteban asked for
 
 - **The tour card over the drawer.** At steps 2 and 4 the drawer is a modal dialog: the browser made the rest of the page inert, the tour card included, and laid a backdrop over it, so the card's Back, Next and Skip tour could not be clicked, and at 1280 and 1440 px the panel hid the card's right side. Now, while a drawer is open, a small fixed script (`tour.LIFT_SCRIPT`) takes `inert` off the card's ancestors and keeps a press on the card from counting as a press outside the dialog, and CSS lifts the card above the backdrop. On a screen 1000 px or wider the card sits at the top left, ending left of the 640 px panel; on a narrower one, where the panel fills the screen, the card's dots and buttons stay at the bottom, and the drawer gets room to scroll its end above them. The drawer keeps its own Next and Finish. Walked the whole tour with the card's buttons only in Chromium at 1440, 1280 and 390 px, with and without a Google key: every button in view and on top, no sideways scroll. tests/test_tour_browser.py starts the app and clicks the card's Next with the drawer open at the three widths (it failed on the old code with "the drawer covers the card's tour_next"); CI now installs Chromium so it runs there, and the live check presses the card's Next at step 2 on production.

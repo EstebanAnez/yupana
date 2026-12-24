@@ -41,7 +41,7 @@ Before any answer, Yupana checks the raw SAP tables. Nothing is fixed silently: 
 
 **Data health.** Four checks on the raw SAP tables, the spend they touch, and a fix list with an owner and a status per record. Under it, **Upload your own PO lines** runs the same four checks on a CSV of your own (a template is there to download): it is checked in memory and never stored, logged or sent to a language model.
 
-![Data health: health score, four failing checks, the duplicate supplier and the fix list](docs/screenshots/data_health.png)
+![Data health on a first visit: the card that says what Yupana is, then the health score, four failing checks, the duplicate supplier and the fix list](docs/screenshots/data_health.png)
 
 ### 2. Find
 

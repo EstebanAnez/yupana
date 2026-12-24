@@ -151,7 +151,7 @@ def go(number: int, f: dict | None = None) -> None:
     f = f or facts()
     step = steps(f)[number - 1]
     st.session_state["tour"] = number
-    st.session_state[BANNER_DONE] = True
+    st.session_state[WELCOME_DONE] = True
     st.session_state.pop("drawer", None)
     st.session_state.pop(DRAWER, None)
     if step.name == "Find" and f["first_order"]:
@@ -251,8 +251,13 @@ def install() -> None:
     st.sidebar.html(LIFT_SCRIPT, unsafe_allow_javascript=True)
 
 
-BANNER = "Demo company with synthetic SAP data."
-BANNER_DONE = "yp_banner_done"  # dismissed, or the tour started: not again in this session
+WHAT = "Yupana is an AI analyst for purchasing and supplier data."
+WELCOME_LINE = (
+    "Ask a question in plain English. It checks the data first, finds which builds are at risk, "
+    "and shows where every number comes from."
+)
+WELCOME_DONE = "yp_banner_done"  # hidden, acted on, or left behind: not again in this session
+WELCOME_SHOWN = "yp_welcome_shown"
 
 
 def note_first_link() -> None:
@@ -260,21 +265,36 @@ def note_first_link() -> None:
     st.session_state.setdefault("yp_first_link_tour", "tour" in st.query_params)
 
 
-def banner() -> None:
-    """Data health on a session's first visit: one slim line that starts the tour or goes away."""
+def welcome() -> None:
+    """Data health on a plain first link: what Yupana is, and the two ways in. It sits in the page
+    above the title, shows once per session, and never with ?tour= or while a tour runs."""
     state = st.session_state
-    if state.get("yp_first_link_tour") or state.get(BANNER_DONE) or current():
+    if state.get("yp_first_link_tour") or state.get(WELCOME_DONE) or current():
         return
-    with st.container(key="yp_banner", horizontal=True, vertical_alignment="center", gap="small"):
-        st.html(f'<div class="yp-banner-text">{BANNER}</div>', width="content")
-        if st.button(f"Take the {SECONDS} second tour", key="banner_tour", type="tertiary",
-                     icon=":material/arrow_forward:", icon_position="right"):  # fmt: skip
-            go(1)
-        st.space("stretch")
-        if st.button("Hide", key="banner_close", type="tertiary", icon=":material/close:",
-                     help="Hide this note for this visit"):  # fmt: skip
-            state[BANNER_DONE] = True
-            st.rerun()
+    state[WELCOME_SHOWN] = True
+    day = text.day(data.load(queries.health_card)["as_of"])
+    with st.container(key="yp_welcome", gap="small"):
+        with st.container(key="yp_welcome_top", horizontal=True, vertical_alignment="top",
+                          gap="small"):  # fmt: skip
+            small = f"Demo company · synthetic SAP data · as of {day}"
+            st.html(brand.welcome(WHAT, WELCOME_LINE, small), width="stretch")
+            if st.button("Hide", key="welcome_hide", type="tertiary", icon=":material/close:",
+                         help="Hide this card for this visit"):  # fmt: skip
+                state[WELCOME_DONE] = True
+                st.rerun()
+        with st.container(horizontal=True, gap="small"):
+            if st.button(f"Take the {SECONDS} second tour", key="welcome_tour", type="primary",
+                         icon=":material/arrow_forward:", icon_position="right"):  # fmt: skip
+                go(1)
+            if st.button("Ask a question", key="welcome_ask", icon=":material/chat:"):
+                state[WELCOME_DONE] = True
+                st.switch_page("views/analyst.py")  # an empty chat opens on its question chips
+
+
+def welcome_left(page_title: str) -> None:
+    """Once the visitor has seen the card and moved to another page, it does not come back."""
+    if st.session_state.get(WELCOME_SHOWN) and page_title != "Data health":
+        st.session_state[WELCOME_DONE] = True
 
 
 def from_url() -> None:

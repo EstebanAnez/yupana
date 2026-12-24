@@ -15,7 +15,7 @@ def _actions() -> None:
 
 
 def page() -> None:
-    tour.banner()
+    tour.welcome()
     parts.title_row(
         "Data health",
         "Can we trust the data? Four checks run on the raw SAP tables before anything else.",

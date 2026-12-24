@@ -269,45 +269,87 @@ def test_with_sheets_step_4_stays_on_the_analyst_and_its_finish_is_under_the_ans
     assert any("Tour done" in t.value for t in app.toast)
 
 
-# ------------------------------------------------------------------ first visit banner
+# ------------------------------------------------------------------ first visit card
 
 
-def banner_buttons(app):
-    return [b.key for b in app.button if b.key in ("banner_tour", "banner_close")]
+WELCOME_KEYS = ("welcome_hide", "welcome_tour", "welcome_ask")
 
 
-def test_a_first_visit_shows_the_banner_and_it_starts_the_tour(app):
+def welcome_buttons(app):
+    return [b.key for b in app.button if b.key in WELCOME_KEYS]
+
+
+def test_a_plain_first_visit_shows_the_welcome_card(app, con):
+    """A tester on the plain link did not see what Yupana is: the card says it, then offers the
+    tour and the Analyst."""
     app.run()
     assert not app.exception
-    assert any(tour.BANNER in h.proto.body for h in app.get("html"))
-    assert banner_buttons(app) == ["banner_tour", "banner_close"]
-    next(b for b in app.button if b.key == "banner_tour").click().run()
-    assert not app.exception and app.session_state["tour"] == 1
-    assert not banner_buttons(app)
-    click(app, "Skip tour")
-    assert not banner_buttons(app), "a tour once started: the banner does not come back"
+    card = next(h.proto.body for h in app.get("html") if tour.WHAT in h.proto.body)
+    day = text.day(con.execute("SELECT as_of()").fetchall()[0][0])
+    assert tour.WHAT == "Yupana is an AI analyst for purchasing and supplier data."
+    assert tour.WELCOME_LINE.replace("'", "&#x27;") in card
+    assert f"Demo company · synthetic SAP data · as of {day}" in card
+    assert welcome_buttons(app) == list(WELCOME_KEYS)
+    buttons = {b.key: b for b in app.button}
+    assert buttons["welcome_tour"].label == f"Take the {tour.SECONDS} second tour"
+    assert buttons["welcome_tour"].proto.type == "primary"
+    assert buttons["welcome_ask"].label == "Ask a question"
+    assert buttons["welcome_ask"].proto.type == "secondary"
+    assert buttons["welcome_hide"].label == "Hide"
 
 
-def test_the_banner_can_be_dismissed_for_the_session(app):
+def test_the_cards_tour_button_starts_the_tour_and_the_card_does_not_come_back(app):
     app.run()
-    next(b for b in app.button if b.key == "banner_close").click().run()
-    assert not app.exception and not banner_buttons(app)
+    next(b for b in app.button if b.key == "welcome_tour").click().run()
+    assert not app.exception and app.session_state["tour"] == 1
+    assert not welcome_buttons(app), "never while a tour runs"
+    click(app, "Skip tour")
+    assert not welcome_buttons(app)
+
+
+def test_ask_a_question_opens_the_analyst_on_its_question_chips(app):
+    app.run()
+    next(b for b in app.button if b.key == "welcome_ask").click().run()
+    assert not app.exception
+    assert app.session_state["yp_page_path"][0] == "analyst"
+    chips = app.get("button_group")
+    assert chips and chips[0].options[0] == tour.ASK
+    app.switch_page("views/data_health.py").run()
+    assert not welcome_buttons(app)
+
+
+def test_the_card_can_be_hidden_for_the_session(app):
+    app.run()
+    next(b for b in app.button if b.key == "welcome_hide").click().run()
+    assert not app.exception and not welcome_buttons(app)
     app.switch_page("views/spend.py").run()
     app.switch_page("views/data_health.py").run()
-    assert not banner_buttons(app)
+    assert not welcome_buttons(app)
 
 
-def test_a_link_with_tour_in_it_shows_no_banner(app):
+def test_the_card_shows_once_per_session(app):
+    """Seen and left behind: back on Data health later in the session, the page shows alone."""
+    app.run()
+    assert welcome_buttons(app)
+    app.switch_page("views/supply_risk.py").run()
+    assert not welcome_buttons(app), "on Data health only"
+    app.switch_page("views/data_health.py").run()
+    assert not app.exception and not welcome_buttons(app)
+
+
+def test_the_card_stays_while_the_visitor_uses_data_health(app):
+    app.run()
+    app.selectbox[0].select_index(1).run()  # a filter on the same page
+    assert not app.exception and welcome_buttons(app)
+
+
+def test_a_link_with_tour_in_it_shows_no_card(app):
     app.query_params["tour"] = "1"
     app.run()
+    assert not welcome_buttons(app)
     click(app, "Skip tour")
-    assert not banner_buttons(app)
-
-
-def test_the_banner_is_on_data_health_only(app):
-    app.run()
-    app.switch_page("views/supply_risk.py").run()
-    assert not banner_buttons(app)
+    assert not welcome_buttons(app)
+    assert not any(tour.WHAT in h.proto.body for h in app.get("html"))
 
 
 def test_the_saved_answer_shows_its_supplier_beside_the_order(app):

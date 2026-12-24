@@ -152,11 +152,9 @@ CSS = f"""
 /* On the tinted panels a caption at Streamlit's 60% opacity is short of 4.5:1; the secondary
    gray at full opacity is 4.7:1 */
 .st-key-what_if_panel [data-testid="stCaptionContainer"],
-.st-key-merge [data-testid="stCaptionContainer"],
-.st-key-yp_banner [data-testid="stCaptionContainer"] {{color: #6A6D70; opacity: 1}}
+.st-key-merge [data-testid="stCaptionContainer"] {{color: #6A6D70; opacity: 1}}
 .st-key-what_if_panel [data-testid="stCaptionContainer"] p,
-.st-key-merge [data-testid="stCaptionContainer"] p,
-.st-key-yp_banner [data-testid="stCaptionContainer"] p {{color: #6A6D70; opacity: 1}}
+.st-key-merge [data-testid="stCaptionContainer"] p {{color: #6A6D70; opacity: 1}}
 /* On a phone the tabs fill the width, so a table's floating toolbar (show, download, search)
    would cover the tab names: the table starts a toolbar lower there */
 @media (max-width: 640px) {{
@@ -177,11 +175,21 @@ CSS = f"""
 .yp-tour-head {{font-family: {HEADING}, sans-serif; font-size: 22px; line-height: 28px;
   font-weight: 600; color: {NIGHT}}}
 .yp-tour-body {{font-size: 15.5px; line-height: 23px; color: {NIGHT}; margin-top: 8px}}
-.st-key-yp_banner {{background: {INDIGO_50}; border: 1px solid {INDIGO_100}; border-radius: 10px;
-  padding: 2px 6px 2px 16px; animation: yp-fade-up var(--yp-small) var(--yp-ease-small) both}}
-.yp-banner-text {{font-size: 14px; color: {NIGHT}}}
-.st-key-banner_tour button p {{color: {INDIGO}; font-weight: 600; font-size: 14px}}
-.st-key-banner_close button p {{color: #6A6D70; font-size: 13px}}
+.st-key-yp_welcome {{background: {INDIGO_50}; border: 1px solid {INDIGO_100}; border-radius: 14px;
+  padding: 16px 20px; margin-bottom: 4px;
+  animation: yp-fade-up var(--yp-small) var(--yp-ease-small) both}}
+.yp-welcome-head {{font-family: {HEADING}, sans-serif; font-size: 21px; line-height: 27px;
+  font-weight: 600; color: {NIGHT}}}
+.yp-welcome-line {{font-size: 15px; line-height: 22px; color: {NIGHT}; margin-top: 6px}}
+.yp-welcome-small {{font-size: 13px; line-height: 18px; color: #6A6D70; margin-top: 6px}}
+.st-key-yp_welcome_top {{flex-wrap: nowrap}}  /* Hide stays at the top right, beside the words */
+.st-key-yp_welcome_top > .stElementContainer:first-child {{min-width: 0}}
+.st-key-welcome_hide button p {{color: #6A6D70; font-size: 13px}}
+@media (max-width: 640px) {{
+  .st-key-yp_welcome {{padding: 12px 14px}}
+  .yp-welcome-head {{font-size: 18px; line-height: 24px}}
+  .yp-welcome-line {{font-size: 14px; line-height: 20px}}
+}}
 .st-key-tour_start button {{border: 1.5px dashed {INDIGO_200}; background: transparent;
   color: {INDIGO}; padding-left: 8px; padding-right: 8px}}
 .st-key-tour_start button p {{white-space: nowrap; font-size: 13px; font-weight: 600}}
@@ -360,6 +368,15 @@ def as_of(day: str, then: str = "") -> str:
 def header(day: str, step: int = 0) -> str:
     """The line above a page's title: the step eyebrow (pages 1 to 3) and the data date."""
     return f'<div class="yp-head">{steps(step) if step else "<span></span>"}{as_of(day)}</div>'
+
+
+def welcome(headline: str, line: str, small: str) -> str:
+    """The first visit card on Data health: what Yupana is, one line on how, and the demo note."""
+    return (
+        f'<div class="yp-welcome-head">{e(headline)}</div>'
+        f'<div class="yp-welcome-line">{e(line)}</div>'
+        f'<div class="yp-welcome-small">{e(small)}</div>'
+    )
 
 
 def tour_text(headline: str, body: str) -> str:
