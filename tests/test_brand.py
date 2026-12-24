@@ -104,3 +104,21 @@ def test_kpi_cards_wrap_their_labels_and_shrink_their_values_instead_of_cutting_
     assert "font-size: min(2.25rem, 23cqi)" in css, "the value shrinks with its card, to 36px"
     assert "overflow-wrap: anywhere" in css.split(".yp-mono {")[1].split("}")[0]
     assert "flex-wrap: wrap" in css.split(".yp-card-top {")[1].split("}")[0], "chip under the name"
+
+
+def test_the_order_risk_sentence_agrees_with_the_suppliers_involved(one_world):
+    """Two reviewers read "All wait on Orisento" beside "Suppliers involved: 2": the page's line now
+    names the other supplier too, with how many orders need it."""
+    from ui import queries, sentences, text
+    from ui.queries import Filters
+
+    risk = queries.supply_risk(one_world.con, Filters())
+    assert len(risk["suppliers_involved"]) == 2
+    said, _ = sentences.supply_risk(risk, 30, 0.965)
+    assert said.endswith(
+        "All wait on Orisento, whose on time rate fell from 95% to 70%; 2 also need parts from "
+        "Arneses."
+    )
+    assert text.also_from([("Arneses Punta Brava", 1), ("Voltamere Cells", 3)]) == (
+        "; 1 also needs parts from Arneses, 3 from Voltamere"
+    )

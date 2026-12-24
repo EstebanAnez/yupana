@@ -48,6 +48,7 @@ class Answer:
     saved: str = ""  # the day the model wrote a saved answer, which was then run again
     spent: Spent | None = None  # time, model, tokens and cost of this answer's own calls
     names: dict[str, dict[str, str]] = field(default_factory=dict)  # code column: code -> name
+    counted: set[float] = field(default_factory=set)  # counts the lead says that no cell holds
 
 
 # -------------------------------------------------------------------- what the LLM reads
@@ -674,18 +675,24 @@ def _per(result: Answer, key: str) -> str:
     return ""
 
 
-def _main_supplier(result: Answer, vendors: list[str]) -> tuple[str, int]:
-    """The supplier named in the most rows, and in how many, when rows are not suppliers."""
+def _supplier_rows(result: Answer, vendors: list[str]) -> dict[str, int]:
+    """Each supplier named in the rows, and in how many, when rows are not suppliers."""
     columns = [c.name for c in result.plan.columns if c.unit == "text" and c.name in result.rows
                and _entity(c.name, c.label) == "supplier"]  # fmt: skip
     if not columns:
-        return "", 0
+        return {}
     # pandas 3 keeps a missing cell as NaN through astype(str), so it is emptied first
     cells = result.rows[columns].fillna("").astype(str).agg(" | ".join, axis=1).str.lower()
     found = {name: int(cells.str.contains(name.lower(), regex=False).sum()) for name in vendors}
     if not vendors:
         found = result.rows[columns[0]].astype(str).value_counts().to_dict()
-    if not found or max(found.values()) == 0:
+    return {name: k for name, k in found.items() if k}
+
+
+def _main_supplier(result: Answer, vendors: list[str]) -> tuple[str, int]:
+    """The supplier named in the most rows, and in how many, when rows are not suppliers."""
+    found = _supplier_rows(result, vendors)
+    if not found:
         return "", 0
     best = max(found, key=lambda name: found[name])  # the first of equals: the row order decides
     return text.short_name(best), found[best]
@@ -711,9 +718,10 @@ def _name_at(name: str, amount: str) -> str:
 def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
     """The first sentence, written by Python from the answer's own rows: how many, how much, who.
 
-    "5 at-risk orders next month: $11.9M value at risk, all waiting on Orisento."
+    "5 at-risk orders next month: $11.9M value at risk, all waiting on Orisento; 2 also need
+    parts from Arneses."
     """
-    plan, rows = result.plan, result.rows
+    plan, rows, vendors = result.plan, result.rows, list(vendors)
     if plan is None or rows.empty:
         return ""
     unit = shown_units(plan)
@@ -784,6 +792,12 @@ def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
         supplier = ""  # already named in this sentence: once is enough
     if supplier and k == len(rows):
         words += f", all {waiting} {supplier}"
+        if thing == "order" and vendors:  # the orders' other suppliers, as Supply risk counts
+            found = _supplier_rows(result, vendors)
+            others = [(name, n) for name, n in found.items() if text.short_name(name) != supplier]
+            others.sort(key=lambda other: -other[1])
+            words += text.also_from(others)
+            result.counted = {float(n) for _, n in others}
     elif supplier and k > len(rows) / 2:
         words += f", mostly {waiting} {supplier}"
     return words.rstrip(".") + "."
@@ -801,7 +815,7 @@ def _allowed(result: Answer) -> tuple[set, set]:
         values |= {float(v) * 100 for v in shown.dropna()}
     values |= {v * 100 for c, v in totals if c in points}
     plain |= grounding.digits(f"{result.question} {result.plan.period} {len(result.rows)}")
-    return values, plain
+    return values, plain | result.counted
 
 
 def grounded(result: Answer) -> bool:

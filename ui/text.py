@@ -125,6 +125,16 @@ def short_name(vendor: str) -> str:
     return vendor.split(" ")[0]
 
 
+def also_from(others: list[tuple[str, int]]) -> str:
+    """After "all wait on Orisento": "; 2 also need parts from Arneses", the orders' other
+    suppliers and how many orders need each, so the sentence agrees with "Suppliers involved: 2"."""
+    if not others:
+        return ""
+    (name, k), rest = others[0], others[1:]
+    words = f"; {k} also {'needs' if k == 1 else 'need'} parts from {short_name(name)}"
+    return words + "".join(f", {k} from {short_name(name)}" for name, k in rest)
+
+
 def short_product(name: str) -> str:
     """Kestrova Pallas SUV long range AWD -> Pallas SUV"""
     return " ".join(name.removeprefix("Kestrova ").split(" ")[:2])

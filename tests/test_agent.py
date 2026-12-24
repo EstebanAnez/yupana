@@ -919,7 +919,10 @@ def test_the_lead_says_how_many_how_much_and_who():
     both = "Orisento Sensing Co., Ltd., Arneses Punta Brava S.A. de C.V."
     result = _orders(["Orisento Sensing Co., Ltd.", both, "Orisento Sensing Co., Ltd."])
     lead = agent.lead(result, VENDORS)
-    assert lead == "3 at-risk orders next month: $6.27M value at risk, all waiting on Orisento."
+    assert lead == (
+        "3 at-risk orders next month: $6.27M value at risk, all waiting on Orisento; 1 also needs "
+        "parts from Arneses."
+    ), "a reviewer read all waiting on Orisento beside Suppliers involved: 2"
     result.explanation = lead
     assert agent.grounded(result), "every number in the lead is in the rows"
 

@@ -22,7 +22,10 @@ def test_the_demo_answer_keeps_its_lead_and_its_why(one_world):
     answer = agent.answer(screenshots.DEMO_QUESTION, one_world.con, screenshots.demo_model())
     assert answer.kind == "answer" and len(answer.rows) == 5
     lead = agent.lead(answer, agent.vendor_names(one_world.con))
-    assert lead == "5 at-risk orders next month: $11.9M value at risk, all waiting on Orisento."
+    assert lead == (
+        "5 at-risk orders next month: $11.9M value at risk, all waiting on Orisento; 2 also need "
+        "parts from Arneses."
+    )
     assert answer.explanation == f"{lead} {screenshots.DEMO_WHY}", "the filter refused the why"
 
 

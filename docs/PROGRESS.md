@@ -306,7 +306,7 @@ What I would change but did not, because of the freeze or because it would tune 
 | Sweep #7: the model's headline label "Most late supplier" sits over 30.0% | The label is the model's |
 | Reviewer A: after Finish, the Analyst's stepper still says "Step 3 of 4 · Explain", which reads as the tour | It is the demo flow's stepper; telling the two apart is new copy |
 | Reviewer A: hard savings $4.53M this year on the Analyst beside $4.57M over 12 months elsewhere | Both right for their window, each named; a note tying them is new copy |
-| Reviewers A and B: "All wait on Orisento" beside "Suppliers involved: 2" (Arneses is short on 2 of the 5 orders too) | The headline names who every order waits on; rewording it is copy |
+| ~~Reviewers A and B: "All wait on Orisento" beside "Suppliers involved: 2" (Arneses is short on 2 of the 5 orders too)~~ Fixed Dec 24: the Supply risk line and the Analyst's sentence add "; 2 also need parts from Arneses". Tour step 2 keeps "all waiting on Orisento", which is true: with the clause its sentence would pass the 20 word rule | The headline names who every order waits on |
 | Reviewer A: the "category FAST" chip shows the code | A display name per filter value is new code |
 | Reviewer B: the quality answer lists October alone while Arneses' chart shows October to December above its limit | The model's SQL keeps the worst month (LIMIT 1); the saved plan is the model's, and changing it would be tuning |
 | Reviewer B: the four check cards add up to $56.1M against $55.5M at stake | A line in two checks counts once, as the footnote says; a sum on screen is layout |

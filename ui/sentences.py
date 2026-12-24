@@ -61,6 +61,8 @@ def supply_risk(risk: dict, days: int, health: float) -> tuple[str, list[str]]:
     if len(row) and row["why"].iloc[0] == text.REASONS["late_supplier"]:
         before, now = row["on_time_before"].iloc[0], row["on_time_recent"].iloc[0]
         words += f", whose on time rate fell from {before:.0%} to {now:.0%}"
+    if waiting == len(orders):  # "Suppliers involved: 2" stands beside it: name the other too
+        words += text.also_from([(name, k) for name, k in counts.most_common() if name != main])
     return words + ".", sources
 
 
