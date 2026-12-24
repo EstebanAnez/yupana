@@ -181,3 +181,13 @@ def test_forgehacks_dates_and_the_links_home():
     assert "Built during ForgeHacks, Dec 20 to 27, 2026" in TEXT
     assert 'href="https://github.com/EstebanAnez/yupana"' in HTML
     assert "docs/PROGRESS.md" in HTML
+
+
+def test_the_first_plain_line_under_the_logo_says_what_the_welcome_card_says():
+    """A tester did not see what Yupana is: the landing page and the app's first visit card say
+    it in the same words."""
+    from ui import tour
+
+    lede = re.search(r'<p class="lede">([^<]+)</p>', HTML).group(1)
+    assert lede.startswith(tour.WHAT + " ")
+    assert HTML.index('class="lockup"') < HTML.index('class="lede"')
