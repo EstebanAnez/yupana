@@ -6,7 +6,8 @@
 It opens the app on its tour. If Community Cloud has put the app to sleep, it presses the wake up
 button and waits up to 3 minutes. Then it walks the 4 tour steps, pressing the tour card's Next
 while step 2's drawer is open and the drawer's own Finish at step 4. It checks that step 1 says
-what Yupana is, that step 3 shows a saved Analyst answer with its Verified badge, and that the
+what Yupana is, that step 3 shows a saved Analyst answer with its Verified badge, that step 4's
+"Open the real workbook" opens the view-only workbook in a new tab, and that the
 tour ends on the Analyst with "Your turn" above its chips. Then it loads the landing page with
 its links and pictures.
 It fails on a Streamlit exception, error text or a missing element. No model is called (the tour's
@@ -19,6 +20,9 @@ import sys
 from pathlib import Path
 
 from playwright.sync_api import Error, FrameLocator, Page, sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import settings  # noqa: E402  the public view-only link, no secret
 
 APP = "https://yupana.streamlit.app/?tour=1"
 SITE = "https://yupana-analyst.vercel.app"
@@ -120,6 +124,29 @@ def click_card(smoke: Smoke, frame: FrameLocator, label: str, where: str) -> boo
     return True
 
 
+def real_workbook(smoke: Smoke, frame: FrameLocator, where: str) -> None:
+    """Step 4 with no Google key: the card's "Open the real workbook" opens the view-only
+    workbook in a new tab, on the Sheet itself, not a sign-in page."""
+    link = frame.locator(".st-key-yp_tour").get_by_role("link", name="Open the real workbook")
+    try:
+        href = link.first.get_attribute("href", timeout=STEP)
+        with smoke.page.context.expect_page(timeout=STEP) as opened:
+            link.first.click(timeout=20_000)
+        tab = opened.value
+        tab.wait_for_load_state("load", timeout=STEP)
+    except Error:
+        smoke.fail(f"{where}: no working 'Open the real workbook' on the tour card")
+        return
+    landed = tab.url
+    tab.close()
+    if href != settings.SHEETS_VIEW_URL:
+        smoke.fail(f"{where}: 'Open the real workbook' links somewhere else")
+    elif not landed.startswith("https://docs.google.com/spreadsheets/d/"):
+        smoke.fail(f"{where}: the real workbook did not open signed out (landed off the Sheet)")
+    else:
+        smoke.ok(f"{where}: 'Open the real workbook' opens the view-only workbook in a new tab")
+
+
 def tour(smoke: Smoke) -> None:
     frame = app(smoke.page)
     if not expect(smoke, frame, "TOUR · 1 OF 4", "step 1, Check", timeout=WAKING):
@@ -147,6 +174,8 @@ def tour(smoke: Smoke) -> None:
                 smoke.ok(f"{where}: the gold Verified badge")
             except Error:
                 smoke.fail(f"{where}: the saved answer has no Verified badge")
+        if number == 4 and frame.get_by_role("dialog").count():  # no Google key: the brief
+            real_workbook(smoke, frame, where)
         no_errors(smoke, frame, where)
         smoke.shot(f"{number}_{where.split(', ')[1].lower().replace(' ', '_')}")
     if click(smoke, frame, "Finish tour", "the end"):

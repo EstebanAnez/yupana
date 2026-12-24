@@ -49,7 +49,7 @@ TOUR_OVER_DRAWER = f"""
     padding: 12px 16px}}
   {TOUR_LIFT} .stElementContainer:has(.yp-tour-head), {TOUR_LIFT} .stElementContainer:has(.yp-asof)
     {{display: none}}
-  body:has(.st-key-yp_tour) [data-testid="stDialog"] .st-key-yp_drawer {{padding-bottom: 140px}}
+  body:has(.st-key-yp_tour) [data-testid="stDialog"] .st-key-yp_drawer {{padding-bottom: 200px}}
 }}
 """
 

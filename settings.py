@@ -30,6 +30,16 @@ def get(name: str, default: str = "") -> str:
     return str(value).strip() or default.strip()
 
 
+# The workbook from the real Google run, shared view only. It is public, so it is not a secret:
+# the README and the landing page link it too. SHEETS_VIEW_URL in the environment can change it.
+SHEETS_VIEW_URL = "https://docs.google.com/spreadsheets/d/1pcqlPS4qgkyTPpqulTeF2psz5MkPAGhJRU0FW6Bz-s8/edit?usp=sharing"  # noqa: E501
+
+
+def view_url() -> str:
+    """The view-only link to the real workbook, offered where the app has no Google key."""
+    return get("SHEETS_VIEW_URL", SHEETS_VIEW_URL)
+
+
 def table(name: str) -> dict | None:
     """A whole table of Streamlit secrets, such as [gcp_service_account], or None."""
     value = _streamlit_secrets().get(name)

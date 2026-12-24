@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 import streamlit as st
 
+import settings
 from engine.config import param
 from sheets import client as sheets_client
 from sheets import export
@@ -110,8 +111,8 @@ def _hand_off(f: dict) -> str:
         )
     if f["lifnr"]:
         return (
-            f"No Google account here, so the hand-off is a brief: {f['brief_facts']} facts on "
-            f"{text.short_name(f['main'])}, each with its source."
+            f"The brief: {f['brief_facts']} facts on {text.short_name(f['main'])}, each with its "
+            "source, and the real workbook, view only."
         )
     return f"{f['tabs']} tabs on live formulas, as an .xlsx with the same formulas."
 
@@ -119,7 +120,10 @@ def _hand_off(f: dict) -> str:
 def _hand_off_head(f: dict) -> str:
     """The title says what step 4 hands off: the workbook, or, with no Google account, a brief."""
     if f["sheets_missing"] and f["lifnr"]:
-        return "Hand the work off in a brief where every number has its source."
+        return (
+            "Hand the work off: a brief where every number has its source, or the real Google "
+            "Sheets workbook."
+        )
     return "Hand the work off in a workbook that checks itself."
 
 
@@ -216,6 +220,13 @@ def under_answer() -> None:
     _next_bar(number, "answer")
 
 
+def _real_workbook(step: Step, f: dict, key: str) -> None:
+    """With no Google key, step 4 links the workbook from the real Google run, in a new tab."""
+    if step.name == "Hand off" and f["sheets_missing"]:
+        st.link_button("Open the real workbook", settings.view_url(), key=key,
+                       icon=":material/open_in_new:")  # fmt: skip
+
+
 def _next_bar(number: int, where: str) -> None:
     """The line "Tour · step 2 of 4" and the step's Next, where the visitor is looking."""
     f = facts()
@@ -226,6 +237,7 @@ def _next_bar(number: int, where: str) -> None:
         if step.name == "Hand off" and not f["sheets_missing"]:
             if st.button("Send to Sheets", key=f"tour_{where}_send", icon=":material/table_view:"):
                 sheets.send_workbook(data.connection())
+        _real_workbook(step, f, f"tour_{where}_workbook")
         if st.button(step.next_label, key=f"tour_{where}_next", type="primary",
                      icon=":material/arrow_forward:", icon_position="right"):  # fmt: skip
             if number == len(all_steps):
@@ -418,6 +430,7 @@ def card(page_title: str) -> None:
             if step.name == "Hand off" and not f["sheets_missing"]:
                 if st.button("Send to Sheets", key="tour_send", icon=":material/table_view:"):
                     sheets.send_workbook(data.connection())
+            _real_workbook(step, f, "tour_workbook")
             if st.button(step.next_label, key="tour_next", type="primary",
                          icon=":material/arrow_forward:", icon_position="right"):  # fmt: skip
                 if number == len(all_steps):

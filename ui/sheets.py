@@ -5,6 +5,7 @@ from collections.abc import Callable
 
 import streamlit as st
 
+import settings
 from data import gen
 from engine import db
 from sheets import client as sheets_client
@@ -50,6 +51,12 @@ def download(key: str) -> None:
                        on_click="ignore")  # fmt: skip
 
 
+def real_workbook(key: str) -> None:
+    """Beside the .xlsx when this app has no Google key: the workbook from the real Google run."""
+    st.link_button("Open the real workbook (view only)", settings.view_url(), key=key,
+                   icon=":material/open_in_new:")  # fmt: skip
+
+
 @st.cache_resource(show_spinner=False)
 def _created() -> dict:
     """The workbook made by this server when no SHEETS_SPREADSHEET_ID is set, so it is made once."""
@@ -76,7 +83,10 @@ def run(action: Callable, offer_xlsx: bool = False):
         st.info(NO_GOOGLE[offer_xlsx] if not sheets_client.has_key() else str(missing),
                 icon=":material/cloud_off:")  # fmt: skip
         if offer_xlsx:
-            download("xlsx_not_set_up")
+            with st.container(horizontal=True):
+                download("xlsx_not_set_up")
+                if not sheets_client.has_key():
+                    real_workbook("real_workbook_not_set_up")
         return None
     found = sheets_client.settings()
     made = _created()

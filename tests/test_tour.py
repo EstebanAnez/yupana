@@ -1,10 +1,12 @@
 """The 60 second tour: its sentences quote the engine, and it runs end to end with no API key."""
 
 import re
+from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
+import settings
 from ai import llm
 from data import gen
 from sheets import client as sheets_client
@@ -486,3 +488,47 @@ def test_arriving_at_step_3_shows_the_top_once_per_arrival(app, via):
     click(app, "Skip tour")
     app.switch_page("views/analyst.py").run()
     assert not top_scripts(app), "the chat off the tour keeps its own scroll"
+
+
+def real_workbook_links(app) -> list[tuple[str, str]]:
+    return [(b.proto.label, b.proto.url) for b in app.get("link_button")
+            if "real workbook" in b.proto.label]  # fmt: skip
+
+
+def test_without_a_google_key_step_4_offers_the_real_workbook(app):
+    """The live demo has no Google key: step 4 is the brief, or the workbook from the real run."""
+    app.query_params["tour"] = "1"
+    app.run()
+    for label in ("Next: what breaks", "Next: ask why", "Next: hand off"):
+        click(app, label)
+    step = tour.steps(tour.facts())[-1]
+    assert step.headline == (
+        "Hand the work off: a brief where every number has its source, or the real Google Sheets "
+        "workbook."
+    )
+    cards = " ".join(h.proto.body for h in app.get("html"))
+    assert "No Google account" not in cards and "No Google account" not in step.body
+    link = ("Open the real workbook", settings.SHEETS_VIEW_URL)
+    assert real_workbook_links(app) == [link, link], "on the card and in the brief's drawer"
+    keys = [b.proto.id for b in app.get("link_button") if "real workbook" in b.proto.label]
+    assert all("tour_workbook" in k or "tour_drawer_workbook" in k for k in keys)
+
+
+def test_with_a_google_key_step_4_stays_as_it_was(app, monkeypatch):
+    monkeypatch.setattr(sheets_client, "missing", lambda: "")
+    app.query_params["tour"] = "1"
+    app.run()
+    for label in ("Next: what breaks", "Next: ask why", "Next: hand off"):
+        click(app, label)
+    assert not real_workbook_links(app)
+    assert (
+        tour.steps(tour.facts())[-1].headline
+        == "Hand the work off in a workbook that checks itself."
+    )
+
+
+def test_the_real_workbook_link_in_settings_is_the_readme_s():
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    assert f"**[See the real workbook, view only]({settings.SHEETS_VIEW_URL})**" in readme
+    assert settings.SHEETS_VIEW_URL.startswith("https://docs.google.com/spreadsheets/d/")
+    assert settings.view_url() == settings.SHEETS_VIEW_URL, "tests set SHEETS_VIEW_URL empty"

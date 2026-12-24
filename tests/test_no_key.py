@@ -102,5 +102,9 @@ def test_without_a_key_or_sheets_the_workbook_downloads_as_xlsx(app):
     next(b for b in app.button if b.label == "Send fix list to Sheets").click().run()
     assert not app.exception
     assert "Download .xlsx" in [b.label for b in app.get("download_button")]
+    real = [b.proto for b in app.get("link_button") if "real workbook" in b.proto.label]
+    assert [(b.label, b.url) for b in real] == [
+        ("Open the real workbook (view only)", settings.SHEETS_VIEW_URL)
+    ], "beside the download: the workbook from the real Google run"
     workbook = sheets._xlsx_for(-1)  # what the button builds when clicked
     assert workbook[:2] == b"PK" and len(workbook) > 10_000

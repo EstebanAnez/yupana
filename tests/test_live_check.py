@@ -58,3 +58,10 @@ def test_it_checks_the_tour_ends_on_the_analyst_with_your_turn():
 FACTS = {"checks": 4, "review": 0, "lines": 1, "rank": None, "orders": 0, "in_horizon": 0,
          "value": 0.0, "first_order": "", "main": "", "waiting": 0, "lifnr": "", "brief_facts": 0,
          "days": 30, "tabs": 11, "sheets_missing": ""}  # fmt: skip
+
+
+def test_it_opens_the_real_workbook_from_step_4():
+    code = SMOKE.read_text(encoding="utf-8")
+    assert 'get_by_role("link", name="Open the real workbook")' in code
+    assert "expect_page" in code and "href != settings.SHEETS_VIEW_URL" in code
+    assert 'landed.startswith("https://docs.google.com/spreadsheets/d/")' in code
