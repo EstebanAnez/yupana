@@ -124,7 +124,7 @@ def tour(smoke: Smoke) -> None:
     if not expect(smoke, frame, "TOUR · 1 OF 4", "step 1, Check", timeout=WAKING):
         smoke.shot("1_check")
         return
-    for text in ("Data health", "Health score", "The data is"):
+    for text in ("Four steps, about 60 seconds", "Data health", "Health score", "The data is"):
         expect(smoke, frame, text, "step 1, Check")
     no_errors(smoke, frame, "step 1")
     smoke.shot("1_check")

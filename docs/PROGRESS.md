@@ -5,6 +5,7 @@
 A supply chain professional opened the plain link and did not fully understand what Yupana is; she loved the Analyst chat. Four fixes to how a first-time visitor learns what it is and reaches the chat. No new pages, no change to numbers, the engine or the Analyst's logic.
 
 - **1. Welcome card.** The slim banner on Data health is now a card in the same spot: "Yupana is an AI analyst for purchasing and supplier data.", one line on how it works, "Demo company · synthetic SAP data · as of Dec 20, 2026", the primary "Take the 60 second tour", the secondary "Ask a question" (the Analyst, its question chips in view) and a quiet Hide. Once per session, only on a first link without `?tour=`, never during a tour. In Chromium it is 188 px of 800 at 1280 (23%), 166 of 900 at 1440, and it wraps to two button rows at 390 px, with nothing cut off and no sideways scroll. The README's Data health picture is retaken.
+- **2. Tour step 1 says what Yupana is.** One line above step 1's headline, on that step only: "Yupana is an AI analyst for purchasing and supplier data. Four steps, about 60 seconds." A tour from `?tour=1` skips the welcome card. One line at 1280 and 1440 px, two at 390. The README's step 1 picture, the tour GIF, the landing page's copy of it and its still are retaken; the live check looks for the line.
 
 ## After the batch, Dec 23: the fixes Esteban asked for
 

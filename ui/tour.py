@@ -28,6 +28,7 @@ class Step:
     headline: str
     body: str
     next_label: str
+    intro: str = ""  # a line above the headline: step 1 says what Yupana is
 
 
 def facts() -> dict:
@@ -128,7 +129,8 @@ def steps(f: dict) -> list[Step]:
         hand_off_page = ("Suppliers", "views/suppliers.py")
     return [
         Step("Check", "Data health", "views/data_health.py",
-             "Before any answer, Yupana checks the raw SAP data.", _check(f), "Next: what breaks"),
+             "Before any answer, Yupana checks the raw SAP data.", _check(f), "Next: what breaks",
+             f"{WHAT} Four steps, about {SECONDS} seconds."),
         Step("Find", "Supply risk", "views/supply_risk.py",
              "Then it finds what breaks next month.", _find(f), "Next: ask why"),
         Step("Explain", "Analyst", "views/analyst.py",
@@ -333,7 +335,7 @@ def card(page_title: str) -> None:
             if st.button("Skip tour", key="tour_skip", type="tertiary"):
                 end()
                 st.rerun()
-        st.html(brand.tour_text(step.headline, step.body))
+        st.html(brand.tour_text(step.headline, step.body, step.intro))
         with st.container(horizontal=True, vertical_alignment="center"):
             day = text.day(data.load(queries.health_card)["as_of"])
             st.html(brand.as_of(day, f"about {SECONDS} seconds in total"), width="stretch")

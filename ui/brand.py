@@ -172,6 +172,8 @@ CSS = f"""
   padding: 18px 22px; max-width: 640px; box-shadow: 0 12px 32px rgba(23, 21, 58, .16);
   margin-bottom: 8px; animation: yp-fade-up var(--yp-large) var(--yp-ease-large) both}}
 {TOUR_OVER_DRAWER}
+.yp-tour-intro {{font-size: 13.5px; line-height: 19px; color: {INDIGO}; font-weight: 600;
+  margin-bottom: 6px}}
 .yp-tour-head {{font-family: {HEADING}, sans-serif; font-size: 22px; line-height: 28px;
   font-weight: 600; color: {NIGHT}}}
 .yp-tour-body {{font-size: 15.5px; line-height: 23px; color: {NIGHT}; margin-top: 8px}}
@@ -379,9 +381,14 @@ def welcome(headline: str, line: str, small: str) -> str:
     )
 
 
-def tour_text(headline: str, body: str) -> str:
-    """The tour card's headline and its sentence with the engine's numbers."""
-    return f'<div class="yp-tour-head">{e(headline)}</div><div class="yp-tour-body">{e(body)}</div>'
+def tour_text(headline: str, body: str, intro: str = "") -> str:
+    """The tour card's headline and its sentence with the engine's numbers, and on step 1 a
+    line above them that says what Yupana is."""
+    above = f'<div class="yp-tour-intro">{e(intro)}</div>' if intro else ""
+    return (
+        f'{above}<div class="yp-tour-head">{e(headline)}</div>'
+        f'<div class="yp-tour-body">{e(body)}</div>'
+    )
 
 
 def counters(

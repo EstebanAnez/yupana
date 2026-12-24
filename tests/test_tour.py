@@ -369,10 +369,29 @@ def test_every_tour_card_says_the_date_of_the_data(app, con):
     app.query_params["tour"] = "1"
     app.run()
     day = text.day(con.execute("SELECT as_of()").fetchall()[0][0])
-    seconds = f"about {tour.SECONDS} seconds"
+    seconds = f"about {tour.SECONDS} seconds in total"
     for label in ["Next: what breaks", "Next: ask why", "Next: hand off", None]:
         card = [h.proto.body for h in app.get("html") if seconds in h.proto.body]
         assert len(card) == 1 and f"Data as of <b>{day}</b> · synthetic" in card[0]
+        if label:
+            click(app, label)
+
+
+def test_only_step_1_says_what_yupana_is_above_its_headline(app):
+    """The tour also starts from ?tour=1, past the welcome card, so step 1 says what Yupana is."""
+    line = "Yupana is an AI analyst for purchasing and supplier data. Four steps, about 60 seconds."
+    app.query_params["tour"] = "1"
+    app.run()
+    seconds = f"about {tour.SECONDS} seconds in total"
+    for number, label in enumerate(["Next: what breaks", "Next: ask why", "Next: hand off", None]):
+        cards = [h.proto.body for h in app.get("html") if 'class="yp-tour-head"' in h.proto.body]
+        assert len(cards) == 1, number
+        if number == 0:
+            assert cards[0].startswith(f'<div class="yp-tour-intro">{line}</div>')
+            assert "Before any answer, Yupana checks the raw SAP data." in cards[0]
+        else:
+            assert "yp-tour-intro" not in cards[0] and line not in cards[0]
+        assert any(seconds in h.proto.body for h in app.get("html"))
         if label:
             click(app, label)
 
