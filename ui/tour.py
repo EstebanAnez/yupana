@@ -70,6 +70,12 @@ def facts_from(health: dict, risk: dict, brief_facts) -> dict:
 
 def _check(f: dict) -> str:
     rank = f["rank"]
+    if f["review"] and len(rank) == 2 and rank["golden_LIFNR"].nunique() == 1:
+        merged = rank.iloc[0]  # one supplier, two records: what a buyer sees first
+        return (
+            "One supplier is entered twice, so its spend looks split in two. Merged, it's your "
+            f"#{int(merged['rank_after'])} supplier, with {text.money3(merged['spend_after'])}."
+        )
     if f["review"] and not rank.empty:
         before = " and ".join(f"#{r}" for r in rank["rank_before"])
         return (
@@ -94,12 +100,17 @@ def _find(f: dict) -> str:
     )
 
 
+def _drawer_note(f: dict) -> str:
+    """Step 2 opens the first order at risk in the drawer: say what it shows."""
+    return " On the right: one order, and exactly why it's short." if f["first_order"] else ""
+
+
 def _explain(f: dict) -> str:
     """No numbers here on purpose: the card shows before the answer is checked, so it says how
-    the check works, not that it passed."""
+    the check works, not that it passed. Words for a supply chain person: no SQL, no Python."""
     return (
-        "The saved answer reruns its SQL here; Python recomputes each number, and only a match "
-        "shows Verified."
+        "The AI only plans the query. The numbers come from the data, and the gold Verified "
+        "badge appears only when they match the risk page."
     )
 
 
@@ -136,9 +147,9 @@ def steps(f: dict) -> list[Step]:
              "Before any answer, Yupana checks the raw SAP data.", _check(f), "Next: what breaks",
              f"{WHAT} Four steps, about {SECONDS} seconds."),
         Step("Find", "Supply risk", "views/supply_risk.py",
-             "Then it finds what breaks next month.", _find(f), "Next: ask why"),
+             "Then it finds what breaks next month.", _find(f) + _drawer_note(f), "Next: ask why"),
         Step("Explain", "Analyst", "views/analyst.py",
-             "Ask why in plain English, and Python checks every number.", _explain(f),
+             "Ask why in plain English, and every number is checked.", _explain(f),
              "Next: hand off"),
         Step("Hand off", *hand_off_page, _hand_off_head(f), _hand_off(f), "Finish tour"),
     ]  # fmt: skip

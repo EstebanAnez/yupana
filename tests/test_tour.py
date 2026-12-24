@@ -41,13 +41,20 @@ def test_four_steps_in_the_demo_order(con, monkeypatch):
 def test_the_sentences_quote_the_engine(con, monkeypatch):
     found, health, risk = facts(con, monkeypatch)
     check, find, explain, hand_off = (s.body for s in tour.steps(found))
-    review = sum(c["count"] > 0 for c in health["checks"].values())
-    assert check.startswith(f"{review} of {len(health['checks'])} checks need review")
-    assert f"to #{health['rank']['rank_after'].iloc[0]}." in check
+    merged = health["rank"].iloc[0]
+    assert check == (
+        "One supplier is entered twice, so its spend looks split in two. Merged, it's your "
+        f"#{merged['rank_after']} supplier, with {text.money3(merged['spend_after'])}."
+    )
+    assert "#4 supplier, with $45.0M." in check  # the numbers of the README, Dec 20, 2026
     orders, value = len(risk["orders"]), text.money3(risk["value_at_risk"])
     assert find.startswith(f"{orders} of {risk['orders_in_horizon']} orders")
     assert value in find and "Orisento" in find
-    assert "only a match shows Verified" in explain and "$" not in explain
+    assert find.endswith(". On the right: one order, and exactly why it's short.")
+    assert explain == (
+        "The AI only plans the query. The numbers come from the data, and the gold Verified "
+        "badge appears only when they match the risk page."
+    )
     assert hand_off.startswith(f"{len(export.ORDER)} tabs on live formulas")
 
 
@@ -62,11 +69,23 @@ def test_without_sheets_the_hand_off_is_the_main_suppliers_brief(con, monkeypatc
 
 @pytest.mark.parametrize("missing", ["", NOT_SET_UP])
 def test_the_copy_follows_the_voice_rules(con, monkeypatch, missing):
+    """A headline is one sentence; a body at most two (step 1 and step 3 explain in two, Dec 23);
+    every sentence under 20 words, none shouting."""
     for step in tour.steps(facts(con, monkeypatch, missing)[0]):
-        for words in (step.headline, step.body):
-            assert len(words.split()) < 20, words
+        for words, most in ((step.headline, 1), (step.body, 2)):
+            said = re.split(r"(?<=[.?]) (?=[A-Z])", words)
+            assert len(said) <= most, f"{most} sentence(s) at most: {words}"
+            assert all(len(sentence.split()) < 20 for sentence in said), words
             assert "!" not in words
-            assert len(re.findall(r"[.?] [A-Z]", words)) == 0, f"one sentence: {words}"
+
+
+@pytest.mark.parametrize("missing", ["", NOT_SET_UP])
+def test_the_tour_says_no_sql_or_python(con, monkeypatch, missing):
+    """For a supply chain person, not an engineer. The Analyst page keeps its SQL tab."""
+    for step in tour.steps(facts(con, monkeypatch, missing)[0]):
+        for words in (step.headline, step.body, step.intro, step.next_label):
+            assert not re.search(r"\b(SQL|Python)\b", words, re.IGNORECASE), words
+    assert not re.search(r"\b(SQL|Python)\b", tour.TURN + tour.WHAT + tour.WELCOME_LINE)
 
 
 # -------------------------------------------------------------------- the real app
