@@ -1,5 +1,11 @@
 # Progress
 
+## After the batch, Dec 23 night: fixes from a first-time walkthrough of production
+
+Esteban walked the live app as a first-time visitor at 1440 and 375 px after a tester said she didn't understand what Yupana is. Seven fixes, nothing else: no new pages, no change to the engine, metrics or the Analyst's planning.
+
+- **2. A supplier named once.** A live answer said "10 suppliers in the last 12 months, starting with Orisento at Orisento Sensing Co., Ltd.": the headline's value was the supplier's full name, after its short name. The engine's sentence now says the name once in every shape (`agent._name_at`), drops a closing "all from X" when X is already named, and lists each record once. tests/test_names_once.py runs every sentence that names a supplier (the engine's sentence in each of its shapes, the page sentences, the tour's and the order drawer's) over all 59 names in the raw vendor master, and every saved run replayed on today's code: on the old code 177 template sentences failed. Every saved run was replayed before and after: the six demo answers keep their numbers and words; 7 eval answers changed only their doubled sentence.
+
 ## After the batch, Dec 23: first-time visitors, from a real tester
 
 A supply chain professional opened the plain link and did not fully understand what Yupana is; she loved the Analyst chat. Four fixes to how a first-time visitor learns what it is and reaches the chat. No new pages, no change to numbers, the engine or the Analyst's logic.

@@ -672,6 +672,23 @@ def _main_supplier(result: Answer, vendors: list[str]) -> tuple[str, int]:
     return text.short_name(best), found[best]
 
 
+def _names_in(name: str, words: str) -> bool:
+    """Is `name`, or the first word of it, already a word of `words`?"""
+    first = name.split(" ")[0]
+    return bool(first) and re.search(rf"\b{re.escape(first)}\b", words, re.IGNORECASE) is not None
+
+
+def _name_at(name: str, amount: str) -> str:
+    """ "Mateus Quillfeather at $2.19M", but a supplier once: when the headline's value is itself
+    a name ("Worst quality supplier", "Top supplier"), the value is the full name and is said
+    alone, never "Orisento at Orisento Sensing Co., Ltd."."""
+    if not name:
+        return amount
+    if _names_in(name, amount) or _names_in(amount, name):
+        return amount
+    return f"{name} at {amount}"
+
+
 def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
     """The first sentence, written by Python from the answer's own rows: how many, how much, who.
 
@@ -716,8 +733,7 @@ def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
         if value:
             title = value.label.strip()
             amount = _amount(headline_value(value, rows), unit.get(value.column, "number"))
-            # A headline that is itself the name ("Worst quality supplier") is said once
-            said = f"{name} at {amount}" if name and name.lower() not in amount.lower() else amount
+            said = _name_at(name, amount)
             sentence = f"{title[:1].upper()}{title[1:]}{_period(plan.period, title)}: {said}"
             return sentence.rstrip(".") + "."  # "S.A. de C.V." ends the sentence with one period
         return f"{subject}{period}{': ' + name if name else ''}".rstrip(".") + "."
@@ -728,15 +744,18 @@ def lead(result: Answer, vendors: Iterable[str] = ()) -> str:
         words += _lower(value.label.strip())
     elif value and names.iloc[0] and rows[value.column].nunique() > 1:  # 9 in every row ranks none
         amount = _amount(headline_value(value, rows), unit.get(value.column, "number"))
-        words += f", {_rank_word(rows[value.column])} {names.iloc[0]} at {amount}"
+        words += f", {_rank_word(rows[value.column])} {_name_at(names.iloc[0], amount)}"
     elif n <= 3 and n == len(rows) and names.iloc[0]:  # one row per thing counted: name them
         listed = [name for name in names if name]
+        full = list(dict.fromkeys(name for name in _row_names(result, short=False) if name))
         if len({name.lower() for name in listed}) < len(listed):  # two short names alike: say all
-            listed = [name for name in _row_names(result, short=False) if name]
+            listed = full  # each record once, never one name three times
         words += ": " + (" and ".join(listed) if len(listed) < 3
                          else f"{', '.join(listed[:-1])} and {listed[-1]}")  # fmt: skip
     supplier, k = _main_supplier(result, list(vendors)) if thing != "supplier" else ("", 0)
     waiting = "waiting on" if thing == "order" else "from"
+    if supplier and _names_in(supplier, words):
+        supplier = ""  # already named in this sentence: once is enough
     if supplier and k == len(rows):
         words += f", all {waiting} {supplier}"
     elif supplier and k > len(rows) / 2:
