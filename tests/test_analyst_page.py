@@ -13,7 +13,7 @@ from ai.llm import FakeLLM
 from ai.plan import Explanation
 from ai.saved import QUESTIONS as SUGGESTED
 from data import gen
-from engine import risk
+from engine import risk, scores
 from eval import reference
 from tests.conftest import DATES
 from ui import limits, text
@@ -399,8 +399,6 @@ def test_numbers_checked_needs_the_check_to_pass_again_now(app, model, monkeypat
 
 
 def test_the_plain_brief_and_its_rows_keep_their_sources(one_world):
-    import json
-
     from ai import brief
     from ui import drawers
 
@@ -479,6 +477,16 @@ def test_a_provider_failure_is_one_calm_line_and_the_rest_of_the_app_works(
     for page in ("views/supply_risk.py", "views/data_health.py"):
         app.switch_page(page).run()
         assert not app.exception and app.metric, page
+
+
+def test_an_answer_says_what_the_score_is_out_of(app, one_world):
+    """The negotiation priority score is 0 to 100: the headline card reads "74.6 of 100" and the
+    table's header says "(0 to 100)", with the definition as its help."""
+    ask(app, "Which suppliers should we renegotiate first?")
+    top = scores.negotiation_priority(one_world.con).iloc[0]["score"]
+    assert ("Score", f"{top:.1f} of 100") in [(m.label, m.value) for m in app.metric]
+    header = json.loads(app.dataframe[0].proto.columns)["negotiation_priority"]
+    assert header["label"] == "Score (0 to 100)" and header["help"].startswith("0 to 100 score")
 
 
 def test_a_column_with_one_value_in_every_row_is_said_once_above_the_table(app):

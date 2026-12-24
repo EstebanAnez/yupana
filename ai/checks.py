@@ -608,6 +608,7 @@ def after_running(plan: Plan, checked: guard.Checked, rows: pd.DataFrame) -> Non
         if units(plan)[name] == "percent" and numeric and rows[name].abs().max() > 20:
             raise Problem(f"Return {name} as a share (0.25), not as a percentage (25).")
     plan._points = point_changes(plan, checked)
+    plan._out_of_100 = out_of_100(plan, checked)
 
 
 # Shares of lines, from 0 to 1, in the ready made tables (engine/metric_tables.py), and the one
@@ -628,6 +629,34 @@ def point_changes(plan: Plan, checked: guard.Checked) -> set[str]:
         percents = [column.name for column in plan.columns if column.unit == "percent"]
         return {name for name in percents if _rate_change(name, checked, lineage)}
     except Exception:  # a query the tracer cannot follow keeps its percents
+        return set()
+
+
+def scores_out_of_100() -> set[str]:
+    """The metrics data/metrics.yaml defines as a score from 0 to 100: negotiation_priority."""
+    return {
+        name for name, entry in definitions()["metrics"].items()
+        if str(entry.get("unit", "")).endswith("0 to 100")
+    }  # fmt: skip
+
+
+def out_of_100(plan: Plan, checked: guard.Checked) -> set[str]:
+    """Number columns that hold such a score as it is, or its highest, lowest or average, so they
+    can say their scale: "74.6 of 100". A sum or a difference of scores is no longer one."""
+    scores = scores_out_of_100()
+    try:
+        lineage = Lineage(checked.tree)
+        found = set()
+        for column in [c for c in plan.columns if c.unit in ("points", "number")]:
+            fields = {field for _, field in lineage.output(column.name)}
+            made = _made_by(checked, column.name)
+            node = made.this if isinstance(made, exp.Alias) else made
+            while isinstance(node, (exp.Paren, exp.Round, exp.Cast, exp.Max, exp.Min, exp.Avg)):
+                node = node.this
+            if fields and fields <= scores and isinstance(node, exp.Column):
+                found.add(column.name)
+        return found
+    except Exception:  # a query the tracer cannot follow shows its numbers as they are
         return set()
 
 

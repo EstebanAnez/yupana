@@ -76,6 +76,32 @@ def test_point_changes_are_found_from_the_query(sql, columns, points):
     assert checks.point_changes(_plan(sql, columns), guard.check(sql)) == points
 
 
+@pytest.mark.parametrize(
+    "sql, columns, scores",
+    [
+        ("SELECT vendor_name, negotiation_priority FROM vendor_facts",
+         [("vendor_name", "text"), ("negotiation_priority", "points")], {"negotiation_priority"}),
+        ("SELECT vendor_name, round(negotiation_priority, 1) AS score FROM vendor_facts",
+         [("vendor_name", "text"), ("score", "number")], {"score"}),
+        ("SELECT max(negotiation_priority) AS top FROM vendor_facts", [("top", "points")],
+         {"top"}),
+        ("SELECT sum(negotiation_priority) AS total FROM vendor_facts", [("total", "points")],
+         set()),
+        ("SELECT vendor_name, negotiation_rank FROM vendor_facts",
+         [("vendor_name", "text"), ("negotiation_rank", "count")], set()),
+    ],
+)  # fmt: skip
+def test_a_0_to_100_score_is_found_from_the_query(sql, columns, scores):
+    """negotiation_priority is 0 to 100 in data/metrics.yaml, so it says so: "74.6 of 100". Its
+    sum is no score, and a rank is not one."""
+    assert checks.scores_out_of_100() == {"negotiation_priority"}
+    assert checks.out_of_100(_plan(sql, columns), guard.check(sql)) == scores
+
+
+def test_a_score_says_what_it_is_out_of():
+    assert agent.show(74.649, "of 100") == "74.6 of 100"
+
+
 def test_the_saved_drop_answer_says_points_and_keeps_its_value(one_world, entries):
     result = saved.replay(entries[DROP], one_world.con)
     assert result.headlines == [("Largest drop", "−25 pts")]

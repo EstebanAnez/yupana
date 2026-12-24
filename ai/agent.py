@@ -374,6 +374,8 @@ def show(value, unit: str) -> str:
         return text.percent(value)
     if unit == "pts":
         return text.points(value)
+    if unit == "of 100":  # a 0 to 100 score says its scale
+        return f"{value:,.1f} of 100"
     if unit in ("ppm", "count"):
         return f"{value:,.0f}"
     return f"{value:,.1f}{' days' if unit == 'days' else ''}"
@@ -413,8 +415,10 @@ def point_changes(plan: Plan | None) -> set[str]:
 
 
 def shown_units(plan: Plan) -> dict[str, str]:
-    """Each column's unit as shown: a change between two rates reads in points (pts)."""
-    return units(plan) | {name: "pts" for name in point_changes(plan)}
+    """Each column's unit as shown: a change between two rates reads in points (pts), a 0 to 100
+    score with its scale ("of 100")."""
+    scores = {name: "of 100" for name in plan._out_of_100}
+    return units(plan) | scores | {name: "pts" for name in point_changes(plan)}
 
 
 def suppliers_counted(con, plan: Plan, rows: pd.DataFrame) -> dict[str, tuple[int, str]]:

@@ -22,6 +22,7 @@ LETTER, CODE_LETTER, HEADER_LETTER, PADDING = 6.2, 7.4, 6, 22
 REASONS = {*text.REASONS, ""}
 CHIPS_WIDTH = 440  # four reasons side by side, the most a row has
 OPEN_WIDTH = 50  # the Open button column
+SCORE_HELP = parts.definition("negotiation_priority")
 # Short headers for the columns answers use most, so a table fits the card without scrolling.
 SHORT = {"AUFNR": "Order", "GSTRP": "Starts", "short_components": "Component",
          "suppliers": "Supplier", "product": "Product"}  # fmt: skip
@@ -212,6 +213,10 @@ def _rows(answer: agent.Answer, key: str) -> None:
     known = {column.name: column for column in answer.plan.columns}
     units = {name: column.unit for name, column in known.items()}
     (shown, labels), config = _frame(answer), {}
+    scores = answer.plan._out_of_100  # a 0 to 100 score says its scale in its header
+    labels |= {
+        n: f"{labels[n]} (0 to 100)" for n in scores if n in labels and "100" not in labels[n]
+    }
     targets = _targets(answer.rows)
     room = TABLE_WIDTH - (OPEN_WIDTH if targets else 0)
     once = _same_everywhere(shown)
@@ -243,8 +248,9 @@ def _rows(answer: agent.Answer, key: str) -> None:
         elif unit == "percent":
             shown[name] = shown[name] * 100
         config[name] = parts.column(
-            unit, labels[name], width=widths.get(name), help=text.SAP_FIELDS.get(name)
-        )
+            unit, labels[name], width=widths.get(name),
+            help=SCORE_HELP if name in scores else text.SAP_FIELDS.get(name),
+        )  # fmt: skip
     totals = [
         f"{labels.get(h.column, h.label)} "
         f"{agent.show(agent.headline_value(h, answer.rows), units[h.column])}"

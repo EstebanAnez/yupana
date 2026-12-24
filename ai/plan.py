@@ -53,6 +53,9 @@ class Plan(BaseModel):
     # supplier codes that holds a supplier entered twice: how many suppliers, and "twice" or "more
     # than once" when every counted code is such a record (agent.suppliers_counted).
     _points: set[str] = PrivateAttr(default_factory=set)
+    # Set by Python too: columns that are a 0 to 100 score as data/metrics.yaml defines one, so
+    # they read "74.6 of 100" (checks.out_of_100).
+    _out_of_100: set[str] = PrivateAttr(default_factory=set)
     _suppliers: dict[str, tuple[int, str]] = PrivateAttr(default_factory=dict)
 
 

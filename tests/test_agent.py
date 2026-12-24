@@ -1265,7 +1265,8 @@ def test_a_list_sorted_by_the_rank_of_the_measure_names_its_first_row(con):
     )  # fmt: skip
     result = agent.answer("Which suppliers should we renegotiate first?", con, scripted(made))
     assert result.rows["score"].iloc[0] == result.rows["score"].max()
-    assert result.headlines == [("Highest score", agent.show(result.rows["score"].max(), "points"))]
+    top = result.rows["score"].max()
+    assert result.headlines == [("Highest score", f"{top:.1f} of 100")], "a score says its scale"
 
 
 def test_a_number_from_a_list_sorted_by_another_number_is_not_the_top(con):

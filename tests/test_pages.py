@@ -1,5 +1,7 @@
 """Smoke tests: every page's data functions, then the real app with Streamlit's test runner."""
 
+import json
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -406,6 +408,17 @@ def test_a_link_brings_the_weights_along(app):
     show(app, "suppliers")
     assert app.slider(key="weight_annual_spend").value == 100
     assert any("own weights" in c.value for c in app.caption)
+
+
+def test_the_suppliers_page_says_what_the_score_is_out_of(app, con):
+    """The score is 0 to 100 (data/metrics.yaml): the card reads "74.6 of 100", not "74.6
+    points", and the table's header says the scale."""
+    show(app, "suppliers")
+    top = scores.negotiation_priority(con).iloc[0]
+    notes = " ".join(h.proto.body for h in app.get("html") if "yp-kpi-note" in h.proto.body)
+    assert f"{top['score']:.1f} of 100" in notes and " points" not in notes
+    table = json.loads(app.dataframe[0].proto.columns)
+    assert table["score"]["label"] == "Priority score (0 to 100)"
 
 
 def test_the_priority_tab_explains_the_score(app, con):

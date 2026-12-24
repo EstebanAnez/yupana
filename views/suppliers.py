@@ -58,7 +58,7 @@ def _kpis(result: dict) -> None:
     points = ""
     if first is not None:
         parts_of = [c for c in ranked.columns if c.startswith("points_")]
-        points = " + ".join(f"{first[c]:.1f}" for c in parts_of) + f" = {first['score']:.1f} points"
+        points = " + ".join(f"{first[c]:.1f}" for c in parts_of) + f" = {first['score']:.1f} of 100"
     agreements = result["no_agreement_rows"][["vendor_name", "annual_spend"]].rename(
         columns={"vendor_name": "Supplier", "annual_spend": "Spend, 12 months"}
     )
@@ -79,7 +79,7 @@ def _kpis(result: dict) -> None:
                 "help": parts.definition("negotiation_priority"),
                 "source": "negotiation_priority",
             }
-            | parts.note("No supplier matches" if first is None else f"{first['score']:.1f} points")
+            | parts.note("No supplier matches" if first is None else f"{first['score']:.1f} of 100")
             | (parts.how(points, sql=sql["negotiation_priority"]) if points else {}),
             {
                 "label": "Suppliers without agreement",
@@ -145,7 +145,7 @@ def _ranking(ranked) -> None:
             "rank": st.column_config.NumberColumn("#", width=36),
             "vendor_name": st.column_config.TextColumn("Supplier", help="LFA1.NAME1", width=205),
             "score": st.column_config.ProgressColumn(
-                "Score", min_value=0, max_value=100, format="%.1f", width=95,
+                "Priority score (0 to 100)", min_value=0, max_value=100, format="%.1f", width=170,
                 help=parts.definition("negotiation_priority"),
             ),
             "reasons": st.column_config.TextColumn(
