@@ -4,6 +4,7 @@ Any page sets st.session_state["drawer"] = (kind, *arguments) and calls show() a
 inside a drawer can point to another record the same way, so one drawer leads to the next.
 """
 
+import re
 import urllib.parse
 
 import pandas as pd
@@ -583,8 +584,9 @@ def _write_brief(lifnr: str) -> None:
 
 
 def _cite(point: str) -> str:
-    """Each [F3] becomes a link to its source below."""
-    return brief.CITATION.sub(
+    """Each [F3] becomes a link to its source below, a space apart: "[F1][F2]" read "F1F2"."""
+    return re.sub(
+        rf"(?:{brief.CITATION.pattern})+",
         lambda match: " ".join(f"[{i}](#source-{i.lower()})" for i in brief.cited_ids(match[0])),
         text.md(point),
     )

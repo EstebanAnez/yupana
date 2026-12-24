@@ -606,3 +606,11 @@ def test_every_header_says_the_date_of_the_data_not_only_the_sidebar(app, con, p
     assert f"Data as of <b>{day}</b> · synthetic" in heads[0]
     assert "count from" in heads[0], "it says the relative dates count from this day"
     assert ("Step " in heads[0]) == (page in ("data_health", "supply_risk", "analyst"))
+
+
+@pytest.mark.parametrize("point", ["Spend was $45.0M [F1][F2].", "Spend was $45.0M [F1, F2]."])
+def test_two_sources_side_by_side_read_as_two(point):
+    """A reviewer read "F1F2" in a brief: the model wrote [F1][F2], and the two links touched."""
+    from ui.drawers import _cite
+
+    assert _cite(point).endswith("[F1](#source-f1) [F2](#source-f2).")
