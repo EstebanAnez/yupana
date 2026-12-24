@@ -44,7 +44,8 @@ def title_row(
     demo flow forward. Returns the place of the buttons, for a page that knows them only later.
     The data date sits above the title on every page, since the sidebar folds away on a phone.
     """
-    st.html(brand.header(as_of(), step))
+    touring = "tour" in st.session_state  # the tour card shows the steps then, not the page too
+    st.html(brand.header(as_of(), 0 if touring else step))
     left, right = st.columns([3, 2], vertical_alignment="center")
     with left:
         st.markdown(f"# {title}")
@@ -67,14 +68,15 @@ def say(sentence: str, sources: Sequence[str], badge: str = "") -> None:
         st.html(brand.say(sentence, list(sources), badge))
 
 
-def next_page(label: str, page: str, key: str) -> None:
+def next_page(label: str, page: str, key: str, quiet: bool = False) -> None:
     """The one primary button of a page: it opens the next page of the demo flow. Not during the
     tour, whose card has its own next button: two next buttons with two labels leave a visitor
-    unsure which one the tour wants."""
+    unsure which one the tour wants. `quiet` makes it secondary, while another button on screen
+    is the one to press (the welcome card's tour)."""
     if "tour" in st.session_state:
         return
-    if st.button(label, key=key, type="primary", icon=":material/arrow_forward:",
-                 icon_position="right"):  # fmt: skip
+    if st.button(label, key=key, type="secondary" if quiet else "primary",
+                 icon=":material/arrow_forward:", icon_position="right"):  # fmt: skip
         st.switch_page(page)
 
 

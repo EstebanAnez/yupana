@@ -23,7 +23,9 @@ st.html(brand.style())
 st.logo(str(brand.LOGO), icon_image=str(brand.MARK), size="large")
 ensure_data()
 
-# The demo flow in order. The counter icons number the steps in the sidebar.
+# The demo flow in order. The counter icons number its steps in the sidebar: Check, Find and
+# Explain are pages 1 to 3, and step 4, Hand off, is a button on them (the step strip says "of 4").
+# The other two pages sit under "More", so the sidebar does not count five steps.
 PAGES = [
     ("views/data_health.py", "Data health", "", "Can we trust the data?"),
     ("views/supply_risk.py", "Supply risk", "supply-risk", "What breaks next month?"),
@@ -31,21 +33,18 @@ PAGES = [
     ("views/spend.py", "Spend and savings", "spend", "Where does the money go?"),
     ("views/suppliers.py", "Suppliers", "suppliers", "Who to call first?"),
 ]
-page = st.navigation(
-    {
-        "Demo flow": [
-            st.Page(
-                path,
-                title=title,
-                icon=f":material/counter_{number}:",
-                url_path=url or None,
-                help=purpose,
-                default=number == 1,
-            )
-            for number, (path, title, url, purpose) in enumerate(PAGES, start=1)
-        ]
-    }
-)
+STEP_PAGES = 3
+MORE_ICONS = {"Spend and savings": ":material/payments:", "Suppliers": ":material/handshake:"}
+
+
+def _page(number: int, path: str, title: str, url: str, purpose: str) -> st.Page:
+    icon = f":material/counter_{number}:" if number <= STEP_PAGES else MORE_ICONS[title]
+    return st.Page(path, title=title, icon=icon, url_path=url or None, help=purpose,
+                   default=number == 1)  # fmt: skip
+
+
+pages = [_page(number, *entry) for number, entry in enumerate(PAGES, start=1)]
+page = st.navigation({"Demo flow": pages[:STEP_PAGES], "More": pages[STEP_PAGES:]})
 tour.note_first_link()
 tour.welcome_left(page.title)
 tour.from_url()

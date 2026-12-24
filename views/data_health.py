@@ -10,17 +10,19 @@ from ui.filters import filter_bar
 FIX_STATUSES = ["Open", "Fixed in SAP", "Not an error"]
 
 
-def _actions() -> None:
-    parts.next_page("Next: supply risk", "views/supply_risk.py", key="next_supply_risk")
+def _actions(welcome: bool) -> None:
+    """While the welcome card shows, its "Take the 60 second tour" is the one primary button."""
+    parts.next_page("Next: supply risk", "views/supply_risk.py", key="next_supply_risk",
+                    quiet=welcome)  # fmt: skip
 
 
 def page() -> None:
-    tour.welcome()
+    welcome = tour.welcome()
     parts.title_row(
         "Data health",
         "Can we trust the data? Four checks run on the raw SAP tables before anything else.",
         step=1,
-        actions=_actions,
+        actions=lambda: _actions(welcome),
     )
     said, kpis = st.container(), st.container()
     filters = filter_bar(

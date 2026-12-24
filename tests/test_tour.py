@@ -532,3 +532,51 @@ def test_the_real_workbook_link_in_settings_is_the_readme_s():
     assert f"**[See the real workbook, view only]({settings.SHEETS_VIEW_URL})**" in readme
     assert settings.SHEETS_VIEW_URL.startswith("https://docs.google.com/spreadsheets/d/")
     assert settings.view_url() == settings.SHEETS_VIEW_URL, "tests set SHEETS_VIEW_URL empty"
+
+
+def step_strips(app) -> list[str]:
+    return [h.proto.body for h in app.get("html") if 'class="yp-head"' in h.proto.body
+            and re.search(r"Step \d of 4", h.proto.body)]  # fmt: skip
+
+
+def test_while_the_tour_runs_the_page_shows_no_step_strip_of_its_own(app):
+    app.run()
+    assert len(step_strips(app)) == 1, "off the tour, Data health has its STEP 1 OF 4"
+    click(app, f"Take the {tour.SECONDS} second tour")
+    for label in ("Next: what breaks", "Next: ask why", None):
+        assert not step_strips(app), "the card shows the progress"
+        assert any("Data as of" in h.proto.body for h in app.get("html")), "the date stays"
+        if label:
+            click(app, label)
+    click(app, "Skip tour")
+    assert len(step_strips(app)) == 1
+
+
+def test_the_welcome_card_s_tour_is_the_only_primary_button(app):
+    app.run()
+    primary = [b.key for b in app.button if b.proto.type == "primary"]
+    assert primary == ["welcome_tour"]
+    assert next(b for b in app.button if b.key == "next_supply_risk").proto.type == "secondary"
+    next(b for b in app.button if b.key == "welcome_hide").click().run()
+    assert next(b for b in app.button if b.key == "next_supply_risk").proto.type == "primary"
+
+
+def test_the_sidebar_numbers_the_step_pages_and_puts_the_rest_under_more():
+    """The strip says 4 steps: Check, Find and Explain are pages 1 to 3 and Hand off is a button,
+    so the sidebar numbers three pages and lists the other two under More, not 1 to 5."""
+    import ast
+
+    tree = ast.parse((Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8"))
+    found = {n.targets[0].id: ast.literal_eval(n.value) for n in tree.body
+             if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+             and n.targets[0].id in ("PAGES", "STEP_PAGES", "MORE_ICONS")}  # fmt: skip
+    titles = [title for _, title, _, _ in found["PAGES"]]
+    assert titles[: found["STEP_PAGES"]] == ["Data health", "Supply risk", "Analyst"]
+    assert (
+        list(found["MORE_ICONS"])
+        == titles[found["STEP_PAGES"] :]
+        == ["Spend and savings", "Suppliers"]
+    )
+    source = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8")
+    assert '{"Demo flow": pages[:STEP_PAGES], "More": pages[STEP_PAGES:]}' in source
+    assert brand.STEPS[3] == "Hand off" and len(brand.STEPS) == 4

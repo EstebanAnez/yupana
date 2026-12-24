@@ -353,12 +353,13 @@ def note_first_link() -> None:
     st.session_state.setdefault("yp_first_link_tour", "tour" in st.query_params)
 
 
-def welcome() -> None:
+def welcome() -> bool:
     """Data health on a plain first link: what Yupana is, and the two ways in. It sits in the page
-    above the title, shows once per session, and never with ?tour= or while a tour runs."""
+    above the title, shows once per session, and never with ?tour= or while a tour runs. Says
+    whether it showed."""
     state = st.session_state
     if state.get("yp_first_link_tour") or state.get(WELCOME_DONE) or current():
-        return
+        return False
     state[WELCOME_SHOWN] = True
     day = text.day(data.load(queries.health_card)["as_of"])
     with st.container(key="yp_welcome", gap="small"):
@@ -377,6 +378,7 @@ def welcome() -> None:
             if st.button("Ask a question", key="welcome_ask", icon=":material/chat:"):
                 state[WELCOME_DONE] = True
                 st.switch_page("views/analyst.py")  # an empty chat opens on its question chips
+    return True
 
 
 def welcome_left(page_title: str) -> None:
