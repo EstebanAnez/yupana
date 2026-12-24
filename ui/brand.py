@@ -172,6 +172,8 @@ CSS = f"""
   padding: 18px 22px; max-width: 640px; box-shadow: 0 12px 32px rgba(23, 21, 58, .16);
   margin-bottom: 8px; animation: yp-fade-up var(--yp-large) var(--yp-ease-large) both}}
 {TOUR_OVER_DRAWER}
+.yp-your-turn {{font-size: 15px; line-height: 22px; color: {NIGHT}; margin: 4px 0 2px}}
+.yp-your-turn b {{color: {INDIGO}; font-weight: 600}}
 .yp-tour-intro {{font-size: 13.5px; line-height: 19px; color: {INDIGO}; font-weight: 600;
   margin-bottom: 6px}}
 .yp-tour-head {{font-family: {HEADING}, sans-serif; font-size: 22px; line-height: 28px;
@@ -494,6 +496,12 @@ def tab_list(tabs: list[tuple[str, str]]) -> str:
 def spent_line(words: str) -> str:
     """The quiet line under an Analyst answer: JetBrains Mono, the secondary text gray."""
     return f'<div class="yp-mono yp-spent">{html.escape(words)}</div>'
+
+
+def your_turn(words: str) -> str:
+    """The line above the Analyst's chips when the tour has just ended there."""
+    head, _, rest = words.partition(": ")
+    return f'<div class="yp-your-turn"><b>{e(head)}:</b> {e(rest)}</div>'
 
 
 def state(title: str, words: str) -> str:

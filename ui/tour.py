@@ -154,6 +154,7 @@ def go(number: int, f: dict | None = None) -> None:
     step = steps(f)[number - 1]
     st.session_state["tour"] = number
     st.session_state[WELCOME_DONE] = True
+    st.session_state.pop(YOUR_TURN, None)
     st.session_state.pop("drawer", None)
     st.session_state.pop(DRAWER, None)
     if step.name == "Find" and f["first_order"]:
@@ -173,11 +174,24 @@ def end() -> None:
     st.session_state.pop(DRAWER, None)
 
 
+YOUR_TURN = "yp_your_turn"  # the Analyst shows TURN above its chips until a question is asked
+TURN = "Your turn: ask anything about this company's suppliers, orders or spend."
+DONE = "yp_tour_done"  # the toast, said once on the page the tour ends on
+
+
 def finish() -> None:
-    """The last step's Next, from the card or from the drawer: the same end and the same words."""
+    """The last step's Next, from the card or from the drawer: the tour ends on the Analyst chat,
+    with or without Google Sheets (step 4 is the Analyst, or the Suppliers brief)."""
     end()
-    st.toast("Tour done. Start it again from the sidebar.", icon=":material/check_circle:")
-    st.rerun()
+    st.session_state[YOUR_TURN] = True
+    st.session_state[DONE] = True
+    st.switch_page("views/analyst.py")
+
+
+def done_toast() -> None:
+    if st.session_state.pop(DONE, False):
+        st.toast("Tour done. Start it again anytime from the sidebar.",
+                 icon=":material/check_circle:")  # fmt: skip
 
 
 def in_drawer(target: tuple) -> None:

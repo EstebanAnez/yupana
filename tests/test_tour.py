@@ -96,6 +96,21 @@ def click(app, label: str):
     return app
 
 
+TURN = "Your turn:</b> ask anything about this company&#x27;s suppliers, orders or spend."
+DONE = "Tour done. Start it again anytime from the sidebar."
+
+
+def on_the_analyst_with_your_turn(app) -> None:
+    """Where every finish lands: the Analyst chat, the line above its chips, the toast."""
+    assert not app.exception and "tour" not in app.session_state
+    assert app.session_state["yp_page_path"][0] == "analyst"
+    bodies = [h.proto.body for h in app.get("html")]
+    assert sum(TURN in b for b in bodies) == 1
+    chips = app.get("button_group")
+    assert chips, "the line sits above question chips"
+    assert DONE in [t.value for t in app.toast]
+
+
 def test_the_tour_runs_end_to_end_with_no_api_key(app):
     app.query_params["tour"] = "1"
     app.run()
@@ -120,6 +135,7 @@ def test_the_tour_runs_end_to_end_with_no_api_key(app):
     click(app, "Finish tour")
     assert "tour" not in app.session_state
     assert not any(b.label == "Finish tour" for b in app.button)
+    on_the_analyst_with_your_turn(app)
 
 
 def test_the_url_starts_the_tour_once_and_skip_ends_it(app):
@@ -214,8 +230,50 @@ def test_finishing_from_the_drawer_says_the_tour_is_done_like_the_card(app):
     labels = [b.label for b in app.button]
     assert "Write brief" in labels and "Try again" not in labels, "nothing was tried yet"
     inside[0].click().run()
-    assert not app.exception and "tour" not in app.session_state
-    assert any("Tour done" in t.value for t in app.toast)
+    on_the_analyst_with_your_turn(app)
+
+
+def test_finishing_from_the_card_with_the_brief_open_ends_on_the_analyst(app):
+    """No Google key: step 4 is the Suppliers brief in a drawer, and the card's Finish works too."""
+    app.run()
+    click(app, f"Take the {tour.SECONDS} second tour")
+    for label in ("Next: what breaks", "Next: ask why", "Next: hand off"):
+        click(app, label)
+    assert app.session_state["yp_page_path"][0] == "suppliers"
+    next(b for b in app.button if b.key == "tour_next").click().run()
+    on_the_analyst_with_your_turn(app)
+    assert "drawer" not in app.session_state, "the brief closed"
+
+
+def test_a_chip_hides_your_turn(app):
+    app.query_params["tour"] = "1"
+    app.run()
+    for label in ("Next: what breaks", "Next: ask why", "Next: hand off", "Finish tour"):
+        click(app, label)
+    chips = app.get("button_group")[-1]
+    chips.set_value(chips.options[0]).run()
+    assert not app.exception and len(app.session_state["chat"]) == 2
+    assert not any(TURN in h.proto.body for h in app.get("html"))
+    assert "yp_your_turn" not in app.session_state
+
+
+def test_typing_a_question_hides_your_turn(app):
+    app.query_params["tour"] = "1"
+    app.run()
+    for label in ("Next: what breaks", "Next: ask why", "Next: hand off", "Finish tour"):
+        click(app, label)
+    app.chat_input[0].set_value("How many suppliers do we have?").run()
+    assert not app.exception and len(app.session_state["chat"]) == 2
+    assert not any(TURN in h.proto.body for h in app.get("html"))
+
+
+def test_a_new_tour_drops_your_turn(app):
+    app.query_params["tour"] = "1"
+    app.run()
+    for label in ("Next: what breaks", "Next: ask why", "Next: hand off", "Finish tour"):
+        click(app, label)
+    click(app, f"Take the {tour.SECONDS} second tour")
+    assert app.session_state["tour"] == 1 and "yp_your_turn" not in app.session_state
 
 
 def test_the_same_order_opened_off_the_tour_page_has_no_tour_button(app):
@@ -265,8 +323,7 @@ def test_with_sheets_step_4_stays_on_the_analyst_and_its_finish_is_under_the_ans
     under = {b.key: b.label for b in app.button if b.key.startswith("tour_answer_")}
     assert under == {"tour_answer_send": "Send to Sheets", "tour_answer_next": "Finish tour"}
     next(b for b in app.button if b.key == "tour_answer_next").click().run()
-    assert not app.exception and "tour" not in app.session_state
-    assert any("Tour done" in t.value for t in app.toast)
+    on_the_analyst_with_your_turn(app)
 
 
 # ------------------------------------------------------------------ first visit card

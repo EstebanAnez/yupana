@@ -400,6 +400,10 @@ def _suggest(chat: list[agent.Answer], label: str) -> None:
     st.pills(label, left, key=key, on_change=_pick, args=(key,))
 
 
+def _turn() -> bool:
+    return bool(st.session_state.get(tour.YOUR_TURN))
+
+
 def _same_question(words: str) -> str:
     """A question without case, punctuation or extra spaces, to see that two are the same."""
     return " ".join("".join(c if c.isalnum() else " " for c in words.lower()).split())
@@ -415,12 +419,21 @@ def fresh_follow_ups(chat: list[agent.Answer]) -> list[str]:
     return list(dict.fromkeys(chips))[:3]
 
 
+def _your_turn() -> None:
+    """Right after the tour, one line above the chips; a question, chip or typed, hides it."""
+    if st.session_state.get(tour.YOUR_TURN):
+        st.html(brand.your_turn(tour.TURN))
+
+
 def _next(chat: list[agent.Answer], model: llm.LLM | None) -> None:
-    """Follow up chips that keep the context, or suggested questions when the model can't answer."""
+    """Follow up chips that keep the context, or suggested questions when the model can't answer
+    (and right after the tour, when there is no follow up to offer)."""
     follow_ups = fresh_follow_ups(chat)
-    if chat[-1].kind == "limit" or model is None:
+    if chat[-1].kind == "limit" or model is None or (not follow_ups and _turn()):
+        _your_turn()
         _suggest(chat, "Try a suggested question")
     elif follow_ups:
+        _your_turn()
         key = f"follow_{len(chat)}"
         st.pills("Ask next", follow_ups, key=key, on_change=_pick, args=(key,))
 
@@ -443,9 +456,12 @@ def page() -> None:
     question = st.chat_input("Ask about spend, suppliers, deliveries, quality or builds",
                              max_chars=limits.MAX_CHARS)  # fmt: skip
     question = question or st.session_state.pop("ask", None)
+    if question:
+        st.session_state.pop(tour.YOUR_TURN, None)
     if not chat and not question:
         st.html(brand.state("Hi. I check the data before I answer.",
                             "Pick a question below, or type your own."))  # fmt: skip
+        _your_turn()
         st.pills("Try one of these", SUGGESTED, key="suggested", on_change=_pick,
                  args=("suggested",))  # fmt: skip
 

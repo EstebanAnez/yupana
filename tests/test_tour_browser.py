@@ -119,3 +119,35 @@ def test_the_drawers_own_next_still_works_and_skip_tour_on_the_card_ends_it(serv
     page.locator(".st-key-yp_tour").wait_for(state="detached", timeout=WAIT)
     page.locator('[data-testid="stDialog"]').wait_for(state="detached", timeout=WAIT)
     page.close()
+
+
+def in_view(page, locator) -> bool:
+    box, size = locator.bounding_box(), page.viewport_size
+    return bool(box) and box["y"] >= 0 and box["y"] + box["height"] <= size["height"] + 1
+
+
+@pytest.mark.parametrize("width", [1440, 1280, 390])
+def test_the_cards_finish_ends_the_tour_on_the_analyst_with_your_turn_in_view(
+    server, browser, width
+):
+    """No Google key, as on the live demo: step 4 is the Suppliers brief in a drawer. The card's
+    Finish closes it and lands on the Analyst chat, its "Your turn" line and chips in view."""
+    page = browser.new_page(viewport={"width": width, "height": 900 if width > 600 else 844})
+    page.goto(f"{server}/?tour=1")
+    at_step(page, 1)
+    assert in_view(page, page.locator(".yp-tour-intro")), "step 1 says what Yupana is"
+    for number in (2, 3, 4):
+        page.wait_for_timeout(1500)  # a drawer's slide in
+        card_button(page, "tour_next").click(timeout=WAIT)
+        at_step(page, number)
+    page.locator('[data-testid="stDialog"] .st-key-yp_drawer').wait_for(timeout=WAIT)  # the brief
+    page.wait_for_timeout(1500)
+    card_button(page, "tour_next").click(timeout=10_000)  # Finish tour
+    turn = page.locator(".yp-your-turn")
+    turn.wait_for(timeout=WAIT)
+    page.wait_for_timeout(1500)
+    assert page.url.endswith("/analyst")
+    assert page.locator('[data-testid="stDialog"]').count() == 0
+    assert in_view(page, turn), f"Your turn is out of view at {width} px"
+    assert in_view(page, page.locator('[data-testid="stButtonGroup"]').last)
+    page.close()

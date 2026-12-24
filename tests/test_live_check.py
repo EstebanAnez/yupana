@@ -42,3 +42,19 @@ def test_ci_installs_chromium_so_the_browser_tests_run_there():
     runs = " ".join(s.get("run", "") for s in flow["jobs"]["test"]["steps"])
     assert "playwright install --with-deps chromium" in runs
     assert (ROOT / "tests" / "test_tour_browser.py").is_file()
+
+
+def test_it_checks_the_tour_ends_on_the_analyst_with_your_turn():
+    from ui import tour
+
+    code = SMOKE.read_text(encoding="utf-8")
+    assert '"Tour done. Start it again anytime from the sidebar.", "Your turn:"' in code
+    assert tour.TURN.startswith("Your turn:")
+    assert '"Four steps, about 60 seconds"' in code and "Four steps, about 60 seconds" in (
+        tour.steps({**FACTS})[0].intro
+    )
+
+
+FACTS = {"checks": 4, "review": 0, "lines": 1, "rank": None, "orders": 0, "in_horizon": 0,
+         "value": 0.0, "first_order": "", "main": "", "waiting": 0, "lifnr": "", "brief_facts": 0,
+         "days": 30, "tabs": 11, "sheets_missing": ""}  # fmt: skip

@@ -5,9 +5,10 @@
 
 It opens the app on its tour. If Community Cloud has put the app to sleep, it presses the wake up
 button and waits up to 3 minutes. Then it walks the 4 tour steps, pressing the tour card's Next
-while step 2's drawer is open and the drawer's own Finish at step 4. It checks that step 3 shows
-a saved Analyst answer with its Verified badge, and loads the landing page with its links and
-pictures.
+while step 2's drawer is open and the drawer's own Finish at step 4. It checks that step 1 says
+what Yupana is, that step 3 shows a saved Analyst answer with its Verified badge, and that the
+tour ends on the Analyst with "Your turn" above its chips. Then it loads the landing page with
+its links and pictures.
 It fails on a Streamlit exception, error text or a missing element. No model is called (the tour's
 answer is a saved one) and no secret is needed. .github/workflows/live-check.yml runs it every 6
 hours, by hand, and after each push to main.
@@ -149,7 +150,12 @@ def tour(smoke: Smoke) -> None:
         no_errors(smoke, frame, where)
         smoke.shot(f"{number}_{where.split(', ')[1].lower().replace(' ', '_')}")
     if click(smoke, frame, "Finish tour", "the end"):
+        for text in ("Tour done. Start it again anytime from the sidebar.", "Your turn:"):
+            expect(smoke, frame, text, "the end, on the Analyst")
+        if frame.get_by_role("dialog").count():
+            smoke.fail("the end: the drawer is still open")
         no_errors(smoke, frame, "after the tour")
+        smoke.shot("5_your_turn")
 
 
 def landing(smoke: Smoke) -> None:
@@ -176,7 +182,7 @@ def landing(smoke: Smoke) -> None:
         smoke.fail(f"landing page: pictures that did not load {broken}")
     else:
         smoke.ok(f"landing page: all {page.evaluate('document.images.length')} pictures load")
-    smoke.shot("5_landing")
+    smoke.shot("6_landing")
 
 
 def main() -> None:
