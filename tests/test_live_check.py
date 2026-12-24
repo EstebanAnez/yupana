@@ -20,6 +20,24 @@ def test_it_runs_every_6_hours_by_hand_and_5_minutes_after_each_push():
     assert any(s.get("run") == "uv run python scripts/smoke_live.py --out smoke" for s in steps)
 
 
+def test_it_keeps_chromium_between_runs_and_has_time_for_a_slow_mirror():
+    """Dec 24: a slow mirror sent Playwright's system fonts for 20 minutes and the run hit its
+    25 minute limit. Chromium is cached by Playwright's version, system packages are installed
+    only when it cannot start, and the job has 45 minutes."""
+    flow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    job = flow["jobs"]["smoke"]
+    assert job["timeout-minutes"] == 45
+    cache = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/cache@"))
+    assert cache["with"]["path"] == "~/.cache/ms-playwright"
+    assert (
+        cache["with"]["key"]
+        == "playwright-${{ runner.os }}-${{ steps.install.outputs.playwright }}"
+    )
+    runs = " ".join(s.get("run", "") for s in job["steps"])
+    assert "playwright install chromium --only-shell" in runs
+    assert "|| uv run playwright install-deps chromium" in runs and "--with-deps" not in runs
+
+
 def test_it_needs_no_secret_and_calls_no_model():
     assert "secrets" not in WORKFLOW.read_text(encoding="utf-8").split("jobs:")[1]  # none used
     code = SMOKE.read_text(encoding="utf-8")

@@ -1,5 +1,11 @@
 # Progress
 
+## Dec 24: last batch before recording
+
+Fixes and wording only, under the hard freeze.
+
+- **1. The live check doesn't time out.** Chromium is cached between runs (keyed on Playwright's version), Ubuntu's system packages are installed only if Chromium cannot start without them, and the job has 45 minutes. The run that timed out spent 20 minutes on system fonts from a slow mirror; the browser itself took 2 seconds.
+
 ## After the batch, Dec 23 night: fixes from a first-time walkthrough of production
 
 Esteban walked the live app as a first-time visitor at 1440 and 375 px after a tester said she didn't understand what Yupana is. Seven fixes, nothing else: no new pages, no change to the engine, metrics or the Analyst's planning.

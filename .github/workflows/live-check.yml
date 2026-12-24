@@ -20,16 +20,29 @@ concurrency:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # It keeps the app awake while the judges look (Dec 28 to Jan 2), so it must not time out:
+    # on Dec 24 a slow Ubuntu mirror took 20 minutes to send the system fonts Playwright asks for.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
-      - name: Install from uv.lock, with Playwright
+      - name: Install from uv.lock
+        id: install
         run: |
           uv sync --locked --group dev
-          uv run playwright install --with-deps chromium --only-shell
+          echo "playwright=$(uv run python -c 'from importlib.metadata import version; print(version("playwright"))')" >> "$GITHUB_OUTPUT"
+      - name: Keep Chromium between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.install.outputs.playwright }}
+      - name: Install Chromium, and system packages only if it cannot start without them
+        run: |
+          uv run playwright install chromium --only-shell
+          uv run python -c "from playwright.sync_api import sync_playwright as p; b = p().start(); b.chromium.launch().close()" \
+            || uv run playwright install-deps chromium
       - name: Wait 5 minutes for Streamlit and Vercel to redeploy
         if: github.event_name == 'push'
         run: sleep 300
