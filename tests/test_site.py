@@ -191,3 +191,31 @@ def test_the_first_plain_line_under_the_logo_says_what_the_welcome_card_says():
     lede = re.search(r'<p class="lede">([^<]+)</p>', HTML).group(1)
     assert lede.startswith(tour.WHAT + " ")
     assert HTML.index('class="lockup"') < HTML.index('class="lede"')
+
+
+def test_the_descriptions_say_what_yupana_is_in_the_welcome_cards_words():
+    """The search and link previews open with the line the README and the welcome card use."""
+    from ui import tour
+
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for prop in ('name="description"', 'property="og:description"', 'name="twitter:description"'):
+        found = re.search(prop + r' content="([^"]+)"', HTML)
+        assert found and found[1].startswith(tour.WHAT + " "), prop
+        assert found[1] in readme, "the same words as the README's opening line"
+
+
+def test_the_published_benchmark_line_sits_under_the_table_with_this_projects_own_numbers():
+    """data.world's 2023 benchmark beside our own gap; our numbers come from the run files."""
+    sap, runs = scores.tables_only(), scores.stable_runs()
+    average = sum(run.right for run in runs) / len(runs)
+    ours = (f"raw SAP tables score {sap.right} of {sap.of} ({sap.right / sap.of:.0%}) and the "
+            f"metric definitions take it to {average:.0f} of {runs[0].of} on average "
+            f"({average / runs[0].of:.0%})")  # fmt: skip
+    readme = re.sub(r"\s+", " ", (ROOT / "README.md").read_text(encoding="utf-8"))
+    for words in (TEXT, readme):
+        assert "In data.world's 2023 benchmark, GPT-4 answered enterprise questions" in words
+        assert "16% accuracy, and 54% once business context was added" in words
+        assert ours in words and "aren't directly comparable" in words
+    assert 'href="https://arxiv.org/abs/2311.07509"' in HTML
+    assert "(https://arxiv.org/abs/2311.07509)" in readme
+    assert HTML.index("</table>") < HTML.index("data.world's 2023 benchmark")

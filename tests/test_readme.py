@@ -12,7 +12,7 @@ def test_the_first_screen_holds_logo_line_tour_gif_three_lines_and_scores_in_tha
     parts = [
         "assets/brand/yupana-lockup-animated.svg",
         "**The supply chain analyst that shows its work.**",
-        "Yupana is an AI analyst for SAP supply chain data. It checks the data before it "
+        "Yupana is an AI analyst for purchasing and supplier data. It checks the data before it "
         "answers and shows the work behind every number.",
         "[Try it in 60 seconds](https://yupana.streamlit.app/?tour=1)",
         "[yupana-analyst.vercel.app](https://yupana-analyst.vercel.app)",
@@ -119,3 +119,13 @@ def test_why_it_matters_comes_right_after_what_it_does_and_holds_the_problem():
     for source in sources:
         assert source in why
     assert "A chatbot on top of the database makes this worse." in why
+
+
+def test_why_it_matters_cites_the_cost_and_the_barrier_of_poor_data_quality():
+    why = README.split("\n## Why it matters\n")[1].split("\n## ")[0]
+    assert "at least $12.9M a year on average ([Gartner](https://www.gartner.com/en/data-" in why
+    assert (
+        "largest barrier to digital procurement for 57% of CPOs ([Spend Matters](https://go." in why
+    )
+    readme_eval = README.split("\n## Evaluation\n")[1].split("\n## ")[0]
+    assert "The same gap shows up in published research." in readme_eval

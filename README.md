@@ -2,7 +2,7 @@
 
 **The supply chain analyst that shows its work.** [![CI](https://github.com/EstebanAnez/yupana/actions/workflows/ci.yml/badge.svg)](https://github.com/EstebanAnez/yupana/actions/workflows/ci.yml)
 
-Yupana is an AI analyst for SAP supply chain data. It checks the data before it answers and shows the work behind every number.
+Yupana is an AI analyst for purchasing and supplier data. It checks the data before it answers and shows the work behind every number.
 
 **[Try it in 60 seconds](https://yupana.streamlit.app/?tour=1)**: a guided tour in four steps. It needs no API key. The project page, with the results and how it works: [yupana-analyst.vercel.app](https://yupana-analyst.vercel.app).
 
@@ -122,6 +122,8 @@ A chatbot on top of the database makes this worse. It answers quickly and nobody
 - Close to three-quarters of supply chain functions rely on spreadsheets for planning ([McKinsey](https://www.mckinsey.com/capabilities/operations/our-insights/to-improve-your-supply-chain-modernize-your-supply-chain-it)).
 - In a Coupa survey of 606 procurement, finance, supply chain and IT executives, 94% want a complete audit trail before AI agents get more autonomy. Data quality or systems integration is the biggest obstacle for 29%, ahead of agent accuracy for 17% ([Supply & Demand Chain Executive](https://www.sdcexec.com/software-technology/ai-ar/news/22978900/coupa-ai-agents-in-procurement-72-leaders-ready), [IT Brief](https://itbrief.co.uk/story/business-leaders-back-ai-agents-for-transactions-survey)).
 - In an IDC study for Kinaxis of over 2,000 supply chain leaders in nine countries, trust in AI-driven decisions was the main barrier to further adoption: 52% ranked it a top concern ([Just Style](https://www.just-style.com/newsletters/kinaxis-supply-chain-ai)).
+- Poor data quality costs organizations at least $12.9M a year on average ([Gartner](https://www.gartner.com/en/data-analytics/topics/data-quality)).
+- Data quality was the largest barrier to digital procurement for 57% of CPOs ([Spend Matters](https://go.apexanalytix.com/hubfs/apex%20Legacy%20Website%20Files/2022_Spend_Matters_Impact_Trusted_Supplier_Data_Report.pdf)).
 
 Yupana starts from those two barriers: it checks the data first, and every number shows where it came from.
 
@@ -240,6 +242,8 @@ Every run, with gpt-5.4-mini, graded against answers the engine calculates:
 | SAP tables only | The regular set | | | not run again: nothing it uses changed | **5 of 31 (16%)** | 6 of 30 (20%) |
 
 All three runs of the regular set ran on Dec 22 with the same settings: 29, 30 and 31 of 31. Run 1 missed q17 (both of its plans were sent back, and a question gets two tries) and q28 (it listed the merged supplier instead of its two records). Run 2 missed q11: it listed only the 5 orders at risk instead of the 15 that wait on the late supplier. Run 3 missed none. Each is explained below.
+
+The same gap shows up in published research. In data.world's 2023 benchmark, GPT-4 answered enterprise questions over raw SQL tables with 16% accuracy, and 54% once business context was added ([arXiv 2311.07509](https://arxiv.org/abs/2311.07509)). Here, raw SAP tables score 5 of 31 (16%) and the metric definitions take it to 30 of 31 on average (97%). Different data and questions, so the numbers aren't directly comparable.
 
 With temperature 0 the three runs took 1.3, 1.4 and 1.3 tries, 2.5, 3.0 and 2.2 s median, and $0.08, $0.09 and $0.09: 40, 43 and 41 calls. After the headline fix it took 1.3 tries, 1.8 s median and $0.08: 40 calls, the limit set for it. On Dec 22, before it, the run took 1.3 tries, 1.4 s median and $0.08 for the regular set, 1.4 tries, 1.5 s and $0.03 for the held out set, and 1.2 tries, 1.4 s and $0.03 for held out 2: 66 calls in all. The Dec 21 rerun took 1.2 tries, 1.5 s median and $0.07 with metrics.yaml, 1.4 tries, 1.6 s and $0.11 with SAP tables only, and 1.2 tries, 1.8 s and $0.02 for the held out set: 91 calls.
 
