@@ -4,7 +4,7 @@
 
 Yupana is an AI analyst for purchasing and supplier data. It checks the data before it answers and shows the work behind every number.
 
-**[Try it in 60 seconds](https://yupana.streamlit.app/?tour=1)**: a guided tour in four steps. It needs no API key. The project page, with the results and how it works: [yupana-analyst.vercel.app](https://yupana-analyst.vercel.app).
+**[Try it in 60 seconds](https://yupana.streamlit.app/?tour=1)**: a guided tour in four steps. It needs no API key. **[Watch the 3 minute video](https://youtu.be/wsjGqY6QA0M)**. The project page, with the results and how it works: [yupana-analyst.vercel.app](https://yupana-analyst.vercel.app).
 
 ![The tour in 20 seconds: the data checks, the five orders at risk, a verified answer, and the hand-off to Google Sheets, recorded with Sheets set up](docs/tour.gif)
 
